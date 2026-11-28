@@ -10,3 +10,5 @@ import ListIface.Run
 import CoPDot.Sealed.BoolModule
 import CoPDot.Sealed.Necessity
 import CoPDot.Sealed.Walls
+import CoPDot.Checker.Bench
+import CoPDot.Checker.Refusals
