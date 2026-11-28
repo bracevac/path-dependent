@@ -1,8 +1,12 @@
 # CoPDot
 
-CoPDot is a later-free coercive DOT calculus. Its source judgment `OptW.STyw Γ Δ t T` assigns a type to an ordinary pDOT term with unions. A derivation can supply extra bounds for a cyclic type member. Elaboration turns each use of those bounds into coercion evidence in an annotated DOT machine. Erasing that evidence gives back exactly the source term. The operational semantics is pDOT's ANF store machine. [Syntax](OptPDot.lean) · [Typing and evidence](OptW.lean)
+CoPDot is a later-free coercive DOT calculus mechanized in Lean 4. It proves type safety *directly* for full pDOT on its ANF store machine—without compiling to an FC-style intermediate language or using a step-indexed logical relation—and extends pDOT with gDOT-style cyclic type members without `▷` (later) types or `skip` terms in surface syntax.
 
-## What a seal buys
+## How it works
+
+Typing derivations elaborate into evidence-bearing terms whose erasure is the exact source term. Safety and safe path lookup follow directly from preservation, progress, and termination of administrative coercion reduction.
+
+To handle cyclic member definitions without surface laters, an object can attach *sealed* bounds to its type members:
 
 ```text
 let x = ν(z : {A : z.A..z.A} ∧ {m : ∀(v : z.A) z.A}) {
@@ -11,32 +15,36 @@ let x = ν(z : {A : z.A..z.A} ∧ {m : ∀(v : z.A) z.A}) {
 } in x.m(x)
 ```
 
-The method needs an argument of type `x.A`. Its definition `A = z.A` only leads back to the same selection. A checked seal gives the client the lower bound `⊤ <: x.A`, so it can pass `x` to the method. The injection into the object's own member stores a suspended witness, `dnS`. Justifying a seal by upper selection uses a strictly older allocation root. Ordinary terms and types contain no later, skip, seal or coercion syntax. Lean proves that this precise annotated program has type `⊤` in CoPDot and has **no type at all** in pinned pDOT. [Positive typing](SurfQ/Checker.lean) · [Separation](SourceSeparation/Negative.lean)
+With the precise definition `A = z.A`, unfolding `x.A` loops and provides no way to pass `x` to `x.m`. Sealing `A : ⊤..⊤` lets the caller inject `x` into `x.A`:
 
-The cyclic client can also use an ordinary let. The literal publishes `μ(z. {A : ⊤..⊤} ∧ {m : ∀(v : z.A) z.A})`. The caller reads those bounds from the public type in any claim environment. The seal stays inside the literal. The necessity of claim-bearing lets for other programs remains open. [Checked derivation](CoPDot/ClaimScope.lean)
+* **Suspended self-injection:** injecting into an object's own sealed member stores a suspended coercion instead of eagerly unfolding `A = z.A`, forcing it only when lookup reaches the anchor.
+* **Stratified justification:** projecting an upper bound while justifying a seal must target a strictly older allocation root. This gives an allocation-depth potential that guarantees termination of administrative coercion evaluation.
+* **Public packaging:** an object can publish its justified bounds in an ordinary recursive type (`μ(z. {A : ⊤..⊤} ∧ …)`), keeping seals internal so callers use ordinary `let` bindings with no leaked claims.
 
-## Theorems and examples
+Lean proves that the annotated program above has type `⊤` in CoPDot and **no type at all** in pinned pDOT ([separation proof](SourceSeparation/Negative.lean), [public-let derivation](CoPDot/ClaimScope.lean)).
 
-| Result | What the theorem establishes |
-| --- | --- |
-| [Closed safety and lifting](CoPDot/Core.lean) | For every closed `STyw` derivation, every reached configuration is a normal form or can step. A focused path has safe lookup. One admissible annotation, fixed before choosing any execution, lifts every source run to a typed machine run with the same erasure. [Exact statements](CoPDot/SafetyContracts.lean) |
-| [Full pinned pDOT bridge](PinnedPDot/Bridge/Lift.lean) | `source_reach` and `source_safety` cover every closed derivation of the original pDOT `HasTy` on its own reduction. The proof uses its directly verified, unsealed coercion machine. |
-| [Returned factory, Covariant Lists and Figure 2](CoPDot/Benchmarks.lean) | A returned cyclic object is used at a public interface. The list client and Figure 2 retain their later-free targets and safe execution. The list development also checks a divergent `nil.head`. [List runs](ListIface/Run.lean) |
-| [Option](OptWApps.lean) | The same module has its concrete, intermediate and exported types. Recursive elimination, singleton reasoning and unions let the export hide the precise implementation. |
-| [Four-member object](FourQ/Target.lean) | The object exposes its requested interface using precise-body subsumption with an empty seal tree. This example does not establish that a nonempty seal is necessary. |
-| [Upper-bound counterexample](RelBounds/Counter.lean) and [model](PublicClaim/Model.lean) | In the examined justification judgment, an ordinary public result supplies no claim for the required upper projection. The model proves nonderivability of the indicated judgments. Extending that conclusion to all `OptW` typings would require a separate theorem. |
+## What is proved
 
-## Surface checking and current scope
+| Area | Summary | Entry point |
+| --- | --- | --- |
+| **Unified core safety & lifting** | Direct closed type safety (`NormForm` or step, plus safe path lookup) and uniform execution lifting: one pre-execution annotation lifts every source run to a typed machine run. Opened nested literals are fully absorbed into the main typing judgment, making the legacy pDOT nested-literal rule redundant. | [Core](CoPDot/Core.lean), [Absorbed](CoPDot/CoreReview/Absorbed.lean), [Elab](CoPDot/CoreReview/Elab.lean), [DefNew](CoPDot/CoreReview/DefNew.lean) |
+| **Full pinned pDOT bridge** | Direct safety, consistency, and execution lifting for every closed derivation of original pDOT via the unsealed coercive machine. | [Bridge](PinnedPDot/Bridge/Lift.lean) |
+| **Strict separation from pDOT** | The cyclic method above is well-typed and safe in CoPDot, and provably untypable at every type in pinned pDOT. | [Benchmarks](CoPDot/Benchmarks.lean), [Negative](SourceSeparation/Negative.lean) |
+| **Later-free gDOT benchmarks** | Covariant Lists (including divergent `nil.head`), Option (concrete, intermediate, and abstract exported interfaces via unions, singletons, and self-independent `μ`-unfolding), mutually recursive modules (gDOT Figure 2), returned cyclic factories, a four-member self-dependent interface, and an opened nested literal returning a sealed object. | [Benchmarks](CoPDot/Benchmarks.lean), [Option](OptWApps.lean), [Lists](ListIface/Run.lean), [OpenedSealed](CoPDot/CoreReview/OpenedSealed.lean) |
+| **Claim scope & justification boundaries** | Justification mode reads older claims rather than ordinary types of older variables; checked countermodels isolate where claim-bearing `let` bindings and upper-bound justifications differ from ordinary public packaging. | [ClaimScope](CoPDot/ClaimScope/Downstream.lean), [Model](CoPDot/ClaimScope/Model.lean), [RelBounds](RelBounds/Counter.lean) |
 
-A prospective checker takes just a closed term and its requested public type. The programmer writes the precise self annotation on each object literal and the types of function parameters. The GDOT-88 contract specifies a partial check and how to distinguish an out-of-fragment term from a refusal within the fragment. The cyclic method and the four-member object have checked instances. A general executable checker and its proof of soundness are open. The opened-literal rules and the scope of claims across a let are the current work. [Checker contract](CoPDot/SurfaceContract.lean) · [Fidelity checks](CoPDot/SurfaceChecks.lean)
+## Open work
+
+* **Realistic sealed cyclic modules:** The larger module benchmarks (Lists, Option, Figure 2, four-member object) currently typecheck with empty seal trees; testing seals on realistic mutually recursive cyclic modules and mapping the upper-bound / same-tree boundaries is next.
+* **Surface typechecker:** [SurfaceContract](CoPDot/SurfaceContract.lean) specifies a minimal partial checker contract for the cyclic method and four-member object; a general executable checker covering the full benchmark suite and its soundness proof are open.
 
 ## Build and verify
 
-From this directory, run:
+From `lean/CoPDot/`:
 
 ```sh
 lake build
 python3 validation/check.py
 ```
 
-The second command also inventories all library source modules, checks for proof holes, and queries Lean's environment for every declaration, including private and generated ones. It verifies the safe dependency closure against `propext` and `Quot.sound`. Generated recursion helpers are counted separately and checked to be unreachable from safe declarations. The package uses the pinned Lean toolchain and has no external Lake package dependency.
+`validation/check.py` builds the full package, scans every source file for proof holes or unsafe escapes, and runs an environment-wide Lean census confirming that every declaration's safe dependency closure uses only `propext` and `Quot.sound`.
