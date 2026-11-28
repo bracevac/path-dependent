@@ -70,6 +70,12 @@ Every theorem in `CoDotFix` depends **at most on `propext` and `Quot.sound`**
 #print axioms WadlerFest.Retained.codotfix_safety
 #print axioms WadlerFest.Sorted.codotfix_safety
 
+/-! ## `SourceFix.lean` -/
+#print axioms CoDotFix.elab_tm_fix
+#print axioms CoDotFix.dot_safety_fix
+#print axioms CoDotFix.ChurchBoolSource.prog_typed
+#print axioms CoDotFix.ChurchBoolSource.prog_safe
+
 /-! ## `Examples.lean` -/
 #print axioms CoDotFix.ChurchBool.c_in1_typed
 #print axioms CoDotFix.ChurchBool.c_in1_source
