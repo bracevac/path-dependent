@@ -1,0 +1,16 @@
+import CovOpen
+import CovOpenProof.Target
+import CovOpenProof.Rename
+import CovOpenProof.Apps
+import CovOpenProof.Repl
+import CovOpenProof.InnerModes
+import CovOpenProof.InnerTerms
+import CovOpenProof.InnerMems
+import CovOpenProof.Objects
+import CovOpenProof.Tree
+import CovOpenProof.Entry
+import CovOpenProof.Self
+import CovOpenProof.Terms
+import CovOpenProof.Image
+import CovOpenProof.Instances
+import CovOpenProof.Axioms

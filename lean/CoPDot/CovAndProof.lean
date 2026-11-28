@@ -1,0 +1,11 @@
+import CovAnd
+import CovAndProof.Modes
+import CovAndProof.Objects
+import CovAndProof.Tree
+import CovAndProof.Self
+import CovAndProof.Terms
+import CovAndProof.Image
+import CovAndProof.Inversion
+import CovAndProof.Caller
+import CovAndProof.Instances
+import CovAndProof.Axioms

@@ -1,0 +1,30 @@
+name: CoPDot proofs
+
+on:
+  push:
+    branches: [main, copdot-standalone]
+    paths:
+      - 'lean/CoPDot/**'
+      - '.github/workflows/copdot.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lean/CoPDot/**'
+      - '.github/workflows/copdot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copdot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          build: false
+      - name: Build and audit CoPDot
+        working-directory: lean/CoPDot
+        run: python3 validation/check.py
