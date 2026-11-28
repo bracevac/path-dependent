@@ -1,28 +1,16 @@
-import Coercions.PDot.Source.Repl
+import Coercions.CoPDotFix.Types
 
 /-!
-# CoPDot-Fix Core: direct view-based pDOT + productive/sealed recursive coercions
+# CoPDot-Fix Core: direct view-based pDOT + union types + productive/sealed recursive coercions
 
-Lifts `CoDotFix` (Tier 2: `Co.fix` + `Co.boxDown` + `Wrap.sealed`) to full pDOT
-(`PDot.Source.Ty`, arbitrary paths `p.a.b`, nested literals, singleton aliases `p.type`,
-`PDot.Source.Repl`, and subject-free `Co.mu`) — strictly constructive (`[propext, Quot.sound]`).
-
-Architecture:
-1. Functional-graph confluence (`AliasEq`) on deterministic `defp` alias steps gives unique
-   canonical literal sinks even in stores with cyclic path aliases (`x = { a = x.a }`).
-2. `PathCo` has 7 constructors (`var`, `sel`, `fldI`, `sngl`, `selS`, `both`, `cast`),
-   covering all pDOT path-typing rules 1-to-1 and supporting uniform evidence substitution `ESub`.
-3. `Co` has Tier 2 (`fix`, `boxDown`) + subject-carrying `fld` + subject-free `mu` + leaf
-   `convSel`/`convSngl`, elaborating all 8 constructors of `PDot.Source.Repl`.
-4. Productivity guards (`PureK`/`PurePath` and `ProdSpine`/`ProdPair`/`ProdValid`) are
-   parameterized by bare-variable predicates `b : BVar s .var → Bool`, and `SpineSafe`/`UnderPair`
-   are the erased runtime guards (`b := fun _ => true`) checked by `Step.fix`.
+Lifts `CoDotFix` (Tier 2: `Co.fix` + `Co.boxDown` + `Wrap.sealed`) to full pDOT + union types
+(`Ty.or`, `Co.{inl, inr, case}`, `Wrap.{inl, inr}`, arbitrary paths `p.a.b`, nested literals,
+singleton aliases `p.type`, `Repl`, and subject-free `Co.mu`) — strictly constructive (`[propext, Quot.sound]`).
 -/
 
 namespace CoPDotFix
 
 open Paths.FCdot (Kind Sig BVar Rename Label Path PathSubst)
-open PDot.Source (Ty Dec Repl ReplDec)
 
 theorem band_intro {a b : Bool} (ha : a = true) (hb : b = true) : (a && b) = true := by
   rw [ha, hb]; rfl
@@ -236,6 +224,9 @@ inductive Co : Sig → Nat → Type where
   | andL : Co s n → Co s n
   | andR : Co s n → Co s n
   | pair : Co s n → Co s n → Co s n
+  | inl : Co s n → Co s n
+  | inr : Co s n → Co s n
+  | case : Co s n → Co s n → Co s n
   | fld : Label → Co s n → Co s n
   | typ : Label → Co s n → Co s n → Co s n
   | all : Co s n → Co (s,x) n → Co s n
@@ -282,6 +273,9 @@ def Co.rename : Co s1 n → Rename s1 s2 → Co s2 n
   | .andL c, ρ => .andL (c.rename ρ)
   | .andR c, ρ => .andR (c.rename ρ)
   | .pair c d, ρ => .pair (c.rename ρ) (d.rename ρ)
+  | .inl c, ρ => .inl (c.rename ρ)
+  | .inr c, ρ => .inr (c.rename ρ)
+  | .case c d, ρ => .case (c.rename ρ) (d.rename ρ)
   | .fld a c, ρ => .fld a (c.rename ρ)
   | .typ A c d, ρ => .typ A (c.rename ρ) (d.rename ρ)
   | .all c d, ρ => .all (c.rename ρ) (d.rename ρ.lift)
@@ -328,8 +322,8 @@ mutual
 
 def Co.okRoots (ok : BVar s .var → Bool) : Co s n → Bool
   | .id | .top | .bot | .unfold | .fold | .cvar _ => true
-  | .seq c d | .pair c d | .typ _ c d => c.okRoots ok && d.okRoots ok
-  | .andL c | .andR c | .fld _ c | .fix c => c.okRoots ok
+  | .seq c d | .pair c d | .case c d | .typ _ c d => c.okRoots ok && d.okRoots ok
+  | .andL c | .andR c | .inl c | .inr c | .fld _ c | .fix c => c.okRoots ok
   | .all c d => c.okRoots ok && d.okRoots (liftAllow ok)
   | .mu c => c.okRoots (liftAllow ok)
   | .up P _ | .down P _ => P.okRoots ok
@@ -360,6 +354,9 @@ def Co.psubst : Co s1 n → PathSubst s1 s2 → Co s2 n
   | .andL c, σ => .andL (c.psubst σ)
   | .andR c, σ => .andR (c.psubst σ)
   | .pair c d, σ => .pair (c.psubst σ) (d.psubst σ)
+  | .inl c, σ => .inl (c.psubst σ)
+  | .inr c, σ => .inr (c.psubst σ)
+  | .case c d, σ => .case (c.psubst σ) (d.psubst σ)
   | .fld a c, σ => .fld a (c.psubst σ)
   | .typ A c d, σ => .typ A (c.psubst σ) (d.psubst σ)
   | .all c d, σ => .all (c.psubst σ) (d.psubst σ.lift)
@@ -398,6 +395,9 @@ def Co.crename : Co s n1 → (Fin n1 → Fin n2) → Co s n2
   | .andL c, f => .andL (c.crename f)
   | .andR c, f => .andR (c.crename f)
   | .pair c d, f => .pair (c.crename f) (d.crename f)
+  | .inl c, f => .inl (c.crename f)
+  | .inr c, f => .inr (c.crename f)
+  | .case c d, f => .case (c.crename f) (d.crename f)
   | .fld a c, f => .fld a (c.crename f)
   | .typ A c d, f => .typ A (c.crename f) (d.crename f)
   | .all c d, f => .all (c.crename f) (d.crename f)
@@ -439,6 +439,9 @@ def Co.csubstCo : Co s n1 → (Fin n1 → Co s n2) → Co s n2
   | .andL c, f => .andL (c.csubstCo f)
   | .andR c, f => .andR (c.csubstCo f)
   | .pair c d, f => .pair (c.csubstCo f) (d.csubstCo f)
+  | .inl c, f => .inl (c.csubstCo f)
+  | .inr c, f => .inr (c.csubstCo f)
+  | .case c d, f => .case (c.csubstCo f) (d.csubstCo f)
   | .fld a c, f => .fld a (c.csubstCo f)
   | .typ A c d, f => .typ A (c.csubstCo f) (d.csubstCo f)
   | .all c d, f => .all (c.csubstCo f) (d.csubstCo (fun i => (f i).weaken))
@@ -471,9 +474,9 @@ mutual
 
 def PureK (b : BVar s .var → Bool) : Co s n → Bool
   | .id | .top | .bot | .unfold | .fold => true
-  | .seq c d | .pair c d => PureK b c && PureK b d
+  | .seq c d | .pair c d | .case c d => PureK b c && PureK b d
   | .all c d => PureK b c && PureK (liftCoerced b) d
-  | .andL c | .andR c | .fld _ c => PureK b c
+  | .andL c | .andR c | .inl c | .inr c | .fld _ c => PureK b c
   | .mu c => PureK (liftCoerced b) c
   | .up P _ | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => PurePath b P
   | .typ _ _ _ | .boxDown _ _ _ | .cvar _ | .fix _ => false
@@ -495,30 +498,30 @@ def ProdSpine (b : BVar s .var → Bool) : Co s n → Bool
   | .id | .top | .bot | .unfold | .fold => true
   | .seq c d => ProdSpine b c && ProdSpine b d
   | .pair c d => ProdPair b c && ProdPair b d
-  | .fld _ c => ProdPair b c
+  | .inl c | .inr c | .fld _ c => ProdPair b c
   | .all c d => ProdValid b c && ProdValid (liftCoerced b) d
   | .mu c => ProdSpine (liftCoerced b) c
   | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => PurePath b P
   | .boxDown P _ c => PurePath b P && ProdPair b c
   | .fix c => ProdSpine b c
-  | .cvar _ | .andL _ | .andR _ | .typ _ _ _ | .up _ _ => false
+  | .cvar _ | .andL _ | .andR _ | .case _ _ | .typ _ _ _ | .up _ _ => false
 
 def ProdPair (b : BVar s .var → Bool) : Co s n → Bool
   | .id | .top | .bot | .unfold | .fold | .cvar _ => true
   | .seq c d | .pair c d => ProdPair b c && ProdPair b d
-  | .fld _ c => ProdPair b c
+  | .inl c | .inr c | .fld _ c => ProdPair b c
   | .all c d => ProdValid b c && ProdValid (liftCoerced b) d
   | .mu c => ProdPair (liftCoerced b) c
   | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => PurePath b P
   | .boxDown P _ c => PurePath b P && ProdPair b c
   | .fix c => ProdSpine b c
-  | .andL _ | .andR _ | .typ _ _ _ | .up _ _ => false
+  | .andL _ | .andR _ | .case _ _ | .typ _ _ _ | .up _ _ => false
 
 def ProdValid (b : BVar s .var → Bool) : Co s n → Bool
   | .id | .top | .bot | .unfold | .fold | .cvar _ => true
-  | .seq c d | .pair c d | .typ _ c d => ProdValid b c && ProdValid b d
+  | .seq c d | .pair c d | .case c d | .typ _ c d => ProdValid b c && ProdValid b d
   | .all c d => ProdValid b c && ProdValid (liftCoerced b) d
-  | .andL c | .andR c | .fld _ c => ProdValid b c
+  | .andL c | .andR c | .inl c | .inr c | .fld _ c => ProdValid b c
   | .mu c => ProdValid (liftCoerced b) c
   | .up P _ | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => ProdValidPath b P
   | .boxDown P _ c => ProdValidPath b P && ProdValid b c
@@ -561,6 +564,9 @@ inductive CoTy : {s : Sig} → {n : Nat} → Ctx s → CoEnv s n → Option (Pat
   | andL : CoTy Γ Φ o c S T → CoTy Γ Φ o (.andL c) (.and S U) T
   | andR : CoTy Γ Φ o c U T → CoTy Γ Φ o (.andR c) (.and S U) T
   | pair : CoTy Γ Φ o c S T → CoTy Γ Φ o d S U → CoTy Γ Φ o (.pair c d) S (.and T U)
+  | inl : CoTy Γ Φ o c S T → CoTy Γ Φ o (.inl c) S (.or T U)
+  | inr : CoTy Γ Φ o c S U → CoTy Γ Φ o (.inr c) S (.or T U)
+  | case : CoTy Γ Φ o c S1 T → CoTy Γ Φ o d S2 T → CoTy Γ Φ o (.case c d) (.or S1 S2) T
   | fld {s n} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} {a : Label} {c : Co s n} {T U : Ty s} :
       CoTy Γ Φ (o.map (fun p => Path.sel p a)) c T U →
       CoTy Γ Φ o (.fld a c) (.rcd (.trm a T)) (.rcd (.trm a U))
@@ -612,6 +618,8 @@ inductive Wrap (s : Sig) : Type where
   | typ : Label → Co s 0 → Co s 0 → Wrap s
   | all : Co s 0 → Co (s,x) 0 → Wrap s
   | pair : Co s 0 → Co s 0 → Wrap s
+  | inl : Co s 0 → Wrap s
+  | inr : Co s 0 → Wrap s
   | sealed : Path s → Label → Co s 0 → Wrap s
 
 inductive View (s : Sig) : Type where
@@ -694,6 +702,10 @@ inductive Step (O : StoreOracle s) : Ev s → Ev s → Prop where
   | andRBoth : Step O (.app (.ret (.both w1 w2)) (.andR c)) (.app (.ret w2) c)
   | andROther : w.notPair → Step O (.app (.ret w) (.andR c)) (.app (.ret w) c)
   | pair : Step O (.app (.ret w) (.pair c d)) (.ret (.wrap (.pair c d) w))
+  | inl : Step O (.app (.ret w) (.inl c)) (.ret (.wrap (.inl c) w))
+  | inr : Step O (.app (.ret w) (.inr c)) (.ret (.wrap (.inr c) w))
+  | caseInl : Step O (.app (.ret (.wrap (.inl c) w)) (.case c1 c2)) (.app (.app (.ret w) c) c1)
+  | caseInr : Step O (.app (.ret (.wrap (.inr c) w)) (.case c1 c2)) (.app (.app (.ret w) c) c2)
   | fld : Step O (.app (.ret w) (.fld a c)) (.ret (.wrap (.fld a c) w))
   | typ : Step O (.app (.ret w) (.typ A c d)) (.ret (.wrap (.typ A c d) w))
   | all : Step O (.app (.ret w) (.all c d)) (.ret (.wrap (.all c d) w))
