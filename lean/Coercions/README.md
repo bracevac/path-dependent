@@ -151,6 +151,15 @@ the library `PathsFrontend` in [Paths/Frontend/](Paths/Frontend/README.md), writ
 and runs programs in pDOT's notation, gDOT's Fig. 2 among them.  Its typer follows the subtype
 checker of the Scala 3 compiler and is complete up to its recursion limit.
 
+**`CoPDot/`** gives a direct, syntactic type-safety proof for pDOT extended with union types and
+gDOT-class cyclic abstract type members (`type A = z.A`, `type B = z.B ∧ R`), with no `▷` later
+modality and no `skip` terms in surface syntax.  Source derivations elaborate into an internal
+coercion calculus that erases back to the unmodified source program (`CoPDot.safetyA`,
+`CoPDot.liftA`), local seal trees justify cyclic type bounds via allocation-depth ordering without
+leaking claims (`ty_new_pub`), and a proof-producing executable checker decides all 14 benchmarks
+in the kernel (`decide +kernel`).  It also proves strict separation from the vendored pDOT typing
+rules (`SourceSeparation.cyc_not_pdot_any`).  Library `CoPDot`, see [CoPDot/README.md](CoPDot/README.md).
+
 ## Earlier targets, standalone
 
 **`FCsub/`** is System F-sub with explicit coercions, telescope-constrained
