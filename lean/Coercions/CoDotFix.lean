@@ -8,6 +8,7 @@ import Coercions.CoDotFix.Admin
 import Coercions.CoDotFix.Elab
 import Coercions.CoDotFix.Bridge
 import Coercions.CoDotFix.WadlerFest
+import Coercions.CoDotFix.SourceFix
 import Coercions.CoDotFix.Examples
 
 /-!
