@@ -25,27 +25,24 @@ Lean proves that the annotated program above has type `⊤` in CoPDot and **no t
 
 ## Executable surface checker
 
-[CoPDot/Checker/Core.lean](CoPDot/Checker/Core.lean) implements a fuel-structural, proof-producing typechecker (`check : Nat → Tm [] → Ty [] → Outcome`) taking only plain later-free terms and requested public types—no marks, sealing trees, claim environments, or coercions in the input:
+[CoPDot/Checker/Core.lean](CoPDot/Checker/Core.lean) (~670 lines) implements a fuel-structural, proof-producing typechecker (`check : Nat → Tm [] → Ty [] → Outcome`) taking only plain later-free terms and requested public types—no marks, sealing trees, claim environments, or coercions in the input:
 
-* **Local seal inference** detects type members lying on self-selection cycles and infers local lower bounds automatically from non-self conjuncts (including nested stored literals).
-* **Sound by construction:** every `.accept` constructs an `STyA` derivation at empty external claims (`check_sound`), yielding direct closed safety (`check_safe`) and uniform execution lifting (`check_lift`) without using claim-bearing `let`s.
-* **Verified by kernel evaluation (`decide +kernel`):** [Checker/Bench.lean](CoPDot/Checker/Bench.lean) accepts the cyclic method, four-member object, sealed Church Boolean module and client, both justification-wall programs (Wall 1 and Wall 2), the returned cyclic factory, and the concrete Option module—while [Checker/Refusals.lean](CoPDot/Checker/Refusals.lean) demonstrates both an untypable literal refusal and clean incompleteness refusals.
+* **Local seal inference** detects type members on self-selection cycles and infers local lower bounds automatically from non-self conjuncts (including nested stored literals).
+* **Ordinary + avoiding search** supports goal-directed path typing, algorithmic subtyping with loop detection, avoiding-mode `μ`-to-`μ` subtyping, self-independent `μ`-elimination (`μ(z. T↑) <: T`), opened nested literals, and `let` type strengthening—all without claim-bearing `let`s.
+* **Sound by construction:** every `.accept` constructs an `STyA` derivation at empty external claims (`check_sound`), yielding direct closed safety (`check_safe`) and uniform execution lifting (`check_lift`).
+* **Full benchmark suite verified by kernel evaluation (`decide +kernel`):** [Checker/Bench.lean](CoPDot/Checker/Bench.lean) accepts all **14** benchmarks automatically at fuel 30—the cyclic method, four-member object, sealed Church Boolean module and client, Wall 1 literal and client, Wall 2, returned cyclic factory, Option at concrete/intermediate/exported interfaces, Covariant Lists, mutually recursive modules (gDOT Figure 2), and the opened nested sealed literal. [Checker/Refusals.lean](CoPDot/Checker/Refusals.lean) demonstrates both a provably untypable literal refusal and a clean incompleteness refusal (a `let` whose inferred body type depends on its bound variable).
 
 ## What is proved
 
 | Area | Summary | Entry point |
 | --- | --- | --- |
 | **Unified core safety & lifting** | Direct closed type safety (`NormForm` or step, plus safe path lookup) and uniform execution lifting: one pre-execution annotation lifts every source run to a typed machine run. Opened nested literals are fully absorbed into the main typing judgment, making the legacy pDOT nested-literal rule redundant. | [Core](CoPDot/Core.lean), [Absorbed](CoPDot/CoreReview/Absorbed.lean), [Elab](CoPDot/CoreReview/Elab.lean), [DefNew](CoPDot/CoreReview/DefNew.lean) |
-| **Executable surface checker** | Proof-producing later-free checker with automatic local seal inference, kernel-evaluated acceptances across nine benchmarks, and soundness/safety/lifting theorems. | [Checker](CoPDot/Checker/Core.lean), [Bench](CoPDot/Checker/Bench.lean), [Refusals](CoPDot/Checker/Refusals.lean) |
+| **Executable surface checker** | Proof-producing later-free checker with automatic local seal inference, avoiding-mode recursive subtyping, and `decide +kernel` acceptances across all 14 benchmarks, plus soundness/safety/lifting theorems. | [Checker](CoPDot/Checker/Core.lean), [Bench](CoPDot/Checker/Bench.lean), [Refusals](CoPDot/Checker/Refusals.lean) |
 | **Full pinned pDOT bridge** | Direct safety, consistency, and execution lifting for every closed derivation of original pDOT via the unsealed coercive machine. | [Bridge](PinnedPDot/Bridge/Lift.lean) |
 | **Strict separation from pDOT** | The cyclic method above is well-typed and safe in CoPDot, and provably untypable at every type in pinned pDOT. | [Benchmarks](CoPDot/Benchmarks.lean), [Negative](SourceSeparation/Negative.lean) |
 | **Sealed cyclic Church Booleans & necessity** | A Church Boolean module with cyclic carrier `B = z.B ∧ R`, constructors, `not`, public packaging at empty outer claims, and a verified 13-step client run (`not tt` returning `ff`). A full semantic model of ordinary path typing/subtyping proves no empty-tree derivation can type this module at its public interface. | [BoolModule](CoPDot/Sealed/BoolModule.lean), [Ordinary](CoPDot/Sealed/Ordinary.lean), [Necessity](CoPDot/Sealed/Necessity.lean) |
 | **Later-free gDOT benchmarks** | Covariant Lists (including divergent `nil.head`), Option (concrete, intermediate, and abstract exported interfaces via unions, singletons, and self-independent `μ`-unfolding), mutually recursive modules (gDOT Figure 2), returned cyclic factories, a four-member self-dependent interface, and an opened nested literal returning a sealed object. | [Benchmarks](CoPDot/Benchmarks.lean), [Option](OptWApps.lean), [Lists](ListIface/Run.lean), [OpenedSealed](CoPDot/CoreReview/OpenedSealed.lean) |
 | **Justification walls & claim scope** | Semantic countermodels show where justification mode rejects same-tree sibling upper bounds and older-object upper bounds without leaked claims—and checked derivations show how ordinary-mode public certificates recover both interfaces using local seal trees and ordinary `let`s. | [Walls](CoPDot/Sealed/Walls.lean), [ClaimScope](CoPDot/ClaimScope/Downstream.lean), [Model](CoPDot/ClaimScope/Model.lean), [RelBounds](RelBounds/Counter.lean) |
-
-## Open work
-
-* Extending the executable checker with algorithmic avoiding-mode `μ`-to-`μ` subtyping, self-independent `μ`-elimination, and `let` type strengthening to automate the remaining benchmarks (exported Option interface, Covariant Lists, Figure 2).
 
 ## Build and verify
 
