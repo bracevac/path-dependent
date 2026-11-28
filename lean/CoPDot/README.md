@@ -19,15 +19,24 @@ With the precise definition `A = z.A`, unfolding `x.A` loops and provides no way
 
 * **Suspended self-injection:** injecting into an object's own sealed member stores a suspended coercion instead of eagerly unfolding `A = z.A`, forcing it only when lookup reaches the anchor.
 * **Stratified justification:** projecting an upper bound while justifying a seal must target a strictly older allocation root. This gives an allocation-depth potential that guarantees termination of administrative coercion evaluation.
-* **Public packaging & local seals:** an object can publish its justified bounds in an ordinary recursive type (`μ(z. {A : ⊤..⊤} ∧ …)`), keeping seals internal so callers use ordinary `let` bindings with no leaked claims. Cross-member and cross-object upper-bound refinements can be carried out in this ordinary-mode public certificate using simple local seal trees, without weakening the stratified justification rules.
+* **Public packaging & local seals:** an object can publish its justified bounds in an ordinary recursive type (`μ(z. {A : ⊤..⊤} ∧ …)`), keeping seals internal so callers use ordinary `let` bindings with no leaked claims. Cross-member and cross-object upper-bound refinements happen in this ordinary-mode public certificate using simple local seal trees, without weakening the stratified justification rules.
 
 Lean proves that the annotated program above has type `⊤` in CoPDot and **no type at all** in pinned pDOT ([separation proof](SourceSeparation/Negative.lean), [public-let derivation](CoPDot/ClaimScope.lean)).
+
+## Executable surface checker
+
+[CoPDot/Checker/Core.lean](CoPDot/Checker/Core.lean) implements a fuel-structural, proof-producing typechecker (`check : Nat → Tm [] → Ty [] → Outcome`) taking only plain later-free terms and requested public types—no marks, sealing trees, claim environments, or coercions in the input:
+
+* **Local seal inference** detects type members lying on self-selection cycles and infers local lower bounds automatically from non-self conjuncts (including nested stored literals).
+* **Sound by construction:** every `.accept` constructs an `STyA` derivation at empty external claims (`check_sound`), yielding direct closed safety (`check_safe`) and uniform execution lifting (`check_lift`) without using claim-bearing `let`s.
+* **Verified by kernel evaluation (`decide +kernel`):** [Checker/Bench.lean](CoPDot/Checker/Bench.lean) accepts the cyclic method, four-member object, sealed Church Boolean module and client, both justification-wall programs (Wall 1 and Wall 2), the returned cyclic factory, and the concrete Option module—while [Checker/Refusals.lean](CoPDot/Checker/Refusals.lean) demonstrates both an untypable literal refusal and clean incompleteness refusals.
 
 ## What is proved
 
 | Area | Summary | Entry point |
 | --- | --- | --- |
 | **Unified core safety & lifting** | Direct closed type safety (`NormForm` or step, plus safe path lookup) and uniform execution lifting: one pre-execution annotation lifts every source run to a typed machine run. Opened nested literals are fully absorbed into the main typing judgment, making the legacy pDOT nested-literal rule redundant. | [Core](CoPDot/Core.lean), [Absorbed](CoPDot/CoreReview/Absorbed.lean), [Elab](CoPDot/CoreReview/Elab.lean), [DefNew](CoPDot/CoreReview/DefNew.lean) |
+| **Executable surface checker** | Proof-producing later-free checker with automatic local seal inference, kernel-evaluated acceptances across nine benchmarks, and soundness/safety/lifting theorems. | [Checker](CoPDot/Checker/Core.lean), [Bench](CoPDot/Checker/Bench.lean), [Refusals](CoPDot/Checker/Refusals.lean) |
 | **Full pinned pDOT bridge** | Direct safety, consistency, and execution lifting for every closed derivation of original pDOT via the unsealed coercive machine. | [Bridge](PinnedPDot/Bridge/Lift.lean) |
 | **Strict separation from pDOT** | The cyclic method above is well-typed and safe in CoPDot, and provably untypable at every type in pinned pDOT. | [Benchmarks](CoPDot/Benchmarks.lean), [Negative](SourceSeparation/Negative.lean) |
 | **Sealed cyclic Church Booleans & necessity** | A Church Boolean module with cyclic carrier `B = z.B ∧ R`, constructors, `not`, public packaging at empty outer claims, and a verified 13-step client run (`not tt` returning `ff`). A full semantic model of ordinary path typing/subtyping proves no empty-tree derivation can type this module at its public interface. | [BoolModule](CoPDot/Sealed/BoolModule.lean), [Ordinary](CoPDot/Sealed/Ordinary.lean), [Necessity](CoPDot/Sealed/Necessity.lean) |
@@ -36,7 +45,7 @@ Lean proves that the annotated program above has type `⊤` in CoPDot and **no t
 
 ## Open work
 
-* **Executable later-free surface checker:** Build a verified, syntax-directed checker over ordinary surface terms and public types using the local-seal + public-certificate pattern, covering the benchmark suite above without hand-written sealing trees or derivations.
+* Extending the executable checker with algorithmic avoiding-mode `μ`-to-`μ` subtyping, self-independent `μ`-elimination, and `let` type strengthening to automate the remaining benchmarks (exported Option interface, Covariant Lists, Figure 2).
 
 ## Build and verify
 
