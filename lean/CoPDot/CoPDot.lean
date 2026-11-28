@@ -1,5 +1,9 @@
 import CoPDot.Core
 import CoPDot.Benchmarks
 import CoPDot.ClaimScope
+import CoPDot.ClaimScope.Downstream
+import CoPDot.ClaimScope.LetLit
+import CoPDot.CoreReview.DefNew
+import CoPDot.CoreReview.OpenedSealed
 import CoPDot.SurfaceChecks
 import ListIface.Run

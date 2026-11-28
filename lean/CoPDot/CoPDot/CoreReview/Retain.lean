@@ -1,7 +1,7 @@
 import CoPDot.CoreReview.Absorbed
 
 /-!
-# GDOT-89 review: the frozen opened fragment and every accepted derivation embed
+# The frozen opened fragment and every accepted derivation embed
 
 * `embF` (with `embFDef`, `embFDefs`, `embFSub`): every derivation of the frozen fragment
   `OpenedRecW.FTy` is a derivation of the absorbed judgment `STyA` of the same sequent.  Each

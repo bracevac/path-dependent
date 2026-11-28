@@ -2,17 +2,18 @@ import CoPDot.CoreReview.Retain
 import CoPDot.SafetyContracts
 
 /-!
-# GDOT-89 review: the statements over the absorbed judgment, and a discriminating example
+# The statements over the absorbed judgment, and a discriminating example
 
 * `TElabA`, `TAdmA`, `TSafetyA`, `TLiftA`, `GeneralA`: the accepted `TElabW`, `TAdmW`, `TSafetyW`,
-  `TLiftW`, `GeneralW` (`CoPDot/SafetyContracts.lean`) with `STyw` replaced by `STyA`.  **Proposed
-  proof obligations, not proved.**
+  `TLiftW`, `GeneralW` (`CoPDot/SafetyContracts.lean`) with `STyw` replaced by `STyA`.  Proved in
+  `CoPDot/CoreReview/Elab.lean` (`generalA`).
 * `GeneralA.toW` (checked): the new obligations imply the accepted ones, through `retain`.  So
-  adopting `STyA` loses no accepted theorem once `GeneralA` is proved.
+  adopting `STyA` loses no accepted theorem.
 * `emptyOpenA` (checked): a stored empty literal typed through the **opened** route of `STyA`;
   `fdefsNoNil` (checked): the frozen fragment has no empty definition list, so the old opened
   route cannot type it.  The same program has the old fresh route (`ty_def_new_fresh`), so this
-  discriminates derivations, not programs.
+  discriminates derivations, not programs.  A stronger example is
+  `CoPDot/CoreReview/OpenedSealed.lean`.
 -/
 
 namespace CoPDot.CoreReview

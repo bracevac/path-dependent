@@ -1,13 +1,15 @@
 import OptW
 
 /-!
-# GDOT-89 review: the opened literal absorbed into the main judgment (proposed, not adopted)
+# The opened literal absorbed into the main judgment
 
 `STyA`, `SDefA`, `SDefsA`, `SSubA` are `OptW.STyw`, `SDefw`, `SDefsw`, `SSubw` **with one premise
 changed**: `SDefA.ty_def_open` types the opened definitions of a stored literal by `SDefsA`, the
 main definitions judgment, at the opened path, instead of the frozen fragment
 `OpenedRecW.FDefs`.  Every other constructor, premise and conclusion is the accepted one; the
 block is generated from `OptW.lean` by renaming.  Nothing in the core is changed.
+
+The four results for this judgment are `CoPDot.CoreReview.generalA` (`CoPDot/CoreReview/Elab.lean`).
 -/
 
 namespace CoPDot.CoreReview
@@ -91,8 +93,8 @@ inductive SDefA : Ctx s → SCl s → Path s → Def s → Dec s → Type where
   | ty_def_all : STyA G Δ (.val (.lam T t)) (.all U V) →
       SDefA G Δ r (.trm b (.defv (.lam T t))) (.trm b (.all U V))
   /-- A nested literal, opened, as in pDOT: its opened body is typed **by the pDOT rules**.  This
-  rule is kept for the embedding of pDOT derivations.  The new rules inside a nested literal go
-  through `ty_def_new_fresh`. -/
+  rule is kept for the embedding of pDOT derivations.  It is redundant here: `ty_def_open` with the
+  embedded premise replaces it (`CoPDot/CoreReview/DefNew.lean`, `defNew_redundant`). -/
   | ty_def_new : (Ty.mu T).tight = true →
       DefsTy G (r.sel b) (ds.substPath (r.sel b)) (T.substPath (r.sel b)) →
       SDefA G Δ r (.trm b (.defv (.new T ds))) (.trm b (.mu T))
@@ -104,9 +106,9 @@ inductive SDefA : Ctx s → SCl s → Path s → Def s → Dec s → Type where
   | ty_def_new_fresh : (Ty.mu T).tight = true →
       SDefsA (G.consSelf T) Δ.lift (.var .here) ds T →
       SDefA G Δ r (.trm b (.defv (.new T ds))) (.trm b (.mu T))
-  /-- **The added rule** (GDOT-73): a stored literal, opened, with its opened body typed **in
-  the frozen fragment** `OpenedRecW.FDefs`.  It is the constructor
-  `OpenedAlloc.GDef.ty_def_open`, in this judgment. -/
+  /-- **The changed rule**: a stored literal, opened, with its opened body typed by `SDefsA`,
+  this judgment, at the opened path `r.b`.  `OptW.SDefw.ty_def_open` types it in the frozen
+  fragment `OpenedRecW.FDefs`. -/
   | ty_def_open : (Ty.mu T).tight = true →
       SDefsA G Δ (r.sel b) (ds.substPath (r.sel b)) (T.substPath (r.sel b)) →
       SDefA G Δ r (.trm b (.defv (.new T ds))) (.trm b (.mu T))
