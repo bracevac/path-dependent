@@ -10,18 +10,27 @@ import Coercions.CoDotFix.Bridge
 import Coercions.CoDotFix.WadlerFest
 import Coercions.CoDotFix.SourceFix
 import Coercions.CoDotFix.Examples
+import Coercions.CoDotFix.Run
+import Coercions.CoDotFix.Tier2Examples
+import Coercions.CoDotFix.Benchmarks.BoolModule
+import Coercions.CoDotFix.Benchmarks.Figure2
+import Coercions.CoDotFix.Benchmarks.OptionList
 
 /-!
-# CoDot-Fix (Tier 1)
+# CoDot-Fix (Tier 2 — Full Guarded & Unguarded Cyclic Coercions on `CoDot`)
 
-`CoDot` extended with productive recursive coercions (`Co.fix`) and bare-vs-coerced
-variables (`Ctx.bare`) + self-bound value packaging (`Tm.val v c`).
+`CoDot` extended directly with productive recursive coercions (`Co.fix`), lazy sealed
+lower-bound coercions (`Co.boxDown` / `Wrap.sealed`), bare-vs-coerced variables
+(`Ctx.bare`), and self-bound value packaging (`Tm.val v c`).
 
-- Direct constructive coercion termination (`Step.wf`) and administrative machine
-  termination (`AStep.wf`) via `(Elim, Unf, Pend)` — strictly `[propext, Quot.sound]`.
-- Unchanged `CoDot` views, canonical forms, and machine safety (`CoDotFix.safety`).
-- Source elaboration for both plain `DotMNF` and later-free cyclic `SubFix` (`Elab`),
-  plus constructive `Bridge` and `WadlerFest` safety without `Classical.choice`.
+- Handles **both** productive cycles (`type B = z.B ∧ R`, `type A = z.A → ⊥`, mutual
+  objects, `BoolModule`, `Figure2`, `Option`, `List`) **and** unguarded cycles
+  (`type A = z.A`, mutual alias chains `A1 = z.A2; A2 = z.A1`).
+- Unconditional constructive termination of coercion evaluation (`Step.wf`) and
+  administrative machine steps (`AStep.wf`) via `(Elim, Unf, Pend)` — strictly
+  `[propext, Quot.sound]`, zero `Classical.choice`.
+- Direct safety for coerced terms (`CoDotFix.safety`), plain `DotMNF` / `WadlerFest`
+  (`Bridge`, `WadlerFest`), and unannotated cyclic DOT-MNF (`SourceFix.dot_safety_fix`).
 
 The axiom audit, `CoDotFix/Axioms.lean`, is not imported here.
 -/
