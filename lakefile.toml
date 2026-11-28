@@ -1,7 +1,7 @@
 name = "path-dependent"
 version = "0.1.0"
 srcDir = "lean"
-defaultTargets = ["LambdaP", "LambdaPFC", "LambdaPCC", "LambdaPFCI", "LambdaPCCI", "FCsub", "DotFC", "ManySortedFC", "FCdot", "Runtime", "DotMNF", "DotToFCdot", "Oopsla16", "FCdotR", "Captures", "CapturesCC", "Classifiers", "Paths", "PDot", "Nominal", "Selective", "CoDot", "CoDotFix"]
+defaultTargets = ["LambdaP", "LambdaPFC", "LambdaPCC", "LambdaPFCI", "LambdaPCCI", "FCsub", "DotFC", "ManySortedFC", "FCdot", "Runtime", "DotMNF", "DotToFCdot", "Oopsla16", "FCdotR", "Captures", "CapturesCC", "Classifiers", "Paths", "PDot", "Nominal", "Selective", "CoDot", "CoDotFix", "CoPDotFix"]
 
 [leanOptions]
 pp.unicode.fun = true
@@ -191,3 +191,7 @@ roots = ["Coercions.CoDot"]
 [[lean_lib]]
 name = "CoDotFix"
 roots = ["Coercions.CoDotFix"]
+
+[[lean_lib]]
+name = "CoPDotFix"
+roots = ["Coercions.CoPDotFix"]
