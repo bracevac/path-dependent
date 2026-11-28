@@ -1,43 +1,10 @@
 # CoPDot
 
-A direct, syntactic type-safety proof for **pDOT with unions and cyclic abstract type members**, with **no `▷` later types and no `skip` terms** in surface programs.
+A direct, syntactic type-safety proof for **pDOT extended with union types and cyclic abstract type members**, with **no `▷` later modality and no `skip` terms** in surface syntax.
 
-In pDOT (Rapoport and Lhoták, OOPSLA 2019), types may select through arbitrary paths `x.a.b` and track path identity via singleton types `p.type`, but the typing rules cannot handle genuinely cyclic abstract type definitions such as `type A = z.A` or `type B = z.B ∧ R`. Guarded DOT / gDOT (Giarrusso et al., ICFP 2020) types such definitions by moving to a step-indexed semantic model in Iris, exposing a later modality `▷T` in types and explicit `skip` operations in terms.
+## The problem
 
-**CoPDot** keeps the operational semantics and surface syntax later-free. Following the explicit-coercion approach used throughout `Coercions/`, source typing derivations elaborate into an internal coercion calculus whose terms erase back to the unmodified source program. Every closed well-typed source program never gets stuck, every source execution lifts to a well-typed run of the coercion machine, and a proof-producing executable checker decides typing for all 14 benchmark programs inside the Lean kernel.
-
-## How it works
-
-### 1. Explicit coercions and run-time views
-
-The surface language is pDOT in A-normal form extended with union types `T ∨ U` (written `PDotU`). Subtyping is not primitive at run time: elaboration translates every typing derivation into an internal annotated language where every subtyping step is an explicit coercion term and every object value carries its coercion evidence. Erasure strips all annotations and recovers the exact source term (`a.erase = t`).
-
-Over a well-typed store, closed coercions normalize to **views** of allocated objects. Canonical forms for views establish preservation and progress for the coercion machine, and because every source reduction step simulates cleanly on the machine, closed type safety for the unmodified source reduction semantics follows directly.
-
-### 2. Sealing cyclic type members without laters
-
-To type a cyclic type member without admitting unsound bad bounds (such as `⊤ <: ⊥`), an object literal may attach a **local seal tree** assigning public bounds `L..U` to selected type definitions (at the literal itself or inside nested stored literals). Soundness is maintained by separating typing into two modes:
-
-- **Justification mode** checks that every sealed member `{ A = T }` claimed at bounds `L..U` satisfies `L <: T` and `T <: U`. To prevent circular upper-bound reasoning from fabricating bad bounds, justification mode tracks the current allocation depth and allows upper-bound unfolding (`p.A <: U`) only for objects allocated at strictly older depths. Self-injection (`L <: z.A`) remains available locally, so cyclic definitions like `A = z.A` or `B = z.B ∧ R` can be justified directly.
-- **Ordinary mode** types the object's definitions and packages the literal at a public interface type using the justified claims locally, then drops those claims once the interface is formed (`ty_new_pub`). Callers interact only with the ordinary public interface type — no internal seal claims leak into the surrounding context.
-
-Nested object literals stored in fields are handled uniformly inside the same typing judgment: a nested literal may be typed either under a fresh self or opened along its enclosing path (`ty_def_open`), allowing nested literals to use both their own local seals and seals on enclosing objects.
-
-### 3. Proof-producing surface checker
-
-Rather than requiring users to construct seal trees or typing derivations by hand, [`Checker/Core.lean`](Checker/Core.lean) implements a structurally recursive, fuel-bounded surface checker (`check`). Given a closed later-free program and a requested ordinary type, it:
-
-1. Infers local seal trees automatically from syntactic self-cycles in type definitions (`treeOf`).
-2. Checks definitions, subtyping (including recursive `μ`-to-`μ` subtyping in avoiding mode and `let` strengthening), and ordinary-mode interface packaging without ever using claim-leaking `let` rules.
-3. On `.accept`, constructs a genuine Lean proof term of the source typing judgment (`check_sound`), immediately yielding closed type safety (`check_safe`) and execution lifting (`check_lift`).
-
-Every benchmark acceptance is proved by `decide +kernel`, so the Lean kernel itself runs the checker.
-
-## Key examples
-
-### Separation from pinned pDOT
-
-Consider the closed program with a self-cyclic type member and a method whose signature uses that member:
+In pDOT (Rapoport and Lhoták, OOPSLA 2019), types select through arbitrary paths `x.a.b` and track path identity with singleton types `p.type`, but genuinely cyclic type members are untypable. Consider:
 
 ```scala
 let x = ν(z : { A : z.A..z.A } ∧ { m : ∀(v : z.A) z.A }) {
@@ -46,15 +13,101 @@ let x = ν(z : { A : z.A..z.A } ∧ { m : ∀(v : z.A) z.A }) {
 } in x.m x
 ```
 
-No sealing syntax appears in the surface program; sealed bounds enter in the typing derivation (or are inferred automatically by `treeOf` in [`Checker/Core.lean`](Checker/Core.lean)):
+To type the call `x.m x`, we must show `x : x.A`, which requires a lower bound `L <: x.A` with `x : L`. Because `A` is defined as `z.A`, its only lower bound is `x.A` itself, so the derivation loops. In fact, [`SourceSeparation.cyc_not_pdot_any`](Separation/Negative.lean) proves this program has **no typing derivation at any type** in the vendored pDOT typing rules.
 
-1. **Why plain pDOT gets stuck:** the literal's precise self-type only gives `z : { A : z.A..z.A }`. At the call `x.m x`, showing `x : x.A` requires a lower bound `L <: x.A` with `x : L`, but `x.A`'s only lower bound is `x.A` itself. `SourceSeparation.cyc_not_pdot_any` proves this exact program has **no typing derivation at any type** in the vendored pDOT typing rules. (Every closed pDOT-typed program embeds into CoPDot, giving strict inclusion.)
-2. **Justifying a sealed bound:** CoPDot attaches the local seal `A : ⊤..⊤` to `type A = z.A`. In justification mode, `⊤ <: z.A` holds by local self-injection (`JSub.inj`) and `z.A <: ⊤` holds by `JSub.top`.
-3. **Applying the sealed bound at packaging and call time:** inside `ty_new_pub`, `.ty_claim` reads the justified bound `z : { A : ⊤..⊤ }` to export the literal at the ordinary public interface `μ(z. { A : ⊤..⊤ } ∧ { m : ∀(v : z.A) z.A })` (dropping the internal seal claim afterward). The caller then proves `x : ⊤ <: x.A` by standard `subtyp_sel2` and types `x.m x : ⊤` (`ClaimScope/PublicLet.lean`; accepted automatically by `Checker.cyc_accepted`).
+Guarded DOT / gDOT (Giarrusso et al., ICFP 2020) types cyclic type members by moving to a step-indexed semantic model in Iris, exposing a later modality `▷T` in types and explicit `skip` operations in terms.
 
-### Sealed Church Booleans and necessity of sealing
+**CoPDot** keeps both the surface syntax and the operational semantics later-free. Typing derivations attach **local sealed bounds** to cyclic type members and elaborate into an explicit-coercion calculus whose terms erase back to the exact unmodified source program. Closed type safety follows directly by simulating source runs on the coercion machine.
 
-A Church Boolean module whose carrier type `B` refers to itself ([`Sealed/BoolModule.lean`](Sealed/BoolModule.lean)):
+## The surface language
+
+The surface calculus (`PDotU`, in [`PDot/Union.lean`](PDot/Union.lean)) is pDOT in A-normal form plus union types `T ∨ U`:
+
+```text
+Paths        p, q  ::=  x  |  p.a
+Types        S, T  ::=  ⊤  |  ⊥  |  { A : S..T }  |  { a : T }  |  S ∧ T  |  S ∨ T
+                     |  p.A  |  μ(z. T)  |  ∀(x : S) T  |  p.type
+Terms        t, u  ::=  v  |  p q  |  let x = t in u  |  p
+Values          v  ::=  ν(z : T) ds  |  λ(x : S) t
+Definitions    ds  ::=  ∅  |  ds; type A = T  |  ds; val a = r
+Right sides     r  ::=  p  |  v
+```
+
+There are no `▷` types, no `skip` terms, and no sealing annotations in surface programs. As in pDOT, every object literal carries its precise self-body annotation `T` and every lambda carries its parameter type `S`. Reduction is standard call-by-value store reduction (`PDotU.Red`) and does not inspect types.
+
+## How sealing works without bad bounds
+
+If an object defines a cyclic type member `type A = V` (where `V` mentions `z.A`), the typing derivation may assign it **claimed bounds** `A : L..U` in a local **seal tree** `M` (covering the object and any nested object literals stored directly in its fields). Claims are tracked in a claim environment `Δ` mapping anchor paths and labels `(l, A)` to `(L, U)`.
+
+The calculus separates typing into two modes:
+
+### 1. Ordinary mode (`Γ; Δ ⊢ t : T` and `Γ; Δ ⊢ S <: T`)
+
+Ordinary mode has the standard pDOT rules, union introduction/elimination, recursive `μ`-to-`μ` subtyping (in an avoiding judgment that prevents reading the recursive self as evidence), plus two rules for seals ([`Core/Review/Absorbed.lean`](Core/Review/Absorbed.lean)):
+
+```text
+  Δ(l, A) = (L, U)
+───────────────────────  (S-Claim)
+Γ; Δ ⊢ l : { A : L..U }
+```
+
+```text
+Γ, z :ˢ T; Δ, M ⊢[z] ds :: T        TreeTy(|Γ|, Γ, Δ, T, ds, M)
+Γ, x : μ(z. T); Δ, M ⊢ x : V
+─────────────────────────────────────────────────────────────────  (S-NewPub)
+                   Γ; Δ ⊢ ν(z : T) ds : V
+```
+
+Read `S-NewPub` in three steps:
+1. Type the object's definitions `ds` under its self `z` with the seal claims of `M` in scope.
+2. Check that every claimed bound in `M` is **justified** at the current allocation depth `n = |Γ|` (below).
+3. Package the allocated variable `x : μ(z. T)` at an ordinary public type `V` using `M`'s claims locally, and **drop `M` from the conclusion**. Callers see only the ordinary type `V`; no private seal claims leak into `Δ`.
+
+Nested object literals stored in fields are typed uniformly in the same judgment, either under a fresh self or opened along their enclosing path (`ty_def_open`), so nested literals can use both their own local seals and seals from enclosing objects.
+
+### 2. Justification mode (`Γ; Δ ⊢ⱼⁿ S <: T`)
+
+For every sealed member `(type A = V)` claimed at bounds `L..U`, `TreeTy` checks both obligations in justification mode at the current allocation depth `n`:
+
+```text
+Γ, z :ˢ T; Δ, M ⊢ⱼⁿ L <: V          Γ, z :ˢ T; Δ, M ⊢ⱼⁿ V <: U
+```
+
+Justification mode enforces one key asymmetry ([`Core/Rules.lean`](Core/Rules.lean)):
+
+```text
+  Δ(l, A) = (L, U)                               Γ; Δ ⊢ⱼⁿ p : { A : S..U }     depth(p) < n
+────────────────────  (J-Inj, any depth)       ──────────────────────────────────────────────  (J-Sel1, strictly older only)
+ Γ; Δ ⊢ⱼⁿ L <: l.A                                           Γ; Δ ⊢ⱼⁿ p.A <: U
+```
+
+- **Why cyclic definitions work:** lower-bound injection `J-Inj` is allowed at the current allocation depth `n`, so `L <: z.A` can be used to justify `L <: V`.
+- **Why bad bounds are impossible:** suppose a program defines `type A = z.A` and tries to claim the unsound bound `A : ⊤..⊥`.
+  - The lower bound `⊤ <: z.A` succeeds by `J-Inj`.
+  - The upper bound `z.A <: ⊥` **fails**: `z` is at depth `n` (not `< n`), so `J-Sel1` cannot unfold `z.A` to `⊥`. The only provable upper bound on `z.A` is `⊤` (or, for `type B = z.B ∧ R`, `R` by intersection projection `z.B ∧ R <: R`).
+- **Why coercion normalization terminates:** elaboration translates `S-Claim` and `J-Inj` into explicit coercions whose cyclic self-injections are suspended rather than unfolded at the same depth. Every run-time resolution step moves strictly downward in allocation depth or structural measure, so closed coercions normalize to canonical **views** of allocated objects. View canonical forms yield preservation and progress for the coercion machine, and lifting source runs gives closed safety for `PDotU`.
+
+## Worked examples
+
+### 1. The separating cyclic method
+
+```scala
+let x = ν(z : { A : z.A..z.A } ∧ { m : ∀(v : z.A) z.A }) {
+  type A = z.A
+  val  m = λ(v : z.A). v
+} in x.m x
+```
+
+1. **Seal:** choose `A : ⊤..⊤` for `type A = z.A`.
+2. **Justify:** `⊤ <: z.A` by `J-Inj`; `z.A <: ⊤` by top subtyping.
+3. **Package (`S-NewPub`):** `S-Claim` gives `x : { A : ⊤..⊤ }`, packaging the object at the ordinary type `μ(z. { A : ⊤..⊤ } ∧ { m : ∀(v : z.A) z.A })` and dropping the internal seal.
+4. **Call:** with `x` bound at that public type, `x : ⊤ <: x.A` by ordinary lower-bound selection, so `x.m x : ⊤`.
+
+Formalized by hand in [`ClaimScope/PublicLet.lean`](ClaimScope/PublicLet.lean) and accepted automatically by `Checker.cyc_accepted` in [`Checker/Bench.lean`](Checker/Bench.lean); proved untypable at any type in pinned pDOT by [`SourceSeparation.cyc_not_pdot_any`](Separation/Negative.lean).
+
+### 2. Sealed Church Booleans (using both bounds)
+
+A Church Boolean module whose carrier `B` refers to itself ([`Sealed/BoolModule.lean`](Sealed/BoolModule.lean)):
 
 ```scala
 R = { pick : ⊤ → ⊤ → ⊤ }
@@ -67,52 +120,53 @@ M = ν(z : { B : (z.B ∧ R)..(z.B ∧ R) } ∧ { tt : ⊤ → z.B } ∧ { ff : 
 }
 ```
 
-Here sealed bounds are used in **both** directions:
+1. **Seal & justify `B : R..R`:**
+   - Lower bound `R <: z.B ∧ R` holds by `J-Inj` (`R <: z.B`) and reflexivity (`R <: R`).
+   - Upper bound `z.B ∧ R <: R` holds directly by intersection projection (no unfolding of `z.B`).
+2. **Use the lower bound `R <: z.B`:** `tt`, `ff`, and `not` each allocate an object of type `R` and inject it into `z.B` via `S-Claim`.
+3. **Use the upper bound `z.B <: R`:** inside `not`, the parameter `c : z.B` is widened to `R` via `S-Claim` so `c.pick b` typechecks.
+4. **Package & run:** `S-NewPub` exports `M` at `Pub = μ(z. { B : R..R } ∧ { tt : ⊤ → z.B } ∧ { ff : ⊤ → z.B } ∧ { not : z.B → z.B })`. A client computing `(not tt).pick tt ff` steps in 13 concrete source reductions to `ff`.
+5. **Sealing is necessary:** [`Sealed/Necessity.lean`](Sealed/Necessity.lean) builds a semantic model of ordinary mode ([`Sealed/Ordinary.lean`](Sealed/Ordinary.lean)) and proves `pub_needs_tree`: **no unsealed derivation** (empty seal tree) can type `M` at `Pub`.
 
-1. **Justifying the seal `B : R..R`:** in justification mode, the lower bound `R <: z.B ∧ R` holds by local self-injection (`R <: z.B`) and reflexivity (`R <: R`); the upper bound `z.B ∧ R <: R` holds directly by intersection projection (no circular unfolding). *(The automatic checker infers `B : R..⊤`, since `z.B ∧ R <: R` is already available from the precise type in ordinary mode.)*
-2. **Applying the lower bound `R <: z.B`:** `tt`, `ff`, and `not` each allocate an object of type `R` and inject it into `z.B` via `.subtyp_sel2 (.ty_claim rfl)`.
-3. **Applying the upper bound `z.B <: R`:** inside `not`, the parameter `c : z.B` is widened to `R` via `.subtyp_sel1 (.ty_claim rfl)` so `c.pick b` typechecks.
-4. **Packaging and running:** `ty_new_pub` exports `M` at `Pub = μ(z. { B : R..R } ∧ { tt : ⊤ → z.B } ∧ { ff : ⊤ → z.B } ∧ { not : z.B → z.B })`. A client computing `(not tt).pick tt ff` executes in 13 concrete source reduction steps to `ff` and lifts to the coercion machine (`Sealed/BoolModule.lean`).
-5. **Necessity of sealing:** [`Sealed/Necessity.lean`](Sealed/Necessity.lean) constructs an ordinary-mode path model ([`Sealed/Ordinary.lean`](Sealed/Ordinary.lean)) and proves `pub_needs_tree`: **no unsealed derivation** (with an empty seal tree) can type `M` at `Pub`. Both the module and its client are accepted automatically by `decide +kernel` in [`Checker/Bench.lean`](Checker/Bench.lean).
+## Proof-producing surface checker
 
-### Benchmark suite
+[`Checker/Core.lean`](Checker/Core.lean) implements a structurally recursive, fuel-bounded checker `check : Nat → Tm [] → Ty [] → Outcome` that infers local seal trees automatically from syntactic self-cycles (`treeOf`), checks definitions and subtyping (including `μ`-to-`μ` subtyping and `let` strengthening), and on `.accept` returns a Lean proof term of the typing judgment (`check_sound`). Closed safety (`check_safe`) and execution lifting (`check_lift`) follow immediately.
 
-All 14 benchmark programs in [`Checker/Bench.lean`](Checker/Bench.lean) are accepted by `check 30` via `decide +kernel`:
+All 14 benchmarks in [`Checker/Bench.lean`](Checker/Bench.lean) are decided inside the Lean kernel (`by decide +kernel`):
 
-- **Cyclic & sealed examples:** separating cyclic method, four-member object, sealed Church Boolean module and client, same-tree sealed sibling upper bound (literal and client), downstream cyclic upper bound referencing an older sealed member, returned cyclic factory, and an opened nested sealed literal reading both inner and outer claims.
-- **Library & module benchmarks:** Scala-style `Option` module at its concrete, intermediate, and exported (union-hiding) interfaces; covariant lists (`nil`, `cons`, `isEmpty`, `head`, `tail`) with an 11-step client execution and divergence proof for `nil.head`; and the mutually recursive `types`/`symbols` modules from gDOT Figure 2.
-- **Refusals (`Checker/Refusals.lean`):** an ill-typed literal `ν(z : {A : ⊤..⊥}) { A = ⊤ }` is both refused by the checker and proved untypable at every type (`bad_untypable`), while a valid term outside the checker's strengthening heuristic is refused yet proved typable (`letDep_typable`), illustrating that refusal does not claim untypability.
+- **Cyclic and sealed programs:** the separating cyclic method, the sealed Church Boolean module and client, a four-member interdependent object, sibling and downstream sealed-bound patterns ([`Sealed/Walls.lean`](Sealed/Walls.lean)), a function returning a cyclic nested object, and an opened nested sealed literal referencing both inner and outer claims.
+- **Library and module benchmarks:** a Scala-style `Option` module at its concrete, intermediate, and union-hiding exported interfaces ([`Benchmarks/Option.lean`](Benchmarks/Option.lean)); covariant lists with an 11-step client run and divergence proof for `nil.head` ([`Benchmarks/CovariantLists.lean`](Benchmarks/CovariantLists.lean)); and the mutually recursive `types`/`symbols` modules of gDOT Figure 2 ([`Benchmarks/Figure2.lean`](Benchmarks/Figure2.lean)).
+- **Refusals ([`Checker/Refusals.lean`](Checker/Refusals.lean)):** an ill-typed literal `ν(z : { A : ⊤..⊥ }) { A = ⊤ }` is refused and proved untypable at every type (`bad_untypable`), while a valid term outside the checker's `let`-strengthening heuristic is refused yet proved typable (`letDep_typable`).
 
 ## What is proved
 
-- **Closed type safety (`CoPDot.safetyA`, [`Core/Target.lean`](Core/Target.lean)):** every configuration reachable from a closed well-typed program under the unmodified `PDotU` store reduction semantics is either a normal form or takes a step, and any path in focus looks up safely without getting stuck.
-- **Uniform execution lifting (`CoPDot.liftA`, [`Core/Target.lean`](Core/Target.lean)):** every closed well-typed program elaborates to an admissible annotated term with identical erasure (`a.erase = t`), and every source execution lifts step-for-step to a well-typed run of the coercion machine.
-- **Redundancy of legacy nested-literal rules (`Core/Review/DefNew.lean`):** `ty_def_new` is proved derivable from the unified opened-literal rule `ty_def_open`.
-- **Soundness of the surface checker (`CoPDot.Checker.check_sound`, `check_safe`, `check_lift`, [`Checker/Core.lean`](Checker/Core.lean), [`Checker/Bench.lean`](Checker/Bench.lean)):** every `.accept` result produces an `STyA` derivation, closed safety, and execution lifting, with all 14 benchmarks decided inside the kernel.
-- **Necessity of sealing (`CoPDot.Sealed.Necessity.pub_needs_tree`, [`Sealed/Necessity.lean`](Sealed/Necessity.lean)):** the sealed Church Boolean module has no ordinary-mode derivation with an empty seal tree.
-- **Claim-scoping bounds (`ClaimScope/Downstream.lean`, `ClaimScope/LetLit.lean`):** characterizes exactly where the claim-retaining `let` rule (`ty_let_tree`) can apply and shows that all 14 checker acceptances avoid it completely.
-- **Strict separation from pinned pDOT (`SourceSeparation.cyc_not_pdot_any`, `strict_inclusion`, [`Separation/Negative.lean`](Separation/Negative.lean)):** the cyclic method is typed in CoPDot and untypable at any type in pinned pDOT.
+- **Closed type safety (`CoPDot.safetyA`, [`Core/Target.lean`](Core/Target.lean)):** every configuration reachable from a closed well-typed program under `PDotU.Reds` is a normal form or takes a step, and any path in focus looks up safely.
+- **Uniform execution lifting (`CoPDot.liftA`, [`Core/Target.lean`](Core/Target.lean)):** every closed derivation elaborates to an admissible annotated term with equal erasure (`a.erase = t`) whose coercion-machine runs simulate every source run.
+- **Checker soundness (`check_sound`, `check_safe`, `check_lift`, [`Checker/Core.lean`](Checker/Core.lean), [`Checker/Bench.lean`](Checker/Bench.lean)):** every `.accept` result yields a typing derivation, closed safety, and lifting; all 14 benchmarks pass via `decide +kernel`.
+- **Strict separation from pinned pDOT (`cyc_not_pdot_any`, `strict_inclusion`, [`Separation/Negative.lean`](Separation/Negative.lean)):** every closed pDOT-typed program embeds into CoPDot, and the cyclic method is typed in CoPDot but untypable at any type in the vendored pDOT rules.
+- **Necessity of sealing (`pub_needs_tree`, [`Sealed/Necessity.lean`](Sealed/Necessity.lean)):** no unsealed derivation types the Church Boolean module at its public interface.
+- **Claim-scope bounds (`ClaimScope/`):** characterizes justification mode semantically ([`ClaimScope/Model.lean`](ClaimScope/Model.lean)) and separates seal trees that rely on the claim-retaining `let` rule (`ty_let_tree`) from `S-NewPub` ([`ClaimScope/Downstream.lean`](ClaimScope/Downstream.lean), [`ClaimScope/LetLit.lean`](ClaimScope/LetLit.lean)).
 
-## Scope and limitations
+## Scope and open boundaries
 
-- **Explicit surface annotations:** as in the pinned pDOT source syntax, object literals carry their precise self-body annotation and lambdas carry their parameter type; the checker does not perform general type inference for unannotated programs.
-- **Incomplete checker:** the surface checker is sound (`check_sound`) and structurally terminating on fuel, not complete. It infers seal trees only from syntactic self-cycles and refuses terms whose `let` body type cannot be strengthened out of the bound variable (`Checker/Refusals.lean`).
-- **Scope of the separation theorem:** `cyc_not_pdot_any` and `strict_inclusion` are proved against the vendored pDOT typing rules in `PDot/Typing.lean` (via the seal-free coercion bridge in `Separation/PinnedPDot/`).
-- **No `ty_let_tree` in the checker:** the source judgment retains `ty_let_tree` for generality (and `ClaimScope/Downstream.lean` exhibits a two-literal seal tree that depends on it), but the surface checker never emits `ty_let_tree` and relies solely on local packaging via `ty_new_pub`.
+- **No general translation from gDOT:** CoPDot is proved safe on its own terms and handles the main gDOT idioms above, without claiming to encode all of gDOT (e.g., guarded recursion in negative positions or gDOT's union-distribution rules).
+- **Explicit annotations and incomplete checking:** the surface syntax carries explicit precise literal bodies and lambda parameter types. The checker is sound, not complete: `treeOf` infers seals only from top-level syntactic self-selection cycles, and `let` strengthening refuses body types that still mention the bound variable.
+- **`ty_let_tree` in `STyA`:** the typing judgment retains `ty_let_tree` (which keeps claims across a `let` of a literal) and `ClaimScope/Downstream.lean` exhibits a two-literal seal tree that depends on it, though the surface checker never uses it and whether any *program* strictly requires it over `S-NewPub` remains open.
+- **Scope of separation:** `cyc_not_pdot_any` is proved against the Lean port of pDOT's typing rules in [`PDot/Typing.lean`](PDot/Typing.lean).
 
 ## Layout
 
-CoPDot lives under `lean/Coercions/CoPDot/` and shares the path/de Bruijn infrastructure of [`../Paths/FCdot/`](../Paths/FCdot/README.md) without duplicating it.
+CoPDot lives under `lean/Coercions/CoPDot/` and directly imports the shared de Bruijn and path modules from [`../Paths/FCdot/`](../Paths/FCdot/README.md).
 
 | Directory | Contents |
 |---|---|
-| [`PDot/`](PDot/) | Pinned pDOT syntax, substitution, lookup, store reduction, and typing, plus the union extension `PDotU` (`Union.lean`, `Embed.lean`) |
-| [`Core/`](Core/) | The later-free coercive calculus: source and justification rules (`Rules.lean`), unified typing judgment `STyA` (`Review/`), coercion machine, view canonical forms, preservation, progress, elaboration, and safety/lifting (`Proof/`, `Target.lean`) |
-| [`Checker/`](Checker/) | Proof-producing executable surface checker (`Core.lean`), 14 kernel-decided benchmarks (`Bench.lean`), and refusal theorems (`Refusals.lean`) |
-| [`Sealed/`](Sealed/) | Sealed Church Boolean module and 13-step run (`BoolModule.lean`), ordinary-mode path model (`Ordinary.lean`), necessity of sealing (`Necessity.lean`), and sibling/downstream justification examples (`Walls.lean`) |
-| [`ClaimScope/`](ClaimScope/) | Justification-mode semantic model (`Model.lean`), public-interface packaging (`PublicLet.lean`), downstream claim-scope separation (`Downstream.lean`), and syntactic `ty_let_tree` bounds (`LetLit.lean`) |
-| [`Benchmarks/`](Benchmarks/) | Standalone source definitions of the benchmark programs (`Option.lean`, `CovariantLists.lean` with 11-step run and divergence proof, `Figure2.lean`, `FourMember.lean`, `ReturnedFactory.lean`) |
-| [`Separation/`](Separation/) | Seal-free pDOT coercion bridge and proof that the cyclic method is untypable in pinned pDOT (`Negative.lean`) |
+| [`PDot/`](PDot/) | Pinned pDOT syntax, lookup, reduction, and typing, plus the union extension `PDotU` (`Union.lean`, `Embed.lean`) |
+| [`Core/`](Core/) | Typing and justification rules (`Rules.lean`, `Review/Absorbed.lean`), coercion machine, view canonical forms, elaboration, safety, and lifting (`Proof/`, `Target.lean`) |
+| [`Checker/`](Checker/) | Proof-producing surface checker (`Core.lean`), 14 kernel-decided benchmarks (`Bench.lean`), and refusal theorems (`Refusals.lean`) |
+| [`Sealed/`](Sealed/) | Sealed Church Boolean module and 13-step run (`BoolModule.lean`), ordinary-mode path model (`Ordinary.lean`), necessity (`Necessity.lean`), and justification patterns (`Walls.lean`) |
+| [`ClaimScope/`](ClaimScope/) | Justification-mode model (`Model.lean`), public-interface packaging (`PublicLet.lean`), and `ty_let_tree` scope analysis (`Downstream.lean`, `LetLit.lean`) |
+| [`Benchmarks/`](Benchmarks/) | Standalone source definitions of `Option`, `CovariantLists` (with 11-step run), `Figure2`, `FourMember`, and `ReturnedFactory` |
+| [`Separation/`](Separation/) | Seal-free pDOT coercion bridge and `cyc_not_pdot_any` separation proof (`Negative.lean`) |
 | [`validation/`](validation/) | Build and kernel-environment axiom/safety audit (`check.py`, `Census.lean`) |
 
 ## Building and auditing
@@ -123,12 +177,8 @@ From the repository root:
 lake build CoPDot
 ```
 
-`CoPDot` is registered in the root [`lakefile.toml`](../../../lakefile.toml) as a default target (`roots = ["Coercions.CoPDot"]`).
-
-To build `CoPDot`, scan every source file for forbidden keywords (`sorry`, `admit`, `axiom`, `unsafe`, `partial`, `native_decide`), and run a kernel-environment axiom census across all 133 compiled modules:
+To build `CoPDot`, scan every source file for forbidden keywords (`sorry`, `admit`, `axiom`, `unsafe`, `partial`, `native_decide`), and verify in the Lean kernel that every declaration across all 133 modules depends only on `propext` and `Quot.sound`:
 
 ```bash
 python3 lean/Coercions/CoPDot/validation/check.py
 ```
-
-Every theorem in `CoPDot` depends only on `propext` and `Quot.sound`, with zero `sorry`, `admit`, `axiom`, `unsafe`, `partial`, or `native_decide`.
