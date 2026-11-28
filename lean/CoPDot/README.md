@@ -19,7 +19,7 @@ With the precise definition `A = z.A`, unfolding `x.A` loops and provides no way
 
 * **Suspended self-injection:** injecting into an object's own sealed member stores a suspended coercion instead of eagerly unfolding `A = z.A`, forcing it only when lookup reaches the anchor.
 * **Stratified justification:** projecting an upper bound while justifying a seal must target a strictly older allocation root. This gives an allocation-depth potential that guarantees termination of administrative coercion evaluation.
-* **Public packaging:** an object can publish its justified bounds in an ordinary recursive type (`μ(z. {A : ⊤..⊤} ∧ …)`), keeping seals internal so callers use ordinary `let` bindings with no leaked claims.
+* **Public packaging & local seals:** an object can publish its justified bounds in an ordinary recursive type (`μ(z. {A : ⊤..⊤} ∧ …)`), keeping seals internal so callers use ordinary `let` bindings with no leaked claims. Cross-member and cross-object upper-bound refinements can be carried out in this ordinary-mode public certificate using simple local seal trees, without weakening the stratified justification rules.
 
 Lean proves that the annotated program above has type `⊤` in CoPDot and **no type at all** in pinned pDOT ([separation proof](SourceSeparation/Negative.lean), [public-let derivation](CoPDot/ClaimScope.lean)).
 
@@ -30,13 +30,13 @@ Lean proves that the annotated program above has type `⊤` in CoPDot and **no t
 | **Unified core safety & lifting** | Direct closed type safety (`NormForm` or step, plus safe path lookup) and uniform execution lifting: one pre-execution annotation lifts every source run to a typed machine run. Opened nested literals are fully absorbed into the main typing judgment, making the legacy pDOT nested-literal rule redundant. | [Core](CoPDot/Core.lean), [Absorbed](CoPDot/CoreReview/Absorbed.lean), [Elab](CoPDot/CoreReview/Elab.lean), [DefNew](CoPDot/CoreReview/DefNew.lean) |
 | **Full pinned pDOT bridge** | Direct safety, consistency, and execution lifting for every closed derivation of original pDOT via the unsealed coercive machine. | [Bridge](PinnedPDot/Bridge/Lift.lean) |
 | **Strict separation from pDOT** | The cyclic method above is well-typed and safe in CoPDot, and provably untypable at every type in pinned pDOT. | [Benchmarks](CoPDot/Benchmarks.lean), [Negative](SourceSeparation/Negative.lean) |
+| **Sealed cyclic Church Booleans & necessity** | A Church Boolean module with cyclic carrier `B = z.B ∧ R`, constructors, `not`, public packaging at empty outer claims, and a verified 13-step client run (`not tt` returning `ff`). A full semantic model of ordinary path typing/subtyping proves no empty-tree derivation can type this module at its public interface. | [BoolModule](CoPDot/Sealed/BoolModule.lean), [Ordinary](CoPDot/Sealed/Ordinary.lean), [Necessity](CoPDot/Sealed/Necessity.lean) |
 | **Later-free gDOT benchmarks** | Covariant Lists (including divergent `nil.head`), Option (concrete, intermediate, and abstract exported interfaces via unions, singletons, and self-independent `μ`-unfolding), mutually recursive modules (gDOT Figure 2), returned cyclic factories, a four-member self-dependent interface, and an opened nested literal returning a sealed object. | [Benchmarks](CoPDot/Benchmarks.lean), [Option](OptWApps.lean), [Lists](ListIface/Run.lean), [OpenedSealed](CoPDot/CoreReview/OpenedSealed.lean) |
-| **Claim scope & justification boundaries** | Justification mode reads older claims rather than ordinary types of older variables; checked countermodels isolate where claim-bearing `let` bindings and upper-bound justifications differ from ordinary public packaging. | [ClaimScope](CoPDot/ClaimScope/Downstream.lean), [Model](CoPDot/ClaimScope/Model.lean), [RelBounds](RelBounds/Counter.lean) |
+| **Justification walls & claim scope** | Semantic countermodels show where justification mode rejects same-tree sibling upper bounds and older-object upper bounds without leaked claims—and checked derivations show how ordinary-mode public certificates recover both interfaces using local seal trees and ordinary `let`s. | [Walls](CoPDot/Sealed/Walls.lean), [ClaimScope](CoPDot/ClaimScope/Downstream.lean), [Model](CoPDot/ClaimScope/Model.lean), [RelBounds](RelBounds/Counter.lean) |
 
 ## Open work
 
-* **Realistic sealed cyclic modules:** The larger module benchmarks (Lists, Option, Figure 2, four-member object) currently typecheck with empty seal trees; testing seals on realistic mutually recursive cyclic modules and mapping the upper-bound / same-tree boundaries is next.
-* **Surface typechecker:** [SurfaceContract](CoPDot/SurfaceContract.lean) specifies a minimal partial checker contract for the cyclic method and four-member object; a general executable checker covering the full benchmark suite and its soundness proof are open.
+* **Executable later-free surface checker:** Build a verified, syntax-directed checker over ordinary surface terms and public types using the local-seal + public-certificate pattern, covering the benchmark suite above without hand-written sealing trees or derivations.
 
 ## Build and verify
 
