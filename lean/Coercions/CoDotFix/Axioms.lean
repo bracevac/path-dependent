@@ -1,10 +1,10 @@
 import Coercions.CoDotFix
 
 /-!
-# Axiom audit of `CoDotFix`
+# Axiom audit of `CoDotFix` (Tier 2 + `SourceFix` + Benchmarks)
 
 Run `lake env lean lean/Coercions/CoDotFix/Axioms.lean`.
-Every theorem in `CoDotFix` depends **at most on `propext` and `Quot.sound`**
+Every theorem depends **at most on `propext` and `Quot.sound`**
 (zero `Classical.choice`, zero `sorryAx`). This module is not imported by `Coercions.CoDotFix`.
 -/
 
@@ -55,7 +55,7 @@ Every theorem in `CoDotFix` depends **at most on `propext` and `Quot.sound`**
 #print axioms CoDotFix.AStep.adm_lt
 #print axioms CoDotFix.AStep.wf
 
-/-! ## `Elab.lean`, `Bridge.lean`, & `WadlerFest.lean` -/
+/-! ## `Elab.lean`, `Bridge.lean`, `WadlerFest.lean`, & `SourceFix.lean` -/
 #print axioms CoDotFix.elab_sub
 #print axioms CoDotFix.elab_tm
 #print axioms CoDotFix.elaboration
@@ -69,14 +69,12 @@ Every theorem in `CoDotFix` depends **at most on `propext` and `Quot.sound`**
 #print axioms WadlerFest.codotfix_safety
 #print axioms WadlerFest.Retained.codotfix_safety
 #print axioms WadlerFest.Sorted.codotfix_safety
-
-/-! ## `SourceFix.lean` -/
 #print axioms CoDotFix.elab_tm_fix
 #print axioms CoDotFix.dot_safety_fix
 #print axioms CoDotFix.ChurchBoolSource.prog_typed
 #print axioms CoDotFix.ChurchBoolSource.prog_safe
 
-/-! ## `Examples.lean` -/
+/-! ## `Examples.lean`, `Run.lean`, & `Tier2Examples.lean` -/
 #print axioms CoDotFix.ChurchBool.c_in1_typed
 #print axioms CoDotFix.ChurchBool.c_in1_source
 #print axioms CoDotFix.ChurchBool.c_pub_typed
@@ -88,5 +86,34 @@ Every theorem in `CoDotFix` depends **at most on `propext` and `Quot.sound`**
 #print axioms CoDotFix.ChurchBoolProg.prog_safe
 #print axioms CoDotFix.MutualObjects.c_A_typed
 #print axioms CoDotFix.MutualObjects.c_B_typed
-#print axioms CoDotFix.ContravariantCycle.c_self_typed
+#print axioms CoDotFix.ContravariantCycle.c_self_rejected
+#print axioms CoDotFix.ContravariantCycle.c_self2_typed
 #print axioms CoDotFix.ContravariantCycle.enter_A
+#print axioms CoDotFix.Ev.step?_sound
+#print axioms CoDotFix.State.step?_sound
+#print axioms CoDotFix.State.run_sound
+#print axioms CoDotFix.RunSmoke.prog_runs
+#print axioms CoDotFix.SelfAlias.cin_typed
+#print axioms CoDotFix.SelfAlias.cpub_typed
+#print axioms CoDotFix.SelfAlias.module_typed
+#print axioms CoDotFix.SelfAlias.E_eval
+#print axioms CoDotFix.SelfAlias.E_mid_sealed
+#print axioms CoDotFix.AliasChain.cin2_typed
+#print axioms CoDotFix.AliasChain.E_eval
+#print axioms CoDotFix.AliasChain.up_other_label
+#print axioms CoDotFix.AliasChain.up_same_label
+
+/-! ## `Benchmarks/` (`BoolModule`, `Figure2`, `OptionList`) -/
+#print axioms CoDotFix.BoolModule.modPub_typed
+#print axioms CoDotFix.BoolModule.progA_safe
+#print axioms CoDotFix.BoolModule.progB_safe
+#print axioms CoDotFix.BoolModule.progA_returns_a
+#print axioms CoDotFix.BoolModule.progB_returns_b
+#print axioms CoDotFix.Gauntlet.Figure2.module_typed
+#print axioms CoDotFix.Gauntlet.Figure2.prog_safe
+#print axioms CoDotFix.Gauntlet.OptionList.Opt.module_typed
+#print axioms CoDotFix.Gauntlet.OptionList.Opt.prog_safe
+#print axioms CoDotFix.Gauntlet.OptionList.Opt.export2_no_cofree
+#print axioms CoDotFix.Gauntlet.OptionList.Lst.module_typed
+#print axioms CoDotFix.Gauntlet.OptionList.Lst.prog_safe
+#print axioms CoDotFix.Gauntlet.OptionList.Lst.export2_no_cofree

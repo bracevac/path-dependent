@@ -299,8 +299,10 @@ inductive SubFix : SubMode → {s : Sig} → {n : Nat} → Ctx s → CoEnv s n �
       SubFix .free Γ Φ o (.sel (.var x) A) T
   | downFree : SubFix .free Γ Φ (some x) (Γ.lookup x) (.typ A S T) →
       SubFix .free Γ Φ o S (.sel (.var x) A)
+  /-- Tier 2: `up` is an eliminator (it unseals), so it is no longer allowed on a `fix` spine or
+  under a spine `pair`; `upPure` is restricted to the free mode. -/
   | upPure : Γ.bare x = true → PureSub Γ Φ (some x) (Γ.lookup x) (.typ A S T) →
-      SubFix m Γ Φ o (.sel (.var x) A) T
+      SubFix .free Γ Φ o (.sel (.var x) A) T
   | downPure : Γ.bare x = true → PureSub Γ Φ (some x) (Γ.lookup x) (.typ A S T) →
       SubFix m Γ Φ o S (.sel (.var x) A)
   | cvar : m ≠ .spine → Φ i = (o', S, T) → (o' = none ∨ o' = o) → SubFix m Γ Φ o S T
@@ -365,13 +367,9 @@ theorem SubFix.elab : ∀ {m : SubMode} {s : Sig} {n : Nat} {Γ : Ctx s} {Φ : C
       obtain ⟨k, hk, _⟩ := h.elab; exact ⟨.up _ _ k, .up hk, trivial⟩
   | .free, _, _, _, _, _, _, _, .downFree h => by
       obtain ⟨k, hk, _⟩ := h.elab; exact ⟨.down _ _ k, .down hk, trivial⟩
-  | m, _, _, _, _, _, _, _, .upPure hb hpk => by
-      obtain ⟨k, hk, hp⟩ := hpk.elab
-      refine ⟨.up _ _ k, .up hk, ?_⟩
-      cases m with
-      | free => trivial
-      | spine => exact band_intro hb hp
-      | pair => exact band_intro hb hp
+  | .free, _, _, _, _, _, _, _, .upPure _ hpk => by
+      obtain ⟨k, hk, _⟩ := hpk.elab
+      exact ⟨.up _ _ k, .up hk, trivial⟩
   | m, _, _, _, _, _, _, _, .downPure hb hpk => by
       obtain ⟨k, hk, hp⟩ := hpk.elab
       refine ⟨.down _ _ k, .down hk, ?_⟩

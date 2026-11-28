@@ -96,7 +96,7 @@ theorem run_project :
   refine .step (.appCtx (.upEv (.appCtx .unfold))) ?_
   refine .step (.appCtx (.upEv (.andLOther (fun _ _ _ h => nomatch h)))) ?_
   refine .step (.appCtx (.upEv .id)) ?_
-  refine .step (.appCtx (.upObj ⟨rfl, rfl⟩)) ?_
+  refine .step (.appCtx (.upObj ⟨rfl, rfl⟩ (fun _ _ h => nomatch h))) ?_
   refine .step .andRPair ?_
   refine .step (.appCtx .id) ?_
   exact .step .id .refl
@@ -233,14 +233,25 @@ def Γ : Ctx S1 where
   lookup _ := .mu ABody
   bare _ := true
 
-/-- Contravariant `cvar 0` inside `all` is accepted by `ProdSpine` (guarded by `all`)! -/
-def c_self : Co S1 0 :=
-  .fix (.seq (.up x LA .unfold) (.seq (.all (.cvar 0) .id) (.down x LA .unfold)))
+/-- The Tier 1 coercion: `up` on the spine of the `fix`. -/
+def c_self_body : Co S1 1 := .seq (.up x LA .unfold) (.seq (.all (.cvar 0) .id) (.down x LA .unfold))
+def c_self : Co S1 0 := .fix c_self_body
 
-theorem c_self_typed :
-    CoTy Γ CoEnv.empty none c_self (.sel (.var x) LA) (.sel (.var x) LA) := by
+/-- **Tier 2 rejects it**: `up` is an eliminator (it may unseal), so it is not allowed on a spine. -/
+theorem c_self_rejected : ProdSpine Γ.bare c_self_body = false := rfl
+
+/-- The same type `x.A <: x.A` in Tier 2: the `fix` moves under the `all`, so both `up`s sit inside
+`all` (not on a spine) and the outer `up` is outside every `fix`. -/
+def e_arrow_body : Co S1 1 :=
+  .all (.seq (.up x LA .unfold) (.seq (.cvar 0) (.down x LA .unfold))) .id
+def e_arrow : Co S1 0 := .fix e_arrow_body
+def c_self2 : Co S1 0 := .seq (.up x LA .unfold) (.seq e_arrow (.down x LA .unfold))
+
+theorem c_self2_typed :
+    CoTy Γ CoEnv.empty none c_self2 (.sel (.var x) LA) (.sel (.var x) LA) := by
+  refine .seq (.up .unfold) (.seq ?_ (.down .unfold))
   refine .fix (o' := none) rfl ?_ (.inl rfl)
-  exact .seq (.up .unfold) (.seq (.all (.cvar rfl (.inl rfl)) .id) (.down .unfold))
+  exact .all (.seq (.up .unfold) (.seq (.cvar rfl (.inl rfl)) (.down .unfold))) .id
 
 /-- Entering `x.A` from `x.A → ⊥` needs no `fix` at all. -/
 theorem enter_A :
