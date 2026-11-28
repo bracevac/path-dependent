@@ -7,3 +7,6 @@ import CoPDot.CoreReview.DefNew
 import CoPDot.CoreReview.OpenedSealed
 import CoPDot.SurfaceChecks
 import ListIface.Run
+import CoPDot.Sealed.BoolModule
+import CoPDot.Sealed.Necessity
+import CoPDot.Sealed.Walls
