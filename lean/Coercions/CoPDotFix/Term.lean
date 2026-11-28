@@ -11,7 +11,6 @@ Erasure `erase` forgets all coercions and path evidence, matching `PDot.Source` 
 namespace CoPDotFix
 
 open Paths.FCdot (Kind Sig BVar Rename Label Path PathSubst)
-open PDot.Source (Ty Dec)
 
 /-! ## 1. Annotated syntax -/
 
@@ -55,11 +54,11 @@ def ATm.erase : ATm s → PDot.Source.Tm s
   | .cast t _ => t.erase
 
 def AVal.erase : AVal s → PDot.Source.Val s
-  | .new T ds => .new T ds.erase
-  | .lam S t => .lam S t.erase
+  | .new T ds => .new T.eraseToPDot ds.erase
+  | .lam S t => .lam S.eraseToPDot t.erase
 
 def ADef.erase : ADef s → PDot.Source.Def s
-  | .typ A T => .typ A T
+  | .typ A T => .typ A T.eraseToPDot
   | .trm a r => .trm a r.erase
 
 def ADefs.erase : ADefs s → PDot.Source.Defs s
@@ -68,8 +67,8 @@ def ADefs.erase : ADefs s → PDot.Source.Defs s
 
 def ARhs.erase : ARhs s → PDot.Source.Rhs s
   | .defp P => .defp P.path
-  | .deflam S t _ => .defv (.lam S t.erase)
-  | .defnew T raw _ => .defv (.new T raw)
+  | .deflam S t _ => .defv (.lam S.eraseToPDot t.erase)
+  | .defnew T raw _ => .defv (.new T.eraseToPDot raw)
 
 end
 
@@ -176,11 +175,13 @@ theorem ATm.erase_rename : ∀ (t : ATm s1) (ρ : Rename s1 s2), (t.rename ρ).e
   | .cast t _, ρ => ATm.erase_rename t ρ
 
 theorem AVal.erase_rename : ∀ (v : AVal s1) (ρ : Rename s1 s2), (v.rename ρ).erase = v.erase.rename ρ
-  | .new _ ds, ρ => by simp only [AVal.rename, AVal.erase, PDot.Source.Val.rename, ADefs.erase_rename ds ρ.lift]
-  | .lam _ t, ρ => by simp only [AVal.rename, AVal.erase, PDot.Source.Val.rename, ATm.erase_rename t ρ.lift]
+  | .new T ds, ρ => by
+      simp only [AVal.rename, AVal.erase, PDot.Source.Val.rename, Ty.eraseToPDot_rename T ρ.lift, ADefs.erase_rename ds ρ.lift]
+  | .lam S t, ρ => by
+      simp only [AVal.rename, AVal.erase, PDot.Source.Val.rename, Ty.eraseToPDot_rename S ρ, ATm.erase_rename t ρ.lift]
 
 theorem ADef.erase_rename : ∀ (d : ADef s1) (ρ : Rename s1 s2), (d.rename ρ).erase = d.erase.rename ρ
-  | .typ _ _, _ => rfl
+  | .typ _ T, ρ => by simp only [ADef.rename, ADef.erase, PDot.Source.Def.rename, Ty.eraseToPDot_rename T ρ]
   | .trm _ r, ρ => by simp only [ADef.rename, ADef.erase, PDot.Source.Def.rename, ARhs.erase_rename r ρ]
 
 theorem ADefs.erase_rename : ∀ (ds : ADefs s1) (ρ : Rename s1 s2), (ds.rename ρ).erase = ds.erase.rename ρ
@@ -190,9 +191,11 @@ theorem ADefs.erase_rename : ∀ (ds : ADefs s1) (ρ : Rename s1 s2), (ds.rename
 
 theorem ARhs.erase_rename : ∀ (r : ARhs s1) (ρ : Rename s1 s2), (r.rename ρ).erase = r.erase.rename ρ
   | .defp P, ρ => by simp only [ARhs.rename, ARhs.erase, PDot.Source.Rhs.rename, PathCo.path_rename]
-  | .deflam _ t _, ρ => by
-      simp only [ARhs.rename, ARhs.erase, PDot.Source.Rhs.rename, PDot.Source.Val.rename, ATm.erase_rename t ρ.lift]
-  | .defnew _ _ _, _ => rfl
+  | .deflam S t _, ρ => by
+      simp only [ARhs.rename, ARhs.erase, PDot.Source.Rhs.rename, PDot.Source.Val.rename,
+        Ty.eraseToPDot_rename S ρ, ATm.erase_rename t ρ.lift]
+  | .defnew T _ _, ρ => by
+      simp only [ARhs.rename, ARhs.erase, PDot.Source.Rhs.rename, PDot.Source.Val.rename, Ty.eraseToPDot_rename T ρ.lift]
 
 end
 
@@ -208,13 +211,15 @@ theorem ATm.erase_esubst : ∀ (t : ATm s1) (θ : ESub s1 s2), (t.esubst θ).era
   | .cast t _, θ => ATm.erase_esubst t θ
 
 theorem AVal.erase_esubst : ∀ (v : AVal s1) (θ : ESub s1 s2), (v.esubst θ).erase = v.erase.subst θ.paths
-  | .new _ ds, θ => by
-      simp only [AVal.esubst, AVal.erase, PDot.Source.Val.subst, ADefs.erase_esubst ds θ.lift, ESub.lift_paths]
-  | .lam _ t, θ => by
-      simp only [AVal.esubst, AVal.erase, PDot.Source.Val.subst, ATm.erase_esubst t θ.lift, ESub.lift_paths]
+  | .new T ds, θ => by
+      simp only [AVal.esubst, AVal.erase, PDot.Source.Val.subst, Ty.eraseToPDot_subst T θ.paths.lift,
+        ADefs.erase_esubst ds θ.lift, ESub.lift_paths]
+  | .lam S t, θ => by
+      simp only [AVal.esubst, AVal.erase, PDot.Source.Val.subst, Ty.eraseToPDot_subst S θ.paths,
+        ATm.erase_esubst t θ.lift, ESub.lift_paths]
 
 theorem ADef.erase_esubst : ∀ (d : ADef s1) (θ : ESub s1 s2), (d.esubst θ).erase = d.erase.subst θ.paths
-  | .typ _ _, _ => rfl
+  | .typ _ T, θ => by simp only [ADef.esubst, ADef.erase, PDot.Source.Def.subst, Ty.eraseToPDot_subst T θ.paths]
   | .trm _ r, θ => by simp only [ADef.esubst, ADef.erase, PDot.Source.Def.subst, ARhs.erase_esubst r θ]
 
 theorem ADefs.erase_esubst : ∀ (ds : ADefs s1) (θ : ESub s1 s2), (ds.esubst θ).erase = ds.erase.subst θ.paths
@@ -224,10 +229,12 @@ theorem ADefs.erase_esubst : ∀ (ds : ADefs s1) (θ : ESub s1 s2), (ds.esubst �
 
 theorem ARhs.erase_esubst : ∀ (r : ARhs s1) (θ : ESub s1 s2), (r.esubst θ).erase = r.erase.subst θ.paths
   | .defp P, θ => by simp only [ARhs.esubst, ARhs.erase, PDot.Source.Rhs.subst, PathCo.path_esubst]
-  | .deflam _ t _, θ => by
+  | .deflam S t _, θ => by
       simp only [ARhs.esubst, ARhs.erase, PDot.Source.Rhs.subst, PDot.Source.Val.subst,
-        ATm.erase_esubst t θ.lift, ESub.lift_paths]
-  | .defnew _ _ _, _ => rfl
+        Ty.eraseToPDot_subst S θ.paths, ATm.erase_esubst t θ.lift, ESub.lift_paths]
+  | .defnew T _ _, θ => by
+      simp only [ARhs.esubst, ARhs.erase, PDot.Source.Rhs.subst, PDot.Source.Val.subst,
+        Ty.eraseToPDot_subst T θ.paths.lift]
 
 end
 
@@ -440,7 +447,7 @@ theorem TypedDefs.record {Γ : Ctx s} {r : Path s} {ds : ADefs s} {T : Ty s} :
 theorem Ty.record_of_tight_substPath : ∀ {s : Sig} (T : Ty (s,x)) (p : Path s),
     T.tight = true → Record (T.substPath p) → Record T
   | _, .rcd (.typ A S U), _, ht, _ => by
-      simp only [Ty.tight, PDot.Source.Dec.tight, decide_eq_true_eq] at ht
+      simp only [Ty.tight, Dec.tight, decide_eq_true_eq] at ht
       subst ht; exact .typ
   | _, .rcd (.trm a T), _, _, _ => .fld
   | _, .and T1 T2, p, ht, hrec => by
@@ -452,7 +459,7 @@ theorem Ty.record_of_tight_substPath : ∀ {s : Sig} (T : Ty (s,x)) (p : Path s)
           intro ℓ m1 m2
           exact hdis ℓ (by simp only [labels_subst]; exact m1)
             (by simp only [labels_subst]; exact m2)
-  | _, .top, _, _, hrec | _, .bot, _, _, hrec | _, .sel _ _, _, _, hrec
+  | _, .top, _, _, hrec | _, .bot, _, _, hrec | _, .or _ _, _, _, hrec | _, .sel _ _, _, _, hrec
   | _, .mu _, _, _, hrec | _, .all _ _, _, _, hrec | _, .sngl _, _, _, hrec => by cases hrec
 
 theorem TypedDefs.field_shapes {Γ : Ctx s} {r : Path s} {ds : ADefs s} {T : Ty s} :
@@ -580,7 +587,7 @@ theorem TypedDef.rename {Γ1 : Ctx s1} {Γ2 : Ctx s2} {ρ : Rename s1 s2}
       exact .all (ht.rename (Ctx.cons_lookup_rename hρ _ false) (Ctx.cons_bare_rename hb _ false)) hc'
   | .new htight her hds => by
       refine .new ?_ ?_ ?_
-      · rw [← Ty.subst_ofRename]; exact PDot.Source.Ty.tight_subst _ _ htight
+      · rw [← Ty.subst_ofRename]; exact Ty.tight_subst _ _ htight
       · rw [ADefs.erase_rename, her, ← PDot.Source.Defs.subst_ofRename, PDot.Source.Defs.substPath_subst,
           PathSubst.lift_ofRename, PDot.Source.Defs.subst_ofRename, Path.subst_ofRename]; rfl
       · have hds' := hds.rename hρ hb
@@ -647,7 +654,7 @@ theorem TypedDef.esubst {Γ1 : Ctx s1} {Γ2 : Ctx s2} {θ : ESub s1 s2} (hθ : E
       have ht' := ht.esubst (hθ.lift _); rw [ESub.lift_paths] at ht'
       exact .all ht' hc'
   | .new htight her hds => by
-      refine .new (PDot.Source.Ty.tight_subst _ _ htight) ?_ ?_
+      refine .new (Ty.tight_subst _ _ htight) ?_ ?_
       · rw [ADefs.erase_esubst, her, PDot.Source.Defs.substPath_subst]; rfl
       · have hds' := hds.esubst hθ
         rw [Ty.substPath_subst] at hds'; exact hds'

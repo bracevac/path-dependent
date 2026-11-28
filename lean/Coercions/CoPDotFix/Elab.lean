@@ -14,27 +14,32 @@ import Coercions.PDot.Source.Typing
 namespace CoPDotFix
 
 open Paths.FCdot (Kind Sig BVar Rename Label Path PathSubst)
-open PDot.Source (Ty Dec Repl ReplDec)
 
 /-! ## 1. Context translation `ofPDot` -/
 
 def ofPDot (G : PDot.Source.Ctx s) (b : BVar s .var → Bool) : Ctx s where
-  lookup := G.lookup
+  lookup x := Ty.ofPDot (G.lookup x)
   bare := b
 
 def extBare (b : BVar s .var → Bool) (isBare : Bool) : BVar (s,x) .var → Bool
   | .here => isBare
   | .there y => b y
 
-theorem ofPDot_cons (G : PDot.Source.Ctx s) (b : BVar s .var → Bool) (S : Ty s) (isBare : Bool) :
-    ofPDot (G.cons S) (extBare b isBare) = (ofPDot G b).cons S isBare := by
+theorem ofPDot_cons (G : PDot.Source.Ctx s) (b : BVar s .var → Bool) (S : PDot.Source.Ty s) (isBare : Bool) :
+    ofPDot (G.cons S) (extBare b isBare) = (ofPDot G b).cons (Ty.ofPDot S) isBare := by
   unfold ofPDot Ctx.cons
-  congr 1 <;> (funext y; cases y <;> rfl)
+  congr 1
+  funext y; cases y with
+  | here => exact Ty.ofPDot_weaken S
+  | there z => exact Ty.ofPDot_weaken (G.lookup z)
 
-theorem ofPDot_consSelf (G : PDot.Source.Ctx s) (b : BVar s .var → Bool) (T : Ty (s,x)) (isBare : Bool) :
-    ofPDot (G.consSelf T) (extBare b isBare) = (ofPDot G b).consSelf T isBare := by
+theorem ofPDot_consSelf (G : PDot.Source.Ctx s) (b : BVar s .var → Bool) (T : PDot.Source.Ty (s,x)) (isBare : Bool) :
+    ofPDot (G.consSelf T) (extBare b isBare) = (ofPDot G b).consSelf (Ty.ofPDot T) isBare := by
   unfold ofPDot Ctx.consSelf
-  congr 1 <;> (funext y; cases y <;> rfl)
+  congr 1
+  funext y; cases y with
+  | here => rfl
+  | there z => exact Ty.ofPDot_weaken (G.lookup z)
 
 def emptyBare : BVar [] .var → Bool := fun x => nomatch x
 
@@ -49,8 +54,8 @@ private theorem CoEnv.empty_weaken_eq (s : Sig) :
 
 mutual
 
-theorem elab_sub {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {S T : Ty s} :
-    PDot.Source.Sub G S T → ∃ c, CoTy (ofPDot G b) CoEnv.empty none c S T
+theorem elab_sub {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {S T : PDot.Source.Ty s} :
+    PDot.Source.Sub G S T → ∃ c, CoTy (ofPDot G b) CoEnv.empty none c (Ty.ofPDot S) (Ty.ofPDot T)
   | .subtyp_top => ⟨.top, .top⟩
   | .subtyp_bot => ⟨.bot, .bot⟩
   | .subtyp_refl => ⟨.id, .id⟩
@@ -73,13 +78,15 @@ theorem elab_sub {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {S
       ⟨.typ _ c1 c2, .typ k1 k2⟩
   | .subtyp_sngl_pq hp _ hr => by
       obtain ⟨P, hp_eq, hP⟩ := elab_path b hp _ rfl
-      rw [← hp_eq] at hr
-      obtain ⟨⟨c, hc, _⟩, _⟩ := Repl.elab (PathCo.okRoots_true P) hP hr
+      have hr' := Repl.ofPDot hr
+      rw [← hp_eq] at hr'
+      obtain ⟨⟨c, hc, _⟩, _⟩ := Repl.elab (PathCo.okRoots_true P) hP hr'
       exact ⟨c, hc⟩
   | .subtyp_sngl_qp hp _ hr => by
       obtain ⟨P, hp_eq, hP⟩ := elab_path b hp _ rfl
-      rw [← hp_eq] at hr
-      obtain ⟨_, ⟨c, hc, _⟩⟩ := Repl.elab (PathCo.okRoots_true P) hP hr.swap
+      have hr' := (Repl.ofPDot hr).swap
+      rw [← hp_eq] at hr'
+      obtain ⟨_, ⟨c, hc, _⟩⟩ := Repl.elab (PathCo.okRoots_true P) hP hr'
       exact ⟨c, hc⟩
   | .subtyp_sel2 hp => by
       obtain ⟨P, hp_eq, hP⟩ := elab_path b hp _ rfl
@@ -95,9 +102,9 @@ theorem elab_sub {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {S
       rw [ofPDot_cons, ← CoEnv.empty_weaken_eq] at k2
       exact ⟨.all c1 c2, .all k1 k2⟩
 
-theorem elab_path {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t : PDot.Source.Tm s} {T : Ty s} :
+theorem elab_path {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t : PDot.Source.Tm s} {T : PDot.Source.Ty s} :
     PDot.Source.HasTy G t T → ∀ p, t = .path p →
-      ∃ P : PathCo s 0, P.path = p ∧ PathCoTy (ofPDot G b) CoEnv.empty P T
+      ∃ P : PathCo s 0, P.path = p ∧ PathCoTy (ofPDot G b) CoEnv.empty P (Ty.ofPDot T)
   | .ty_var heq, _, e => by cases e; subst heq; exact ⟨.var _, rfl, .var⟩
   | .ty_all_intro _, _, e => by cases e
   | .ty_all_elim _ _, _, e => by cases e
@@ -125,13 +132,13 @@ theorem elab_path {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {
   | .ty_rec_intro (p := p) h, _, e => by
       cases e
       obtain ⟨P, hp, hP⟩ := elab_path b h p rfl
-      rw [← hp] at hP
+      rw [Ty.ofPDot_substPath, ← hp] at hP
       exact ⟨.cast P .fold, hp, .cast hP .fold⟩
   | .ty_rec_elim (p := p) h, _, e => by
       cases e
       obtain ⟨P, hp, hP⟩ := elab_path b h p rfl
-      have h' : PathCoTy (ofPDot G b) CoEnv.empty (.cast P .unfold) (Ty.substPath _ P.path) := .cast hP .unfold
-      rw [hp] at h'
+      have h' : PathCoTy (ofPDot G b) CoEnv.empty (.cast P .unfold) ((Ty.ofPDot _).substPath P.path) := .cast hP .unfold
+      rw [hp, ← Ty.ofPDot_substPath] at h'
       exact ⟨.cast P .unfold, hp, h'⟩
   | .ty_and_intro (p := p) h1 h2, _, e => by
       cases e
@@ -143,11 +150,11 @@ theorem elab_path {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {
       obtain ⟨c, hc⟩ := elab_sub b hs
       exact ⟨.cast P c, hp, .cast hP (hc.anySubject _)⟩
 
-theorem elab_lam {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t : PDot.Source.Tm s} {A : Ty s} :
+theorem elab_lam {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t : PDot.Source.Tm s} {A : PDot.Source.Ty s} :
     PDot.Source.HasTy G t A → ∀ S t0, t = .val (.lam S t0) →
       ∃ (t' : ATm (s,x)) (T0 : Ty (s,x)) (c : Co s 0),
-        TypedTm ((ofPDot G b).cons S false) t' T0 ∧
-        CoTy (ofPDot G b) CoEnv.empty none c (.all S T0) A ∧
+        TypedTm ((ofPDot G b).cons (Ty.ofPDot S) false) t' T0 ∧
+        CoTy (ofPDot G b) CoEnv.empty none c (.all (Ty.ofPDot S) T0) (Ty.ofPDot A) ∧
         t'.erase = t0
   | .ty_all_intro h, _, _, e => by
       cases e
@@ -163,23 +170,25 @@ theorem elab_lam {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t
   | .ty_sngl _ _, _, _, e | .ty_path_elim _ _, _, _, e | .ty_rec_intro _, _, _, e
   | .ty_rec_elim _, _, _, e | .ty_and_intro _ _, _, _, e => by cases e
 
-theorem elab_tm {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t : PDot.Source.Tm s} {T : Ty s} :
-    PDot.Source.HasTy G t T → ∃ a : ATm s, TypedTm (ofPDot G b) a T ∧ a.erase = t
+theorem elab_tm {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t : PDot.Source.Tm s} {T : PDot.Source.Ty s} :
+    PDot.Source.HasTy G t T → ∃ a : ATm s, TypedTm (ofPDot G b) a (Ty.ofPDot T) ∧ a.erase = t
   | .ty_var heq => by subst heq; exact ⟨.path (.var _), .path .var, rfl⟩
   | .ty_all_intro h => by
       obtain ⟨t', ht', her⟩ := elab_tm (extBare b false) h
       rw [ofPDot_cons] at ht'
-      exact ⟨.val (.lam _ t') .id, .val (.lam ht') .id, by simp [ATm.erase, AVal.erase, her]⟩
+      exact ⟨.val (.lam _ t') .id, .val (.lam ht') .id,
+        by simp [ATm.erase, AVal.erase, Ty.eraseToPDot_ofPDot, her]⟩
   | .ty_all_elim h1 h2 => by
       obtain ⟨P, hp, hP⟩ := elab_path b h1 _ rfl
       obtain ⟨Q, hq, hQ⟩ := elab_path b h2 _ rfl
-      have h : TypedTm (ofPDot G b) (.app P Q) (Ty.substPath _ Q.path) := .app hP hQ
-      rw [hq] at h
+      have h : TypedTm (ofPDot G b) (.app P Q) ((Ty.ofPDot _).substPath Q.path) := .app hP hQ
+      rw [hq, ← Ty.ofPDot_substPath] at h
       exact ⟨.app P Q, h, by simp [ATm.erase, hp, hq]⟩
   | .ty_new_intro hds => by
       obtain ⟨ds', hds', her⟩ := elab_defs (extBare b true) hds
       rw [ofPDot_consSelf] at hds'
-      exact ⟨.val (.new _ ds') .id, .val (.new hds') .id, by simp [ATm.erase, AVal.erase, her]⟩
+      exact ⟨.val (.new _ ds') .id, .val (.new hds') .id,
+        by simp [ATm.erase, AVal.erase, Ty.eraseToPDot_ofPDot, her]⟩
   | .ty_new_elim h => by
       obtain ⟨P, hp, hP⟩ := elab_path b h _ rfl
       exact ⟨.path (.sel P _), .path (.sel hP), by simp [ATm.erase, PathCo.path, hp]⟩
@@ -189,7 +198,7 @@ theorem elab_tm {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t 
   | .ty_let h1 h2 => by
       obtain ⟨t', ht', her1⟩ := elab_tm b h1
       obtain ⟨u', hu', her2⟩ := elab_tm (extBare b false) h2
-      rw [ofPDot_cons] at hu'
+      rw [ofPDot_cons, Ty.ofPDot_weaken] at hu'
       exact ⟨.lett t' u', .lett ht' hu', by simp [ATm.erase, her1, her2]⟩
   | .ty_sngl h1 h2 => by
       obtain ⟨P, hp, hP⟩ := elab_path b h1 _ rfl
@@ -202,12 +211,12 @@ theorem elab_tm {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t 
       exact ⟨.path (.selS P _ Q), .path (.selS hP hQ hq), by simp [ATm.erase, PathCo.path, hp]⟩
   | .ty_rec_intro h => by
       obtain ⟨P, hp, hP⟩ := elab_path b h _ rfl
-      rw [← hp] at hP
+      rw [Ty.ofPDot_substPath, ← hp] at hP
       exact ⟨.path (.cast P .fold), .path (.cast hP .fold), by simp [ATm.erase, PathCo.path, hp]⟩
   | .ty_rec_elim h => by
       obtain ⟨P, hp, hP⟩ := elab_path b h _ rfl
-      have h' : PathCoTy (ofPDot G b) CoEnv.empty (.cast P .unfold) (Ty.substPath _ P.path) := .cast hP .unfold
-      rw [hp] at h'
+      have h' : PathCoTy (ofPDot G b) CoEnv.empty (.cast P .unfold) ((Ty.ofPDot _).substPath P.path) := .cast hP .unfold
+      rw [hp, ← Ty.ofPDot_substPath] at h'
       exact ⟨.path (.cast P .unfold), .path h', by simp [ATm.erase, PathCo.path, hp]⟩
   | .ty_and_intro h1 h2 => by
       obtain ⟨P, hp, hP⟩ := elab_path b h1 _ rfl
@@ -219,23 +228,26 @@ theorem elab_tm {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool) {t 
       exact ⟨.cast a c, .cast ha hc, her⟩
 
 theorem elab_def {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool)
-    {r : Path s} {d : PDot.Source.Def s} {D : Dec s} :
-    PDot.Source.DefTy G r d D → ∃ a : ADef s, TypedDef (ofPDot G b) r a D ∧ a.erase = d
-  | .ty_def_typ => ⟨.typ _ _, .typ, rfl⟩
+    {r : Path s} {d : PDot.Source.Def s} {D : PDot.Source.Dec s} :
+    PDot.Source.DefTy G r d D → ∃ a : ADef s, TypedDef (ofPDot G b) r a (Dec.ofPDot D) ∧ a.erase = d
+  | .ty_def_typ => ⟨.typ _ _, .typ, by simp [ADef.erase, Ty.eraseToPDot_ofPDot]⟩
   | .ty_def_all h => by
       obtain ⟨t', T0, c, ht', hc, her⟩ := elab_lam b h _ _ rfl
-      exact ⟨.trm _ (.deflam _ t' c), .all ht' hc, by simp [ADef.erase, ARhs.erase, her]⟩
+      exact ⟨.trm _ (.deflam _ t' c), .all ht' hc,
+        by simp [ADef.erase, ARhs.erase, Ty.eraseToPDot_ofPDot, her]⟩
   | .ty_def_new htight hds => by
       obtain ⟨opened, hop, her⟩ := elab_defs b hds
-      exact ⟨.trm _ (.defnew _ _ opened), .new htight her hop, rfl⟩
+      rw [Ty.ofPDot_substPath] at hop
+      exact ⟨.trm _ (.defnew _ _ opened), .new (Ty.ofPDot_tight _ htight) her hop,
+        by simp [ADef.erase, ARhs.erase, Ty.eraseToPDot_ofPDot]⟩
   | .ty_def_path h => by
       obtain ⟨Q, hq, hQ⟩ := elab_path b h _ rfl
       subst hq
       exact ⟨.trm _ (.defp Q), .path hQ, rfl⟩
 
 theorem elab_defs {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool)
-    {r : Path s} {ds : PDot.Source.Defs s} {T : Ty s} :
-    PDot.Source.DefsTy G r ds T → ∃ a : ADefs s, TypedDefs (ofPDot G b) r a T ∧ a.erase = ds
+    {r : Path s} {ds : PDot.Source.Defs s} {T : PDot.Source.Ty s} :
+    PDot.Source.DefsTy G r ds T → ∃ a : ADefs s, TypedDefs (ofPDot G b) r a (Ty.ofPDot T) ∧ a.erase = ds
   | .ty_defs_one hd => by
       obtain ⟨a, ha, her⟩ := elab_def b hd
       exact ⟨.cons .nil a, .one ha, by simp [ADefs.erase, her]⟩
@@ -248,8 +260,8 @@ theorem elab_defs {s : Sig} {G : PDot.Source.Ctx s} (b : BVar s .var → Bool)
 
 end
 
-theorem elaboration {t : PDot.Source.Tm []} {T : Ty []} (h : PDot.Source.HasTy .nil t T) :
-    ∃ a : ATm [], TypedTm Ctx.empty a T ∧ a.erase = t := by
+theorem elaboration {t : PDot.Source.Tm []} {T : PDot.Source.Ty []} (h : PDot.Source.HasTy .nil t T) :
+    ∃ a : ATm [], TypedTm Ctx.empty a (Ty.ofPDot T) ∧ a.erase = t := by
   obtain ⟨a, ha, her⟩ := elab_tm emptyBare h
   rw [ofPDot_nil] at ha
   exact ⟨a, ha, her⟩
@@ -279,6 +291,10 @@ inductive SubFix : SubMode → {s : Sig} → {n : Nat} → Ctx s → CoEnv s n �
   | andR : SubFix .free Γ Φ o U T → SubFix .free Γ Φ o (.and S U) T
   | pair : SubFix m.underPair Γ Φ o S T → SubFix m.underPair Γ Φ o S U →
       SubFix m Γ Φ o S (.and T U)
+  | inl : SubFix m.underPair Γ Φ o S T → SubFix m Γ Φ o S (.or T U)
+  | inr : SubFix m.underPair Γ Φ o S U → SubFix m Γ Φ o S (.or T U)
+  | case : SubFix .free Γ Φ o S U → SubFix .free Γ Φ o T U →
+      SubFix .free Γ Φ o (.or S T) U
   | fld {m s n} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} {a : Label} {T U : Ty s} :
       SubFix m.underPair Γ Φ (o.map (fun p => Path.sel p a)) T U →
       SubFix m Γ Φ o (.rcd (.trm a T)) (.rcd (.trm a U))
@@ -336,6 +352,17 @@ theorem SubFix.elab {m : SubMode} {Γ : Ctx s} {Φ : CoEnv s n} {o} {S T : Ty s}
       obtain ⟨c1, hc1, g1⟩ := ih1; obtain ⟨c2, hc2, g2⟩ := ih2
       refine ⟨.pair c1 c2, .pair hc1 hc2, ?_⟩
       cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g1 g2 ⊢ <;> exact ⟨g1, g2⟩
+  | inl _ ih =>
+      obtain ⟨c, hc, g⟩ := ih
+      refine ⟨.inl c, .inl hc, ?_⟩
+      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g ⊢ <;> exact g
+  | inr _ ih =>
+      obtain ⟨c, hc, g⟩ := ih
+      refine ⟨.inr c, .inr hc, ?_⟩
+      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g ⊢ <;> exact g
+  | case _ _ ih1 ih2 =>
+      obtain ⟨c1, hc1, _⟩ := ih1; obtain ⟨c2, hc2, _⟩ := ih2
+      exact ⟨.case c1 c2, .case hc1 hc2, rfl⟩
   | fld _ ih =>
       obtain ⟨c, hc, g⟩ := ih
       refine ⟨.fld _ c, .fld hc, ?_⟩

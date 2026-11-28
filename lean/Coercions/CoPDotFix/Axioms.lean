@@ -24,6 +24,7 @@ ZERO `Classical.choice`, ZERO `sorryAx`, ZERO custom axioms.
 #print axioms CoPDotFix.VTy.canon_fld
 #print axioms CoPDotFix.VTy.canon_all
 #print axioms CoPDotFix.VTy.canon_typ
+#print axioms CoPDotFix.VTy.canon_or
 #print axioms CoPDotFix.EvTy.preservation
 #print axioms CoPDotFix.EvTy.progress
 #print axioms CoPDotFix.EvTy.eval
@@ -57,3 +58,8 @@ ZERO `Classical.choice`, ZERO `sorryAx`, ZERO custom axioms.
 #print axioms CoPDotFix.Examples.E8_safety
 #print axioms CoPDotFix.Examples.cyclic_nested_alias_sub
 #print axioms CoPDotFix.Examples.cyclic_nested_alias_program_safe
+#print axioms CoPDotFix.Examples.option_covariant_sub
+#print axioms CoPDotFix.Examples.option_program_safe
+#print axioms CoPDotFix.Examples.cyclic_list_covariant_sub
+#print axioms CoPDotFix.Examples.cyclic_list_width_subFix
+#print axioms CoPDotFix.Examples.cyclic_list_program_safe

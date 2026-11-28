@@ -13,7 +13,6 @@ materializes semantic alias equivalences into static coercions, type safety hold
 namespace CoPDotFix
 
 open Paths.FCdot (Kind Sig BVar Rename Label Path PathSubst)
-open PDot.Source (Ty Dec)
 
 /-! ## 1. Annotated store and store typing -/
 
@@ -190,13 +189,13 @@ theorem ESub.Ok.unfoldVar {Γ : Ctx s} {x : BVar s .var} {T : Ty (s,x)}
 in one `LStep` to a matching typed literal or lambda. -/
 inductive NodeAt (σ : AStore s) (Γ : Ctx s) (r : Path s) : Ty s → Prop where
   | new {T : Ty (s,x)} {raw : PDot.Source.Defs (s,x)} {opened : ADefs s} :
-      PDot.Source.LStep σ.erase (.defp r) (.defv (.new T raw)) →
+      PDot.Source.LStep σ.erase (.defp r) (.defv (.new T.eraseToPDot raw)) →
       opened.erase = raw.substPath r →
       TypedDefs Γ r opened (T.substPath r) →
       Record T →
       NodeAt σ Γ r (.mu T)
   | lam {S0 : Ty s} {t : ATm (s,x)} {T0 : Ty (s,x)} {U0 : Ty s} {V0 : Ty (s,x)} {c : Co s 0} :
-      PDot.Source.LStep σ.erase (.defp r) (.defv (.lam S0 t.erase)) →
+      PDot.Source.LStep σ.erase (.defp r) (.defv (.lam S0.eraseToPDot t.erase)) →
       TypedTm (Γ.cons S0 false) t T0 →
       CoTy Γ CoEnv.empty none c (.all S0 T0) (.all U0 V0) →
       NodeAt σ Γ r (.all U0 V0)
@@ -396,10 +395,9 @@ mutual
 
 def Wrap.coOkRoots (ok : BVar s .var → Bool) : Wrap s → Bool
   | .pair c d => c.okRoots ok && d.okRoots ok
-  | .fld _ c => c.okRoots ok
+  | .inl c | .inr c | .fld _ c | .sealed _ _ c => c.okRoots ok
   | .all c d => c.okRoots ok && d.okRoots (liftAllow ok)
   | .typ _ c d => c.okRoots ok && d.okRoots ok
-  | .sealed _ _ c => c.okRoots ok
 
 def View.coOkRoots (ok : BVar s .var → Bool) : View s → Bool
   | .bare _ => true
@@ -488,9 +486,15 @@ theorem Step.coOkRoots {O : StoreOracle s} {ok : BVar s .var → Bool} {e e' : E
       exact ⟨h.1.2, h.2⟩
   | andLOther _ | andROther _ =>
       simp only [Ev.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢; exact h
-  | pair | fld | all | typ =>
+  | pair | inl | inr | fld | all | typ =>
       simp only [Ev.coOkRoots, View.coOkRoots, Wrap.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
       exact ⟨h.2, h.1⟩
+  | caseInl =>
+      simp only [Ev.coOkRoots, View.coOkRoots, Wrap.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
+      exact ⟨⟨h.1.2, h.1.1⟩, h.2.1⟩
+  | caseInr =>
+      simp only [Ev.coOkRoots, View.coOkRoots, Wrap.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
+      exact ⟨⟨h.1.2, h.1.1⟩, h.2.2⟩
   | mu hok =>
       simp only [Ev.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
       exact ⟨⟨h.1, Co.okRoots_psubst_one_blockHere ok _ _ h.2 hok⟩, trivial⟩
@@ -1039,7 +1043,7 @@ theorem TypedTm.ext_safety {a : ATm []} {T : Ty []} (ha : TypedTm Ctx.empty a T)
 /-- **End-to-end Type Safety for full `PDot.Source`:**
 every closed well-typed `PDot.Source` program (`PDot.Source.HasTy .nil t T`) is type-safe
 under `PDot.Source.Reds` (with `PathSafe` on path normal forms). -/
-theorem pdot_source_safety {t : PDot.Source.Tm []} {T : Ty []} (h : PDot.Source.HasTy .nil t T)
+theorem pdot_source_safety {t : PDot.Source.Tm []} {T : PDot.Source.Ty []} (h : PDot.Source.HasTy .nil t T)
     {c' : PDot.Source.Conf} (hreds : PDot.Source.Reds ⟨[], .nil, t⟩ c') :
     (∃ c'', PDot.Source.Step c' c'') ∨
     (∃ v, c'.tm = .val v) ∨
@@ -1049,7 +1053,7 @@ theorem pdot_source_safety {t : PDot.Source.Tm []} {T : Ty []} (h : PDot.Source.
   exact ha.safety hreds
 
 /-- End-to-end `ExtRed` safety for full `PDot.Source`. -/
-theorem pdot_source_ext_safety {t : PDot.Source.Tm []} {T : Ty []} (h : PDot.Source.HasTy .nil t T)
+theorem pdot_source_ext_safety {t : PDot.Source.Tm []} {T : PDot.Source.Ty []} (h : PDot.Source.HasTy .nil t T)
     {c' : PDot.Source.Conf} (hreds : PDot.Source.Reds ⟨[], .nil, t⟩ c') :
     (∃ v, c'.tm = .val v) ∨ ∃ c'', PDot.Source.ExtRed c' c'' := by
   obtain ⟨a, ha, her⟩ := elaboration h

@@ -1,3 +1,4 @@
+import Coercions.CoPDotFix.Types
 import Coercions.CoPDotFix.Core
 import Coercions.CoPDotFix.Subst
 import Coercions.CoPDotFix.Eval
