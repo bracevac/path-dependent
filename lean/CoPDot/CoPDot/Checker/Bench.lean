@@ -6,6 +6,9 @@ import SurfQ.Checker
 import FourQ.Program
 import ResultCore.Target
 import OptWApps
+import ListIface.Run
+import CoPDot.Benchmarks
+import CoPDot.CoreReview.OpenedSealed
 
 /-!
 # M3: the benchmarks, accepted by running the checker
@@ -13,11 +16,6 @@ import OptWApps
 Each acceptance is `check fuel t T = .accept`, proved by `decide +kernel`: the kernel runs the
 checker.  `check_sound` turns it into a derivation of `STyA`, and `check_safe`, `check_lift` into
 closed safety and execution lifting.
-
-Not accepted: the Option module at its intermediate and exported interfaces, and the covariant
-lists.  Their accepted derivations use `μ`-to-`μ` subtyping (`subtyp_mu`, avoiding mode), which
-the checker does not attempt: it types literals only through `ty_new_pub` certificates, folding
-at the allocation path.
 -/
 
 namespace CoPDot.Checker
@@ -85,6 +83,30 @@ theorem ret_accepted : check 30 (PDotU.ofTm NestedValues.Interface.ret_prog) .to
 singleton results). -/
 theorem option_concrete_accepted :
     check 30 (.val OptQ.modP) (.mu (OptQ.E OptQ.hoptionModTConcrBody)) = .accept := by
+  decide +kernel
+
+/-- **The Option module at its intermediate interface**: `μ`-to-`μ` subtyping for `none`. -/
+theorem option_inv_accepted :
+    check 30 (.val OptQ.modP) (.mu (OptQ.E (OptQ.hoptionModTInvBody OptQ.v0))) = .accept := by
+  decide +kernel
+
+/-- **The Option module at its exported interface**: the union below the abstract option type,
+each side by `μ`-to-`μ` subtyping. -/
+theorem option_export_accepted : check 30 (.val OptQ.modP) (OptQ.E OptQ.hoptionModT) = .accept := by
+  decide +kernel
+
+/-- **The covariant lists** at `Elt`. -/
+theorem lists_accepted :
+    check 30 (PDotU.ofTm ListIface.prog) (PDotU.ofTy ListIface.Elt) = .accept := by
+  decide +kernel
+
+/-- **Figure 2** (the mutually recursive modules) at `⊤`. -/
+theorem fig2_accepted : check 30 (PDotU.ofTm Fig2Q.Figure2.progFS) .top = .accept := by
+  decide +kernel
+
+/-- **The opened nested sealed literal** of M1 at its type. -/
+theorem openedSealed_accepted :
+    check 30 CoPDot.CoreReview.OpenedSealed.prog (.mu CoPDot.CoreReview.OpenedSealed.Tz) = .accept := by
   decide +kernel
 
 /-- For instance: the Boolean client is safe, from its acceptance alone. -/

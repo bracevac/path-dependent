@@ -1,19 +1,16 @@
 import CoPDot.Checker.Core
-import CoPDot.CoreReview.Retain
-import OptWApps
 
 /-!
-# M3: refusals
+# M3/M4: refusals
 
 * `bad_refused`, `bad_untypable` (checked): `ν(z : {A : ⊤..⊥}) { A = ⊤ }` is refused, and **it has
   no derivation at any type**: every derivation of a literal goes through its definitions at its
   precise annotation, and `A = ⊤` is typed only at `{A : ⊤..⊤}`.
-* `option_refused`, `option_typable` (checked): **the Option module at its exported interface is
-  refused, and it is typable** (the accepted `OptW.modExport_w`, through `retain`).  A refusal is
-  not a proof of untypability.  The accepted derivation uses `μ`-to-`μ` subtyping (`subtyp_mu`),
-  which the checker does not attempt.
-* `letLam_refused`, `letLam_typable` (checked): a function whose body is a `let`, bound by a
-  `let`: the checker infers no type for a `let` (`inferTm`), and the term is typable.
+* `letDep_refused`, `letDep_typable` (checked): a function whose body is a `let` with body type
+  `y.A`, bound by a `let`.  The checker infers the function's type; the body type mentions the
+  bound variable `y` and does not strengthen (`strTy`), so the function gets no type, and the
+  term is refused.  It is typable, with `y.A` subsumed to `⊤`.  A refusal is not a proof of
+  untypability.
 -/
 
 namespace CoPDot.Checker.Refusals
@@ -63,29 +60,45 @@ theorem lit_bad {s : Sig} {G : Ctx s} {Δ : SCl s} {t : Tm s} {V : Ty s} (d : ST
 theorem bad_untypable {G : Ctx []} {Δ : SCl []} (T : Ty []) : ¬ Nonempty (STyA G Δ bad T) :=
   fun ⟨d⟩ => lit_bad d rfl
 
-/-! ## A refused benchmark that is typable -/
+/-! ## A `let` whose body type mentions its variable, in an inferred function -/
 
-theorem option_refused :
-    check 30 (.val OptQ.modP) (OptQ.E OptQ.hoptionModT) = .reject := by
-  decide +kernel
+abbrev LA2 : Label := .typ 461
+abbrev lm2 : Label := .trm 461
 
-theorem option_typable :
-    Nonempty (STyA .nil SCl.empty (.val OptQ.modP) (OptQ.E OptQ.hoptionModT)) :=
-  ⟨CoPDot.CoreReview.retain (OptW.modExport_w _)⟩
+/-- `{A : ⊤..⊤} ∧ {m : ∀(v : ⊤) z.A}`. -/
+abbrev TY {s : Sig} : Ty (s,x) :=
+  .and (.rcd (.typ LA2 .top .top)) (.rcd (.trm lm2 (.all .top (.sel (.var (.there .here)) LA2))))
 
-/-! ## A `let` in an inferred function -/
+/-- `{ A = ⊤; m = λ(v : ⊤). v }`. -/
+abbrev dsY {s : Sig} : Defs (s,x) :=
+  .cons (.cons .nil (.typ LA2 .top)) (.trm lm2 (.defv (.lam .top (.path (.var .here)))))
 
-/-- `let f = λ(u : ⊤). (let y = u in y) in f`. -/
-abbrev letLam : Tm [] :=
-  .lett (.val (.lam .top (.lett (.path (.var .here)) (.path (.var .here))))) (.path (.var .here))
+/-- `let f = λ(u : ⊤). (let y = ν(z : TY) dsY in y.m y) in f`: the body of the function has the
+type `y.A`, which mentions `y`. -/
+abbrev letDep : Tm [] :=
+  .lett (.val (.lam .top (.lett (.val (.new TY dsY))
+    (.app ((Path.var .here).sel lm2) (.var .here))))) (.path (.var .here))
 
-theorem letLam_refused : check 30 letLam .top = .reject := by decide +kernel
+theorem letDep_refused : check 30 letDep .top = .reject := by decide +kernel
 
-def letLam_ty : STyA .nil SCl.empty letLam .top :=
+/-- The inner literal at its precise type: `v : ⊤ <: z.A` by the precise lower bound. -/
+def litY {s : Sig} (G : Ctx s) (Δ : SCl s) : STyA G Δ (.val (.new TY dsY)) (.mu TY) :=
+  .ty_new_intro (.ty_defs_cons (.ty_defs_one .ty_def_typ)
+    (.ty_def_all (.ty_all_intro (.ty_sub (.ty_var rfl)
+      (.subtyp_sel2 (T := .top) (.ty_sub (.ty_var rfl) .subtyp_and11))))) rfl)
+
+/-- **It is typable**: the inner `let` at `⊤`, by subsumption of `y.A`. -/
+def letDep_ty : STyA .nil SCl.empty letDep .top :=
   .ty_let (T := .all .top .top)
-    (.ty_all_intro (.ty_let (T := .top) (.ty_var rfl) (.ty_var rfl)))
+    (.ty_all_intro
+      (.ty_let (T := .mu TY) (litY _ _)
+        (.ty_sub
+          (.ty_all_elim (S := .top) (T := .sel (.var (.there .here)) LA2)
+            (.ty_new_elim (.ty_sub (.ty_rec_elim (T := TY) (.ty_var rfl)) .subtyp_and12))
+            (.ty_sub (.ty_var rfl) .subtyp_top))
+          .subtyp_top)))
     (.ty_sub (.ty_var rfl) .subtyp_top)
 
-theorem letLam_typable : Nonempty (STyA .nil SCl.empty letLam .top) := ⟨letLam_ty⟩
+theorem letDep_typable : Nonempty (STyA .nil SCl.empty letDep .top) := ⟨letDep_ty⟩
 
 end CoPDot.Checker.Refusals

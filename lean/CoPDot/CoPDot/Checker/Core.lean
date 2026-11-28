@@ -18,6 +18,12 @@ Every function returns `Option` of a derivation of `STyA` (or of `SSubA`, `SDefs
 * **Ordinary mode**: `types` (the types of a path: its declaration, unfolded and projected, and its
   fields), `typMems`, `checkPath` (goal-directed), `sub` (algorithmic subtyping with a list of open
   goals that cuts loops; a singleton is below the types of its path), `checkTm`, `inferTm`.
+* **Avoiding mode** (`nexpand`, `ntypes`, `ntypMems`, `nsub`, `ncheckPath`): the same search
+  over `NPath`/`NSub`, where an avoided variable has no type.  It gives `μ`-to-`μ` subtyping
+  (`subtyp_mu`), and `μ(z. X) <: T` through `μ(z. T↑)` and `subtyp_mu_elim`.
+* **Strengthening** (`strTy`, `unRen`): a `let` has an inferred type when the type of its body
+  does not mention the bound variable; the candidate is checked against the body type by
+  decidable equality.
 -/
 
 namespace CoPDot.Checker
@@ -185,6 +191,151 @@ def funs (G : Ctx s) (Δ : SCl s) (n : Nat) (p : Path s) :
 
 end
 
+/-! ## Avoiding mode -/
+
+section
+variable {s : Sig}
+
+def nfieldOf {G : Ctx s} {Δ : SCl s} {a : Av s} {p : Path s} (b : Label) :
+    (Σ T, NPath G Δ a p T) → Option (Σ T, NPath G Δ a (p.sel b) T)
+  | ⟨.rcd (.trm b' U), d⟩ => if h : b' = b then some ⟨U, by subst h; exact .new_elim d⟩ else none
+  | _ => none
+
+mutual
+/-- Unfolding, projection and upper bounds of a path in avoiding mode. -/
+def nexpand (G : Ctx s) (Δ : SCl s) (a : Av s) : Nat → (p : Path s) → List (Ty s) →
+    (Σ T, NPath G Δ a p T) → List (Σ T, NPath G Δ a p T)
+  | 0, _, _, x => [x]
+  | n+1, p, seen, ⟨T, d⟩ =>
+    if T ∈ seen then [] else
+    ⟨T, d⟩ :: match T, d with
+    | .mu _, d => nexpand G Δ a n p (T :: seen) ⟨_, .rec_elim d⟩
+    | .and _ _, d => nexpand G Δ a n p (T :: seen) ⟨_, .sub d .and11⟩ ++
+        nexpand G Δ a n p (T :: seen) ⟨_, .sub d .and12⟩
+    | .sel q A, d => (ntypMems G Δ a n q A).flatMap fun ⟨_, U, dm⟩ =>
+        nexpand G Δ a n p (T :: seen) ⟨U, .sub d (.sel1 dm)⟩
+    | _, _ => []
+/-- The types of a path in avoiding mode: an avoided variable has none. -/
+def ntypes (G : Ctx s) (Δ : SCl s) (a : Av s) : Nat → (p : Path s) → List (Σ T, NPath G Δ a p T)
+  | 0, _ => []
+  | n+1, .var y => if h : a y = false then nexpand G Δ a n (.var y) [] ⟨_, .var h rfl⟩ else []
+  | n+1, .sel p b => ((ntypes G Δ a n p).filterMap (nfieldOf b)).flatMap (nexpand G Δ a n (p.sel b) [])
+def ntypMems (G : Ctx s) (Δ : SCl s) (a : Av s) : Nat → (p : Path s) → (A : Label) →
+    List (Σ L U, NPath G Δ a p (.rcd (.typ A L U)))
+  | 0, _, _ => []
+  | n+1, p, A =>
+    (match h : Δ p A with
+      | some (L, U) => [⟨L, U, .claim h⟩]
+      | none => []) ++
+    (ntypes G Δ a n p).filterMap fun
+      | ⟨.rcd (.typ B L U), d⟩ => if h : B = A then some ⟨L, U, by subst h; exact d⟩ else none
+      | _ => none
+end
+
+end
+
+mutual
+/-- **Algorithmic subtyping in avoiding mode**, with the open goals `vis`. -/
+def nsub {s : Sig} (G : Ctx s) (Δ : SCl s) (a : Av s) : Nat → List (Ty s × Ty s) →
+    (S T : Ty s) → Option (NSub G Δ a S T)
+  | 0, _, _, _ => none
+  | n+1, vis, S, T =>
+    if h : S = T then some (h ▸ .refl) else
+    if (S, T) ∈ vis then none else
+    let vis' := (S, T) :: vis
+    let structural : Option (NSub G Δ a S T) :=
+      match S, T with
+      | _, .top => some .top
+      | .bot, _ => some .bot
+      | S, .and T₁ T₂ => do
+          let c₁ ← nsub G Δ a n vis' S T₁
+          let c₂ ← nsub G Δ a n vis' S T₂
+          some (.and2 c₁ c₂)
+      | .or S₁ S₂, T => do
+          let c₁ ← nsub G Δ a n vis' S₁ T
+          let c₂ ← nsub G Δ a n vis' S₂ T
+          some (.or_elim c₁ c₂)
+      | .rcd (.trm b S'), .rcd (.trm b' T') =>
+          if hb : b = b' then do
+            let c ← nsub G Δ a n vis' S' T'
+            some (by subst hb; exact .fld c)
+          else none
+      | .rcd (.typ A L U), .rcd (.typ B L' U') =>
+          if hb : A = B then do
+            let c₁ ← nsub G Δ a n vis' L' L
+            let c₂ ← nsub G Δ a n vis' U U'
+            some (by subst hb; exact .typ c₁ c₂)
+          else none
+      | .all S₁ T₁, .all S₂ T₂ => do
+          let c₁ ← nsub G Δ a n vis' S₂ S₁
+          let c₂ ← nsub (G.cons S₂) Δ.lift a.lift n [] T₁ T₂
+          some (.all c₁ c₂)
+      | .mu X, .mu Y => (nsub (G.consSelf X) Δ.lift a.self n [] X Y).map .mu
+      | .mu X, T => (nsub (G.consSelf X) Δ.lift a.self n [] X T.weaken).map
+          fun c => .trans (.mu c) .mu_elim
+      | .sngl p, T => (ncheckPath G Δ a n p T).map .sngl_self
+      | _, _ => none
+    match structural with
+    | some c => some c
+    | none =>
+      let andL : Option (NSub G Δ a S T) := match S with
+        | .and S₁ S₂ =>
+            match nsub G Δ a n vis' S₁ T with
+            | some c => some (.trans .and11 c)
+            | none => (nsub G Δ a n vis' S₂ T).map (.trans .and12 ·)
+        | _ => none
+      match andL with
+      | some c => some c
+      | none =>
+        let orR : Option (NSub G Δ a S T) := match T with
+          | .or T₁ T₂ =>
+              match nsub G Δ a n vis' S T₁ with
+              | some c => some (.trans c .or1)
+              | none => (nsub G Δ a n vis' S T₂).map (.trans · .or2)
+          | _ => none
+        match orR with
+        | some c => some c
+        | none =>
+          let selR : Option (NSub G Δ a S T) := match T with
+            | .sel q A => firstSome (ntypMems G Δ a n q A) fun ⟨L, _, d⟩ =>
+                (nsub G Δ a n vis' S L).map (.trans · (.sel2 d))
+            | _ => none
+          match selR with
+          | some c => some c
+          | none => match S with
+            | .sel p A => firstSome (ntypMems G Δ a n p A) fun ⟨_, U, d⟩ =>
+                (nsub G Δ a n vis' U T).map (.trans (.sel1 d) ·)
+            | _ => none
+/-- Goal-directed path typing in avoiding mode. -/
+def ncheckPath {s : Sig} (G : Ctx s) (Δ : SCl s) (a : Av s) : Nat → (p : Path s) → (T : Ty s) →
+    Option (NPath G Δ a p T)
+  | 0, _, _ => none
+  | n+1, p, T =>
+    let byTypes : Unit → Option (NPath G Δ a p T) := fun _ =>
+      firstSome (ntypes G Δ a n p) fun ⟨T₀, d⟩ => (nsub G Δ a n [] T₀ T).map (.sub d ·)
+    let structural : Option (NPath G Δ a p T) :=
+      match T with
+      | .and T₁ T₂ => do
+          let d₁ ← ncheckPath G Δ a n p T₁
+          let d₂ ← ncheckPath G Δ a n p T₂
+          some (.and_intro d₁ d₂)
+      | .mu T' => (ncheckPath G Δ a n p (T'.substPath p)).map .rec_intro
+      | .rcd (.trm b U) => (ncheckPath G Δ a n (p.sel b) U).map .rcd_intro
+      | .rcd (.typ A L U) => firstSome (ntypMems G Δ a n p A) fun ⟨L', U', d⟩ => do
+          let c₁ ← nsub G Δ a n [] L L'
+          let c₂ ← nsub G Δ a n [] U' U
+          some (.sub d (.typ c₁ c₂))
+      | .sngl q => if h : p = q then
+          match ntypes G Δ a n p with
+          | ⟨_, d⟩ :: _ => some (by subst h; exact .sngl_refl d)
+          | [] => none
+        else none
+      | _ => none
+    match structural with
+    | some d => some d
+    | none => byTypes ()
+end
+
 mutual
 /-- **Algorithmic subtyping**, with the open goals `vis`. -/
 def sub {s : Sig} (G : Ctx s) (Δ : SCl s) : Nat → List (Ty s × Ty s) → (S T : Ty s) →
@@ -221,6 +372,9 @@ def sub {s : Sig} (G : Ctx s) (Δ : SCl s) : Nat → List (Ty s × Ty s) → (S 
           let c₁ ← sub G Δ n vis' S₂ S₁
           let c₂ ← sub (G.cons S₂) Δ.lift n [] T₁ T₂
           some (.subtyp_all c₁ c₂)
+      | .mu X, .mu Y => (nsub (G.consSelf X) Δ.lift Av.none.self n [] X Y).map .subtyp_mu
+      | .mu X, T => (nsub (G.consSelf X) Δ.lift Av.none.self n [] X T.weaken).map
+          fun c => .subtyp_trans (.subtyp_mu c) .subtyp_mu_elim
       | .sngl p, T => (checkPath G Δ n p T).map .subtyp_sngl_self
       | _, _ => none
     match structural with
@@ -366,6 +520,40 @@ def checkKids (n : Nat) : Nat → {t : Sig} → (G : Ctx t) → (Δ : SCl t) →
     | _ => none
 end
 
+/-! ## Strengthening -/
+
+/-- A partial renaming of variables. -/
+def PRen (s₁ s₂ : Sig) : Type := BVar s₁ .var → Option (BVar s₂ .var)
+
+def PRen.lift {s₁ s₂ : Sig} (π : PRen s₁ s₂) : PRen (s₁,x) (s₂,x) := fun
+  | .here => some .here
+  | .there y => (π y).map .there
+
+/-- The inverse of the weakening: the newest variable has no image. -/
+def unRen {s : Sig} : PRen (s,x) s := fun
+  | .here => none
+  | .there y => some y
+
+def strPath {s₁ s₂ : Sig} (π : PRen s₁ s₂) : Path s₁ → Option (Path s₂)
+  | .var y => (π y).map .var
+  | .sel p a => (strPath π p).map (·.sel a)
+
+mutual
+def strTy {s₁ s₂ : Sig} (π : PRen s₁ s₂) : Ty s₁ → Option (Ty s₂)
+  | .top => some .top
+  | .bot => some .bot
+  | .rcd D => (strDec π D).map .rcd
+  | .and T U => do some (.and (← strTy π T) (← strTy π U))
+  | .or T U => do some (.or (← strTy π T) (← strTy π U))
+  | .sel p A => (strPath π p).map (.sel · A)
+  | .mu T => (strTy π.lift T).map .mu
+  | .all S T => do some (.all (← strTy π S) (← strTy π.lift T))
+  | .sngl p => (strPath π p).map .sngl
+def strDec {s₁ s₂ : Sig} (π : PRen s₁ s₂) : Dec s₁ → Option (Dec s₂)
+  | .typ A S U => do some (.typ A (← strTy π S) (← strTy π U))
+  | .trm a T => (strTy π T).map (.trm a)
+end
+
 /-! ## Terms, definitions and literals -/
 
 mutual
@@ -392,13 +580,18 @@ def checkTm {s : Sig} (G : Ctx s) (Δ : SCl s) : Nat → (t : Tm s) → (T : Ty 
       let c ← sub G Δ n [] U T
       some (.ty_sub d c)
   | n+1, .val (.new T₀ ds), V => litCheck G Δ n T₀ ds V
-/-- **Inferring a type**: paths, applications, functions and literals. -/
+/-- **Inferring a type**: paths, applications, functions, literals, and `let`s whose body type
+does not mention the bound variable. -/
 def inferTm {s : Sig} (G : Ctx s) (Δ : SCl s) : Nat → (t : Tm s) → Option (Σ T, STyA G Δ t T)
   | 0, _ => none
   | n+1, .path p => (types G Δ n p).head?
   | n+1, .app p q => firstSome (funs G Δ n p) fun ⟨S, _, d⟩ =>
       (checkPath G Δ n q S).map fun dq => ⟨_, .ty_all_elim d dq⟩
-  | _+1, .lett _ _ => none
+  | n+1, .lett t u => do
+      let ⟨T₁, d₁⟩ ← inferTm G Δ n t
+      let ⟨U', d₂⟩ ← inferTm (G.cons T₁) Δ.lift n u
+      let U ← strTy unRen U'
+      if h : U.weaken = U' then some ⟨U, .ty_let d₁ (by rw [h]; exact d₂)⟩ else none
   | n+1, .val (.lam S b) => (inferTm (G.cons S) Δ.lift n b).map fun ⟨_, d⟩ => ⟨_, .ty_all_intro d⟩
   | n+1, .val (.new T₀ ds) =>
       let V := publish T₀ (treeOf n ds)
