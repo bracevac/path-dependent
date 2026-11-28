@@ -46,24 +46,34 @@ let x = ν(z : { A : z.A..z.A } ∧ { m : ∀(v : z.A) z.A }) {
 } in x.m x
 ```
 
-- **In CoPDot:** the checker infers the seal `A : ⊤..⊤` on `z`, justifies `⊤ <: z.A` (by local self-injection) and `z.A <: ⊤`, packages `x` at a public interface, and accepts the program at `⊤` (`Checker.cyc_accepted`).
-- **In pinned pDOT:** `SourceSeparation.cyc_not_pdot_any` proves that this exact program has **no typing derivation at any type** in the vendored pDOT typing rules. (Every closed pDOT-typed program also embeds into CoPDot, giving strict inclusion.)
+No sealing syntax appears in the surface program; sealed bounds enter in the typing derivation (or are inferred automatically by `treeOf` in [`Checker/Core.lean`](Checker/Core.lean)):
+
+1. **Why plain pDOT gets stuck:** the literal's precise self-type only gives `z : { A : z.A..z.A }`. At the call `x.m x`, showing `x : x.A` requires a lower bound `L <: x.A` with `x : L`, but `x.A`'s only lower bound is `x.A` itself. `SourceSeparation.cyc_not_pdot_any` proves this exact program has **no typing derivation at any type** in the vendored pDOT typing rules. (Every closed pDOT-typed program embeds into CoPDot, giving strict inclusion.)
+2. **Justifying a sealed bound:** CoPDot attaches the local seal `A : ⊤..⊤` to `type A = z.A`. In justification mode, `⊤ <: z.A` holds by local self-injection (`JSub.inj`) and `z.A <: ⊤` holds by `JSub.top`.
+3. **Applying the sealed bound at packaging and call time:** inside `ty_new_pub`, `.ty_claim` reads the justified bound `z : { A : ⊤..⊤ }` to export the literal at the ordinary public interface `μ(z. { A : ⊤..⊤ } ∧ { m : ∀(v : z.A) z.A })` (dropping the internal seal claim afterward). The caller then proves `x : ⊤ <: x.A` by standard `subtyp_sel2` and types `x.m x : ⊤` (`ClaimScope/PublicLet.lean`; accepted automatically by `Checker.cyc_accepted`).
 
 ### Sealed Church Booleans and necessity of sealing
 
-A Church Boolean module whose abstract type refers to itself:
+A Church Boolean module whose carrier type `B` refers to itself ([`Sealed/BoolModule.lean`](Sealed/BoolModule.lean)):
 
 ```scala
-ν(z : …) {
-  type B     = z.B ∧ ∀(X : { R : ⊥..⊤ }) X.R → X.R → X.R
-  val  true  = λ(X). λ(t). λ(f). t
-  val  false = λ(X). λ(t). λ(f). f
+R = { pick : ⊤ → ⊤ → ⊤ }
+
+M = ν(z : { B : (z.B ∧ R)..(z.B ∧ R) } ∧ { tt : ⊤ → z.B } ∧ { ff : ⊤ → z.B } ∧ { not : z.B → z.B }) {
+  type B   = z.B ∧ R
+  val  tt  = λ(u : ⊤).   ν(t : R) { pick = λ(a : ⊤). λ(b : ⊤). a }
+  val  ff  = λ(u : ⊤).   ν(f : R) { pick = λ(a : ⊤). λ(b : ⊤). b }
+  val  not = λ(c : z.B). ν(n : R) { pick = λ(a : ⊤). λ(b : ⊤). let g = c.pick b in g a }
 }
 ```
 
-- `Sealed/BoolModule.lean` verifies the module at its public interface `{ B : ⊥..∀(X) X.R → X.R → X.R; true : z.B; false : z.B }`, runs a client in 13 concrete source reduction steps to the expected branch, and lifts the run.
-- `Sealed/Necessity.lean` builds a semantic model of ordinary mode (`Sealed/Ordinary.lean`) and proves `pub_needs_tree`: **no unsealed derivation** (with an empty seal tree) can type this module at its public interface.
-- `Checker/Bench.lean` verifies both the module and client automatically via `decide +kernel`.
+Here sealed bounds are used in **both** directions:
+
+1. **Justifying the seal `B : R..R`:** in justification mode, the lower bound `R <: z.B ∧ R` holds by local self-injection (`R <: z.B`) and reflexivity (`R <: R`); the upper bound `z.B ∧ R <: R` holds directly by intersection projection (no circular unfolding). *(The automatic checker infers `B : R..⊤`, since `z.B ∧ R <: R` is already available from the precise type in ordinary mode.)*
+2. **Applying the lower bound `R <: z.B`:** `tt`, `ff`, and `not` each allocate an object of type `R` and inject it into `z.B` via `.subtyp_sel2 (.ty_claim rfl)`.
+3. **Applying the upper bound `z.B <: R`:** inside `not`, the parameter `c : z.B` is widened to `R` via `.subtyp_sel1 (.ty_claim rfl)` so `c.pick b` typechecks.
+4. **Packaging and running:** `ty_new_pub` exports `M` at `Pub = μ(z. { B : R..R } ∧ { tt : ⊤ → z.B } ∧ { ff : ⊤ → z.B } ∧ { not : z.B → z.B })`. A client computing `(not tt).pick tt ff` executes in 13 concrete source reduction steps to `ff` and lifts to the coercion machine (`Sealed/BoolModule.lean`).
+5. **Necessity of sealing:** [`Sealed/Necessity.lean`](Sealed/Necessity.lean) constructs an ordinary-mode path model ([`Sealed/Ordinary.lean`](Sealed/Ordinary.lean)) and proves `pub_needs_tree`: **no unsealed derivation** (with an empty seal tree) can type `M` at `Pub`. Both the module and its client are accepted automatically by `decide +kernel` in [`Checker/Bench.lean`](Checker/Bench.lean).
 
 ### Benchmark suite
 
