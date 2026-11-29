@@ -186,12 +186,12 @@ roots = ["Coercions.Selective.Dot.Vanilla"]
 
 [[lean_lib]]
 name = "CoDot"
-roots = ["Coercions.CoDot"]
+roots = ["Coercions.Direct.CoDot"]
 
 [[lean_lib]]
 name = "CoDotFix"
-roots = ["Coercions.CoDotFix"]
+roots = ["Coercions.Direct.CoDotFix"]
 
 [[lean_lib]]
 name = "CoPDotFix"
-roots = ["Coercions.CoPDotFix"]
+roots = ["Coercions.Direct.CoPDotFix"]

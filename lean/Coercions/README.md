@@ -188,13 +188,22 @@ the library `PathsFrontend` in [Paths/Frontend/](Paths/Frontend/README.md), writ
 and runs programs in pDOT's notation, gDOT's Fig. 2 among them.  Its typer follows the subtype
 checker of the Scala 3 compiler and is complete up to its recursion limit.
 
-## DOT with coercions, proved directly
+## DOT with coercions, proved directly (`Direct/`)
 
-**[CoDot/](CoDot/README.md)** proves safety of DOT-MNF with explicit coercions
-and derives safety of ordinary DOT-MNF and the WadlerFest presentations by
-annotation and erasure. It keeps DOT's types and carries coercions on
-references. The safety argument is independent of FCdot's. This is a separate
-use of coercions from Selective's transitivity-only calculi.
+**`Direct/`** collects the direct coercion-evaluation line, which keeps DOT/pDOT types
+unchanged, attaches explicit casts to terms, and normalizes casts into immutable views
+without an FC target or runtime proxy store:
+
+- **[Direct/CoDot/](Direct/CoDot/README.md)** proves safety of plain DOT-MNF and the
+  WadlerFest presentations by annotation, coercion evaluation, and erasure.
+- **[Direct/CoDotFix/](Direct/CoDotFix/README.md)** extends `CoDot` with guarded
+  coinductive subtyping (`fix` + lazy sealing), native union types with distributivity,
+  and non-dependent unfolding (`unfoldFree`), with unconditional constructive termination.
+- **`Direct/CoPDotFix/`** scales `CoDotFix` to all 33 rules of full pDOT (multi-step
+  paths, nested literals, singleton aliases, `PathSafe`) plus guarded cycles and unions,
+  including proved-sound computable runners.
+
+The accompanying technical report lives in [../../papers/codot-fix/](../../papers/codot-fix/).
 
 ## Selective transitivity
 
@@ -236,8 +245,9 @@ capture sorts: syntax, checked logical evidence, sound and complete
 checkers, theory models and maps, consistency models, and a classifier-kind
 algebra.  It has no operational semantics.
 
-Each directory has a README.
+Each directory has a README. The papers and slides live in top-level [../../papers/](../../papers/):
 
-**`paper/`** is a tutorial report on the main line (acmart, `latexmk -pdf main.tex`) for a reader who knows System F but not DOT, with a table mapping its results to the Lean declarations.
-
-**`paper-captures/`** is its sequel, a tutorial report on `Captures/`, `CapturesCC/` and `Classifiers/` (`make`, which builds `paper/` first for its cross-references) for a reader of the first report who has not seen capture checking.  It proves capture prediction and effect safety on a fragment with one running program, then walks through the three trees and their front ends, and maps every result to its Lean declaration and tree.
+- **`papers/fcdot/`** is a tutorial report on the main FCdot line (acmart, `latexmk -pdf main.tex`) for a reader who knows System F but not DOT, with a table mapping its results to the Lean declarations.
+- **`papers/fcdot-captures/`** is its sequel, a tutorial report on `Captures/`, `CapturesCC/` and `Classifiers/` (`make`, which builds `../fcdot/` first for its cross-references).
+- **`papers/codot-fix/`** is the technical report on the `Direct/` coercion-evaluation line (`CoDotFix` and `CoPDotFix`, `make`).
+- **`papers/presentation/`** holds the slide deck.

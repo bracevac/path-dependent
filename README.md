@@ -26,6 +26,15 @@ It's a lot more fun to work on this topic area this way, because one can iterate
 * Full soundness proof of a minimal path-dependent types calculus (LambdaP, as suggested by Martin Odersky), scaling up to intersections.
 * The world's first (to the best of my knowledge) soundness proof of such a lambda calculus with [capturing types](https://nightly.scala-lang.org/docs/reference/experimental/capture-checking/index.html) in LambdaPCC.
 * A (long sought after) type-preserving compilation of DOT into an System Fc-like calculus (Sulzmann et al. 2007) with explicit coercions/evidence and decidable checking, avoiding many of the proof hardships, and essentially unlocking for Scala what Fc bought for Haskell.
+* Direct constructive type soundness for DOT and full pDOT with guarded cyclic subtyping and native union types via pure coercion evaluation into views (`lean/Coercions/Direct/{CoDot,CoDotFix,CoPDotFix}`).
+
+## Papers and Reports (`papers/`)
+
+* [`papers/codot-fix/`](papers/codot-fix/) — Technical report on direct coercion evaluation (`CoDotFix` and `CoPDotFix`).
+* [`papers/fcdot/`](papers/fcdot/) — Tutorial report on the DOT-MNF → FCdot compilation line.
+* [`papers/fcdot-captures/`](papers/fcdot-captures/) — Tutorial report on capture checking (`Captures`, `CapturesCC`, `Classifiers`).
+* [`papers/lambdapcc/`](papers/lambdapcc/) — Report on `LambdaPCC`.
+* [`papers/presentation/`](papers/presentation/) — Slides.
 
 ## Compiling
 
