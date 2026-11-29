@@ -1,0 +1,118 @@
+\section{Introduction}\label{sec:intro}
+
+Path-dependent types let a program declare types as members of values and refer to them
+through object references.
+In Scala, this single mechanism unifies modules, abstract types, generics, and singleton
+aliasing.
+Its theoretical foundation, Dependent Object Types (\DOT)~\cite{DBLP:conf/oopsla/AminRO14,DBLP:conf/birthday/AminGORS16,DBLP:conf/oopsla/RompfA16},
+distills these features into a compact calculus with type members $\tTyp{A}{S}{U}$,
+path selections $x.A$, recursive types $\tMu{z}{T}$, and intersections $S \tAnd T$.
+Path-dependent \DOT (\pDOT)~\cite{DBLP:journals/pacmpl/RapoportL19} generalizes variable
+selections $x.A$ to multi-step paths $p.a.A$ and adds singleton types $\tSngl{q}$ to track
+module aliases.
+
+Proving type soundness for \DOT and \pDOT is harder than for standard typed lambda calculi.
+The obstacle is the interaction between subtyping transitivity and abstract type members.
+Because a function parameter can assume arbitrary bounds such as
+\lstinline|x: { type A >: Any <: Nothing }|, subtyping in an open context can collapse
+unrelated types into one another:
+$\tTop \sub x.A \sub \tBot$, and therefore any type $S$ becomes a subtype of any type $T$.
+Soundness still holds because no runtime object can inhabit such a contradictory bound;
+every allocated object defines each type member with an exact alias $\tTyp{A}{T}{T}$, where
+lower and upper bounds agree.
+The difficulty for a soundness proof is extracting that fact from an arbitrary subtyping
+derivation that may weave through many transitive steps and type selections.
+
+Two proof techniques have dominated the literature.
+The first, pioneered by \citet{DBLP:conf/oopsla/RompfA16} and simplified by
+\citet{DBLP:journals/pacmpl/RapoportKHL17} and \citet{DBLP:journals/pacmpl/RapoportL19},
+is syntactic: it introduces auxiliary \emph{tight} and \emph{invertible} subtyping judgments
+that restrict type selection to precise store bindings and push transitivity out of
+derivations.
+The second, exemplified by \gDOT~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20}, is semantic:
+it interprets types as predicates in Iris~\cite{DBLP:journals/jfp/JungKJBBD18}, a
+step-indexed separation logic~\cite{DBLP:conf/lics/AhmedAV02}.
+Both approaches work well for their original targets, yet each runs into friction when
+we try to cover the full feature set needed for Scala:
+\begin{itemize}[leftmargin=*]
+  \item \emph{Tight-subtyping proofs are fragile under extension.}
+  Adding coinductive subtyping for cyclic type members (such as
+  \lstinline|type B = this.B & R| or covariant recursive \lstinline|List|) or native union
+  types with intersection-over-union distributivity
+  $(S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)$ breaks the global
+  transitivity-elimination and inversion structure on which tight subtyping depends.
+  \item \emph{Semantic Iris proofs carry heavy machinery.}
+  Step-indexing handles cyclic types through guarded recursion ($\triangleright$), but
+  requires impredicative semantic models, later modalities, and a separation-logic
+  framework even for a purely functional, store-allocated object calculus.
+\end{itemize}
+
+In this paper we explore a third, purely syntactic and constructive route:
+\emph{explicit coercions}~\cite{DBLP:journals/iandc/Breazu-TannenCGS91,DBLP:conf/icfp/Crary00,DBLP:conf/tldi/SulzmannCJD07}
+paired with \emph{coercion evaluation}.
+Rather than trying to eliminate transitivity from a subtyping relation up front, we
+reify every subtyping derivation into a first-class coercion term $c$.
+Transitivity becomes ordinary sequential composition $c \coseq d$; type-member
+introduction and elimination become explicit coercions $\cDown{x}{A}$ and $\cUp{x}{A}$.
+In a closed store, we prove canonical forms by \emph{evaluating} coercions applied to a
+store reference against a store oracle, normalizing them into \emph{views}.
+Whenever an elimination $\cUp{x}{A}$ meets an introduction $\cDown{x}{A}$ on a real store
+object $x$, the two cancel directly against $x$'s concrete type member.
+Bad bounds never threaten runtime values because coercion evaluation only runs on live
+store objects, whose type members are exact.
+Moreover, coercions live solely in the static proof: elaboration attaches coercions to
+source terms and erases them literally ($a.\text{erase} = t$), so type safety holds
+directly on unmodified source reduction with zero runtime overhead.
+
+Making subtyping derivations executable simplifies the plain \DOT proof on its own, and
+the same evaluator extends cleanly to four features that are awkward to combine in
+previous syntactic proofs:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Guarded coinductive subtyping without step-indexing.}
+  Recursive coercions ($\cFix\, c$), in the coinductive tradition of
+  \citet{DBLP:journals/toplas/AmadioC93} and \citet{DBLP:journals/fuin/BrandtH98}, are
+  guarded by a three-mode syntactic productivity check and a \emph{sealed} type-member
+  introduction ($\formalkw{boxDown}$) that defers recursive unfolding into a view until a
+  matching $\formalkw{up}$ actually observes the type member.
+  No step-indexing or $\triangleright$ modality is needed.
+  \item \emph{Native union types and distributivity.}
+  Union introductions ($\formalkw{inl}$, $\formalkw{inr}$) wrap views with branch tags, case analysis
+  ($\formalkw{case}$) dispatches on those tags, and left distributivity
+  $\cDistL : (S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)$ evaluates the
+  left half of a pair to expose its tag and pushes the right half underneath it.
+  \item \emph{Flat module export via non-dependent unfolding.}
+  Exporting concrete object constructors at an abstract interface with flat refinements
+  (as in WadlerFest \DOT's \lstinline|Option| and covariant \lstinline|List|
+  encodings~\cite{DBLP:conf/birthday/AminGORS16}) fails under recursive covariance alone
+  when the constructor's return value has no static path subject.
+  Adding a single non-dependent unfolding coercion
+  $\cUnfoldFree : \tMu{z}{T\uparrow} \sub T$ removes that obstacle without changing
+  runtime semantics.
+  \item \emph{Full \pDOT paths and singleton types.}
+  Generalizing variables $x$ to arbitrary paths $p$ and adding path-evidence terms
+  lifts the entire coercion evaluator and safety proof to all 33 rules of \pDOT plus
+  cyclic subtyping and unions.
+\end{enumerate}
+
+Coercion evaluation terminates \emph{unconditionally} (even for untyped evaluation
+states) and \emph{constructively}, decoupling normalization from store typing and
+canonical forms.
+The entire mechanization in Lean~4~\cite{DBLP:conf/cade/Moura021}, covering both the
+variable-based core (\CoDOT) and the full path-dependent calculus (\CoPDot), depends
+strictly on Lean's constructive core axioms (\texttt{propext} and \texttt{Quot.sound}),
+with zero \texttt{Classical.choice} and zero \texttt{sorry}.
+
+\paragraph{Organization.}
+Because full \pDOT path machinery can obscure how coercion evaluation works, we present
+the ideas in stages.
+\Cref{sec:overview} introduces the core mechanisms through small Scala examples, starting
+with variables and moving to paths at the end.
+\Cref{sec:core} formalizes the variable-based core calculus (\CoDOT), its coercion
+evaluator, and its direct source safety proof.
+\Cref{sec:paths} scales the development to full \pDOT paths, singleton aliases, and the
+unified source calculus (\CoPDot).
+\Cref{sec:evaluation} reports on the Lean~4 mechanization, proved-sound computable
+runners, benchmarks, and limitations, followed by related work (\cref{sec:related}) and
+conclusion (\cref{sec:conclusion}).
+Appendix~\ref{app:termination} presents the constructive well-foundedness measure proving
+unconditional termination of coercion evaluation.

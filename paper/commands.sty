@@ -1,0 +1,127 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{commands}
+
+\RequirePackage{mathpartir}
+\RequirePackage{mdframed}
+\RequirePackage{xspace}
+\RequirePackage{xcolor}
+
+% Highlight boxes for new or changed syntax/rules
+\definecolor{newrule}{RGB}{240, 243, 250}
+\definecolor{niceblue}{RGB}{30, 120, 255}
+\newcommand{\new}[1]{\colorbox{newrule}{$\displaystyle#1$}}
+\newcommand{\tnew}[1]{\colorbox{newrule}{#1}}
+
+% Eyebrow rule layout (small-caps rule name at top-left, aligned inference bars)
+\newcommand{\eyebrowsize}{\fontsize{6.5}{7}\selectfont}
+\newcommand{\eyebrowrule}[2]{%
+  \setbox\rulebox\hbox{$\displaystyle #2$}%
+  \setbox\@labelbox\hbox{\eyebrowsize #1}%
+  \vbox{\hbox{\box\@labelbox}\kern 0.3pt\hbox{\box\rulebox}}}
+\renewcommand{\layoutrule}[2]{\leavevmode\eyebrowrule{#1}{#2}}
+\renewcommand{\layoutrulenolabel}[1]{\leavevmode\hbox{$\displaystyle #1$}}
+\renewcommand{\inflabel}[1]{#1}
+\newcommand{\ruleframe}[2]{%
+  \setbox\z@\hbox{$\begin{array}{@{}c@{}}#1\end{array}$}%
+  \setbox\tw@\hbox{$\begin{array}{@{}c@{}}#2\end{array}$}%
+  \dimen@\wd\z@ \ifdim\wd\tw@>\dimen@ \dimen@\wd\tw@ \fi
+  \vbox{\hbox to\dimen@{\hfil\box\z@\hfil}\kern1.3pt\hrule height.4pt\kern1.5pt
+        \hbox to\dimen@{\hfil\box\tw@\hfil}}}
+\renewcommand{\typesetrule}[2]{\setrulebody{\ruleframe{#1}{#2}}}
+\mprset{andskip=1.2em plus 0.5fil minus 0.6em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.5em\lineskip=0.5em plus 0.1em}
+
+\newcommand{\rulefigsetup}{%
+  \renewcommand{\andalso}{\hspace{0.55em}}%
+  \renewcommand{\arraystretch}{1.05}%
+  \setlength{\abovedisplayskip}{0.35em plus 0.1em minus 0.1em}%
+  \setlength{\belowdisplayskip}{0.35em plus 0.1em minus 0.1em}%
+}
+
+\newcommand{\inlinerulesetup}{%
+  \rulefigsetup
+  \setlength{\abovedisplayskip}{0.45em plus 0.15em minus 0.15em}%
+  \setlength{\belowdisplayskip}{0.45em plus 0.15em minus 0.15em}%
+}
+
+\definecolor{judgline}{gray}{0.4}
+\newcommand{\judgtitle}[1]{{\sffamily\bfseries #1}}
+\newcommand{\judgbox}[1]{{%
+  \setlength{\fboxrule}{0.35pt}%
+  \color{judgline}\fbox{\color{black}$\mathstrut#1$}}}
+\newcommand{\judgheader}[3][]{%
+  \par\addvspace{0.45em}%
+  \noindent\judgtitle{#2}%
+  \if\relax\detokenize{#1}\relax\else\quad #1\fi
+  \hfill{\setlength{\fboxsep}{2pt}\judgbox{#3}}\par
+  \nobreak\addvspace{0.25em}%
+}
+
+\newcommand{\rwpar}[1]{\par\addvspace{0.3\baselineskip}%
+  \noindent{\sffamily\bfseries #1.}\enspace\ignorespaces}
+
+% Calculus names
+\newcommand{\DOT}{\textsf{DOT}\xspace}
+\newcommand{\pDOT}{\textsf{pDOT}\xspace}
+\newcommand{\gDOT}{\textsf{gDOT}\xspace}
+\newcommand{\SystemFC}{\textsf{System F}\ensuremath{_\textsf{C}}\xspace}
+\newcommand{\CoDOT}{\textsf{CoDOT-Fix}\xspace}
+\newcommand{\CoPDot}{\textsf{CoPDot-Fix}\xspace}
+
+% Formal notation
+\newcommand{\formalttsize}{%
+  \fontsize{\dimexpr\f@size pt*94/100\relax}{\f@baselineskip}\selectfont}
+\DeclareTextFontCommand{\formalkw}{\upshape\bfseries\ttfamily\formalttsize}
+\DeclareTextFontCommand{\formalid}{\upshape\mdseries\ttfamily\formalttsize}
+
+\newcommand{\sub}{\mathrel{<:}}
+\newcommand{\coapp}{\mathbin{\triangleright}}
+\newcommand{\coseq}{\mathbin{;}}
+\newcommand{\tTop}{\top}
+\newcommand{\tBot}{\bot}
+\newcommand{\tAnd}{\mathbin{\wedge}}
+\newcommand{\tOr}{\mathbin{\vee}}
+\newcommand{\tSngl}[1]{#1.\formalkw{type}}
+\newcommand{\tTyp}[3]{\{#1 : #2 \mathbin{..} #3\}}
+\newcommand{\tFld}[2]{\{#1 : #2\}}
+\newcommand{\tAll}[3]{\forall(#1 : #2)\, #3}
+\newcommand{\tMu}[2]{\mu(#1.\, #2)}
+\newcommand{\vNew}[3]{\nu(#1 : #2)\, #3}
+\newcommand{\vLam}[3]{\lambda(#1 : #2)\, #3}
+\newcommand{\cId}{\formalkw{id}}
+\newcommand{\cTop}{\formalkw{top}}
+\newcommand{\cBot}{\formalkw{bot}}
+\newcommand{\cUnfold}{\formalkw{unfold}}
+\newcommand{\cUnfoldFree}{\formalkw{unfoldFree}}
+\newcommand{\cFold}{\formalkw{fold}}
+\newcommand{\cAndL}[1]{\formalkw{andL}(#1)}
+\newcommand{\cAndR}[1]{\formalkw{andR}(#1)}
+\newcommand{\cPair}[2]{\formalkw{pair}(#1,#2)}
+\newcommand{\cInl}[1]{\formalkw{inl}(#1)}
+\newcommand{\cInr}[1]{\formalkw{inr}(#1)}
+\newcommand{\cCase}[2]{\formalkw{case}(#1,#2)}
+\newcommand{\cDistL}{\formalkw{distL}}
+\newcommand{\cUp}[2]{\formalkw{up}\,#1.#2}
+\newcommand{\cDown}[2]{\formalkw{down}\,#1.#2}
+\newcommand{\cBoxDown}[3]{\formalkw{boxDown}\,#1.#2\,#3}
+\newcommand{\cFld}[2]{\formalkw{fld}\,#1\,#2}
+\newcommand{\cTyp}[3]{\formalkw{typ}\,#1\,#2\,#3}
+\newcommand{\cAll}[2]{\formalkw{all}(#1,#2)}
+\newcommand{\cBoth}[2]{\formalkw{both}(#1,#2)}
+\newcommand{\cUpK}[3]{\formalkw{up}\,#1.#2\,#3}
+\newcommand{\cDownK}[3]{\formalkw{down}\,#1.#2\,#3}
+\newcommand{\cBoxDownK}[4]{\formalkw{boxDown}\,#1.#2\,#3\,#4}
+\newcommand{\eRet}[1]{\formalkw{ret}\,#1}
+\newcommand{\eDistL}[2]{\formalkw{distL}(#1,#2)}
+\newcommand{\eUp}[3]{\formalkw{up}(#1,#2,#3)}
+\newcommand{\eDown}[3]{\formalkw{down}(#1,#2,#3)}
+\newcommand{\eBox}[4]{\formalkw{box}(#1,#2,#3,#4)}
+\newcommand{\bare}{\textsf{b}}
+\newcommand{\coerced}{\textsf{c}}
+\newcommand{\Res}{\mathrel{\rightsquigarrow}}
+\newcommand{\ResStar}{\mathrel{\rightsquigarrow^*}}
+\newcommand{\cFix}{\formalkw{fix}}
+\newcommand{\cMu}{\formalkw{mu}}
+\newcommand{\cSealed}{\formalkw{sealed}}
+\newcommand{\step}{\longrightarrow}
+\newcommand{\steps}{\longrightarrow^{*}}

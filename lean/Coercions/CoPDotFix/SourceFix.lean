@@ -8,9 +8,8 @@ import Coercions.CoPDotFix.Safety
 
 * All 13 + 4 + 2 + 14 rules of `PDot.Source.{HasTy, DefTy, DefsTy, Sub}`;
 * Native unions and distributivity (`SubS.{subtyp_or_inl, subtyp_or_inr, subtyp_or_case, subtyp_distL}`);
-* Non-dependent recursive unfolding (`SubS.subtyp_unfoldFree : μ(z. T↑) <: T`) and non-dependent
-  recursive covariance (`SubS.subtyp_mu`);
-* Later-free cyclic subtyping (`SubS.subtyp_fix : SubFix .free Γ ∅ none S T → SubS Γ S T`);
+* Non-dependent recursive unfolding (`SubS.subtyp_unfoldFree : μ(z. T↑) <: T`) and later-free
+  cyclic subtyping (`SubS.subtyp_fix : SubFix .free Γ ∅ none S T → SubS Γ S T`);
 * Self-bound packaging of an object literal (`HasTyFix.ty_new_pub`).
 
 Every closed `HasTyFix` derivation elaborates into `CoPDotFix` with literal syntactic erasure
@@ -20,7 +19,7 @@ on `PDot.Source.{Reds, Step, PathSafe, ExtRed}`.
 Includes three closed, coercion-free source programs proved safe:
 1. `ChurchBool`: cyclic Church-Boolean module exported at `B : R..R` (`ty_new_pub` + `SubFix.fix`);
 2. `FlatOption`: WadlerFest 2016 Version-2 `Option` module exported at the **flat** abstract
-   interface (`o.Option ∧ {T : A.A..A.A} ∧ {get : x.type}` — no μ-wrapper!) via `SubFix.ofMu` +
+   interface (`o.Option ∧ {T : A.A..A.A} ∧ {get : x.type}` — no μ-wrapper!) via `SubFix.mu` +
    `SubFix.unfoldFree`, with a full closed client calling `mkSome` and `pmatch`;
 3. `UnionDist`: union introduction + `distL` distributivity + `or_case` elimination.
 -/
