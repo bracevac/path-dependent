@@ -50,19 +50,24 @@ we try to cover the full feature set needed for Scala:
 In this paper we explore a third, purely syntactic and constructive route:
 \emph{explicit coercions}~\cite{DBLP:journals/iandc/Breazu-TannenCGS91,DBLP:conf/icfp/Crary00,DBLP:conf/tldi/SulzmannCJD07}
 paired with \emph{coercion evaluation}.
-Rather than trying to eliminate transitivity from a subtyping relation up front, we
-reify every subtyping derivation into a first-class coercion term $c$.
-Transitivity becomes ordinary sequential composition $c \coseq d$; type-member
-introduction and elimination become explicit coercions $\cDown{x}{A}$ and $\cUp{x}{A}$.
-In a closed store, we prove canonical forms by \emph{evaluating} coercions applied to a
-store reference against a store oracle, normalizing them into \emph{views}.
-Whenever an elimination $\cUp{x}{A}$ meets an introduction $\cDown{x}{A}$ on a real store
-object $x$, the two cancel directly against $x$'s concrete type member.
-Bad bounds never threaten runtime values because coercion evaluation only runs on live
-store objects, whose type members are exact.
-Moreover, coercions live solely in the static proof: elaboration attaches coercions to
-source terms and erases them literally ($a.\text{erase} = t$), so type safety holds
-directly on unmodified source reduction with zero runtime overhead.
+Rather than eliminating transitivity from a subtyping relation up front, we reify every
+subtyping derivation into a first-class coercion term $c$ applied via explicit casts
+($a \coapp c$).
+Transitivity becomes sequential composition $c \coseq d$; type-member introduction and
+elimination become explicit coercions $\cDown{x}{A}$ and $\cUp{x}{A}$.
+Whenever $\cUp{x}{A}$ meets $\cDown{x}{A}$ on a concrete store object $x$, the two cancel
+directly against $x$'s exact type member, so bad bounds in open contexts never threaten
+runtime values.
+
+An important design choice is how casts are evaluated.
+Interleaving cast reduction with term reduction allocates runtime proxy bindings in the
+store, which requires a second runtime term-typing judgment and a simulation proof back to
+source reduction.
+We instead factor cast normalization into a standalone, store-preserving evaluator that
+reduces $x \coapp c$ on demand into an immutable \emph{view}.
+Because views never allocate in the store, static typing of cast-bearing terms is
+preserved directly, and every step erases 1-to-1 ($\erase{a} = t$) to unmodified \DOT and
+\pDOT reduction with no simulation detour.
 
 Making subtyping derivations executable simplifies the plain \DOT proof on its own, and
 the same evaluator extends cleanly to four features that are awkward to combine in
@@ -86,8 +91,8 @@ previous syntactic proofs:
   encodings~\cite{DBLP:conf/birthday/AminGORS16}) fails under recursive covariance alone
   when the constructor's return value has no static path subject.
   Adding a single non-dependent unfolding coercion
-  $\cUnfoldFree : \tMu{z}{T\uparrow} \sub T$ removes that obstacle without changing
-  runtime semantics.
+  $\cUnfoldFree : \tMu{z}{T} \sub T$ (for $z \notin \text{fv}(T)$) removes that obstacle
+  without changing runtime semantics.
   \item \emph{Full \pDOT paths and singleton types.}
   Generalizing variables $x$ to arbitrary paths $p$ and adding path-evidence terms
   lifts the entire coercion evaluator and safety proof to all 33 rules of \pDOT plus
@@ -101,18 +106,82 @@ The entire mechanization in Lean~4~\cite{DBLP:conf/cade/Moura021}, covering both
 variable-based core (\CoDOT) and the full path-dependent calculus (\CoPDot), depends
 strictly on Lean's constructive core axioms (\texttt{propext} and \texttt{Quot.sound}),
 with zero \texttt{Classical.choice} and zero \texttt{sorry}.
+\Cref{fig:roadmap} summarizes the calculi, translations, and metatheoretic theorems of
+this report.
+
+\begin{figure}[tp]
+\centering
+\definecolor{rmboxbg}{RGB}{247, 249, 253}
+\definecolor{rmevalbg}{RGB}{244, 248, 246}
+\definecolor{rmsrcbg}{RGB}{252, 248, 248}
+\definecolor{rmsound}{RGB}{165, 36, 68}
+\definecolor{rmeval}{RGB}{28, 104, 82}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >=Stealth,
+  calcbox/.style={
+    rectangle, rounded corners=4pt, draw=kwcolor!70!black, line width=0.7pt,
+    fill=rmboxbg, align=center, inner sep=6pt
+  },
+  srcbox/.style={
+    calcbox, draw=rmsound!65!black, fill=rmsrcbg
+  },
+  evalbox/.style={
+    calcbox, draw=rmeval!75!black, fill=rmevalbg
+  },
+  transarr/.style={->, line width=0.9pt, draw=kwcolor},
+  erasearr/.style={->, dashed, line width=0.85pt, draw=gray!65!black},
+  soundarr/.style={->, line width=1.45pt, draw=rmsound},
+  invokearr/.style={->, line width=0.9pt, draw=rmeval},
+  alabel/.style={font=\scriptsize, align=center, inner sep=2pt, fill=white, fill opacity=0.92, text opacity=1}
+]
+
+\node[srcbox, text width=4.3cm, minimum height=50pt] (plain) {\textbf{\sffamily Plain \DOT{} / \pDOT}\\[2pt] Unmodified source syntax $t$\\ 33 \pDOT typing rules ($\Gamma \vdash t : T$)};
+
+\node[calcbox, text width=4.9cm, minimum height=50pt, right=2.6cm of plain] (sourcefix) {\textbf{\sffamily Extended Source (\texttt{SourceFix})}\\[2pt] Plain \DOT{}/\pDOT{} + cycles ($\vdash^{\text{fix}}$),\\ unions ($\tOr$), $\cDistL$, $\cUnfoldFree$, \textsc{T-NewPub} (\cref{sec:paths:sourcefix})};
+
+\node[srcbox, text width=4.3cm, minimum height=56pt, below=1.75cm of plain] (opsem) {\textbf{\sffamily Plain Source Semantics}\\[2pt] $\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$ (\cref{sec:core:source})\\ Lookup $\lstep$ \& \texttt{PathSafe} (\cref{sec:paths:source})\\ \emph{Zero casts or proxies at runtime}};
+
+\node[calcbox, text width=4.9cm, minimum height=56pt, below=1.75cm of sourcefix] (cast) {\textbf{\sffamily Cast-Bearing Coercion Calculus}\\[2pt] \CoDOT (\cref{sec:core:typing}) / \CoPDot (\cref{sec:paths:eval})\\ Terms with casts $a \coapp c$, $\Gamma \vdash a : T$\\ \emph{No subsumption; static typing preserved}};
+
+\node[evalbox, text width=12.0cm, below=1.45cm of $(opsem.south)!0.5!(cast.south)$] (eval) {\textbf{\sffamily Pure, Store-Preserving Coercion Evaluator into Views} \quad ($\sigma \vdash e \steps \eRet{w}$, \cref{sec:core:eval}, \cref{sec:paths:eval})\\[4pt] {\scriptsize\begin{tabular}{@{}l@{\hspace{0.9em}}l@{}} $\bullet$ Unconditional Termination (Thm.~\ref{thm:codot-wf}, App.~\ref{app:termination}) & $\bullet$ Confluence (Lem.~\ref{lem:alias-conf}) \& Materialization (Thm.~\ref{thm:tyeq-toco}) \\ $\bullet$ Normalization (Thm.~\ref{thm:codot-eval}) \& Canonical Views (Lem.~\ref{lem:codot-canon}) & $\bullet$ Path Liveness $\Rightarrow$ \texttt{PathSafe} (Thm.~\ref{thm:path-live}) \end{tabular}}};
+
+\draw[transarr] (plain.east) -- node[alabel, above=4pt] {Embedding\\(\cref{sec:paths:sourcefix})} (sourcefix.west);
+
+\draw[transarr] (sourcefix.south) -- node[alabel, right=4pt, align=left] {Elaboration\\(Thms.~\ref{thm:codot-elab}, \ref{thm:pdot-elab})} (cast.north);
+
+\draw[erasearr] ($(cast.west)+(0,0.28)$) -- node[alabel, above=3pt] {Literal erasure $\erase{a} = t$} ($(opsem.east)+(0,0.28)$);
+
+\draw[soundarr] ($(cast.west)+(0,-0.28)$) -- node[alabel, below=4pt, text=rmsound] {\textbf{1-to-1 Lockstep Safety}\\(Thms.~\ref{thm:codot-safety}, \ref{thm:copdot-safety})} ($(opsem.east)+(0,-0.28)$);
+
+\draw[soundarr] (plain.south) -- node[alabel, left=4pt, align=right, text=rmsound] {\textbf{End-to-End}\\\textbf{Type Safety}\\(Thms.~\ref{thm:codot-safety}, \ref{thm:copdot-safety})} (opsem.north);
+
+\draw[invokearr] (cast.south) -- node[alabel, left=5pt, align=right, text=rmeval] {Normalizes $x \coapp c$ / $P$ on redex\\(no store allocation)} (cast.south |- eval.north);
+
+\node[below=0.35cm of eval, font=\scriptsize, text=gray!30!black] (legend) {\tikz[baseline=-0.5ex]\draw[transarr] (0,0) -- (0.6,0);\; Embedding / Elaboration \quad \tikz[baseline=-0.5ex]\draw[erasearr] (0,0) -- (0.6,0);\; Literal Erasure \quad \tikz[baseline=-0.5ex]\draw[invokearr] (0,0) -- (0.6,0);\; Pure View Evaluation \quad \tikz[baseline=-0.5ex]\draw[soundarr] (0,0) -- (0.6,0);\; Type Soundness};
+
+\end{tikzpicture}
+\caption{Roadmap of calculi, translations, and metatheoretic results in this report.
+Plain \DOT and \pDOT embed into the extended source calculus (\texttt{SourceFix}), which
+elaborates into cast-bearing terms with literal erasure $\erase{a} = t$. Evaluating casts
+in a standalone, store-preserving evaluator into views yields 1-to-1 lockstep safety
+directly on plain source reduction.}
+\label{fig:roadmap}
+\end{figure}
 
 \paragraph{Organization.}
 Because full \pDOT path machinery can obscure how coercion evaluation works, we present
 the ideas in stages.
 \Cref{sec:overview} introduces the core mechanisms through small Scala examples, starting
 with variables and moving to paths at the end.
-\Cref{sec:core} formalizes the variable-based core calculus (\CoDOT), its coercion
-evaluator, and its direct source safety proof.
-\Cref{sec:paths} scales the development to full \pDOT paths, singleton aliases, and the
-unified source calculus (\CoPDot).
+\Cref{sec:core} formalizes the variable-based core calculus (\CoDOT), starting from its
+source syntax and small-step semantics and building up to coercion evaluation, canonical
+forms, and direct source safety.
+\Cref{sec:paths} scales the source language, unified typing (\texttt{SourceFix}), and
+coercion evaluator to full \pDOT paths and singleton aliases (\CoPDot).
 \Cref{sec:evaluation} reports on the Lean~4 mechanization, proved-sound computable
 runners, benchmarks, and limitations, followed by related work (\cref{sec:related}) and
 conclusion (\cref{sec:conclusion}).
-Appendix~\ref{app:termination} presents the constructive well-foundedness measure proving
-unconditional termination of coercion evaluation.
+Appendix~\ref{app:rules} collects the complete inference-rule and productivity-guard
+tables, and Appendix~\ref{app:termination} presents the constructive well-foundedness
+proof of unconditional termination.

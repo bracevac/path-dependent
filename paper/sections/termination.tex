@@ -294,9 +294,9 @@ Because $\cFld{a}{c}$ with $\text{UnderPair}(c)$ contributes $[1]$ to $\text{Pol
 placing it under $\formalkw{proj}$ promotes $[1]$ to $[0, 0, 1] = \omega^2$.
 Unwrapping $\formalkw{proj}(\eRet{(\cFld{a}{c} \coapp w)}, a) \step
 \formalkw{proj}(\eRet{w}, a) \coapp c$ replaces $\omega^2$ with $\text{PolyCo}(c)$.
-Because every \texttt{UnderPair} coercion contains no field projections and only adds
-$[1]$ or $[0, 1]$ terms, \texttt{PolyBound2\_of\_UnderPair} guarantees
-$\text{Bound}(2, \text{PolyCo}(c))$, hence $\text{PolyCo}(c) <_{\text{P}} [0, 0, 1]$
+Because every \texttt{UnderPair} coercion contains no field projections and adds only
+$[1]$ or $[0, 1]$ terms, we have $\text{Bound}(2, \text{PolyCo}(c))$
+(\texttt{PolyBound2\_of\_UnderPair}), hence $\text{PolyCo}(c) <_{\text{P}} [0, 0, 1]$
 by~\eqref{eq:poly-bound2}, giving a strict drop in Component~2 (\texttt{lexEv\_projFld}).
 
 \subsubsection{Component 3: \texttt{Pend} (Administrative Steps)}
@@ -312,8 +312,8 @@ decrease $\text{Pend}$ while preserving Components~1 and~2.
 
 \subsection{Measure Skeletons and Unconditional Well-Foundedness}\label{sec:termination:wf}
 
-Rule \textsc{St-Mu} substitutes the view's location $w.\text{loc}$ into the coercion body
-$c$ via $c[w.\text{loc}/z]$, guarded by $\text{okRoots}_{\neq z}(c)$.
+Rule \textsc{St-Mu} substitutes the view's root $\text{root}(w)$ into the coercion body
+$c$ via $c[\text{root}(w)/z]$, guarded by $\text{okRoots}_{\neq z}(c)$.
 To show that \textsc{St-Mu} preserves $\text{EPoly}$ and $\text{Poly}$ and drops
 $\text{Pend}$ by $1$, all five auxiliary functions ($\text{elimShift}$, $\text{typShift}$,
 $\text{EPolyCo}$, $\text{PolyCo}$, and $\text{Pend}$) must be invariant under
@@ -346,4 +346,4 @@ well-foundedness of inverse images and lexicographic products.
 
 Because \cref{thm:step-wf} requires no typing hypothesis, coercion evaluation terminates on
 arbitrary (even ill-typed) states, decoupling termination entirely from the store typing
-and canonical-forms proofs of \cref{sec:core:vty}.
+and canonical-forms proofs of \cref{sec:core:eval}.
