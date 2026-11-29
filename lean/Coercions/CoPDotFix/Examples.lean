@@ -505,7 +505,7 @@ theorem cyclic_list_covariant_sub {s : Sig} {Γ : Ctx s} {LA LB : Label}
 (`m.List[A ∧ B] <: n.List[A]`): exercises `SubFix.fix`, `SubFix.boxDownPure`, `SubFix.inr`,
 `SubFix.fld`, `SubFix.all`, `SubFix.pair`, `SubFix.andL`, `SubFix.andR`, `SubFix.upFree`,
 `SubFix.case`, `SubFix.inl`, `SubFix.downFree`, and `SubFix.cvar`. -/
-theorem cyclic_list_width_subFix {s : Sig} {Γ : Ctx s} {LA LB : Label}
+def cyclic_list_width_subFix {s : Sig} {Γ : Ctx s} {LA LB : Label}
     {A B : Ty s} {Pp Pq : PathCo s 0}
     (hPq_pure : PurePath Γ.bare Pq = true)
     (hPp : PathCoTy Γ CoEnv.empty Pp (.rcd (.typ LA (listBody (.and A B) Pp.path LA) (listBody (.and A B) Pp.path LA))))
@@ -730,5 +730,32 @@ theorem cyclic_list_program_safe :
              (.app (.sel (.cast (.var .here) c_elim_list) lblRun) (.cast (.var .here) .top)))
   have hprog : TypedTm Ctx.empty prog .top := .lett (.val hval_mod .id) (.lett hrun_app hcall)
   exact ⟨prog, .top, hprog, fun hreds => hprog.safety hreds⟩
+
+/-! ## 5. Union Distributivity (`distL`, derived `distR`) and Free Unfolding (`unfoldFree`) -/
+
+/-- Right-hand union distributivity `U ∧ (S1 ∨ S2) <: (U ∧ S1) ∨ (U ∧ S2)`, derived from
+`SubFix.distL` plus intersection commutativity (`pair`/`andL`/`andR`) and `case`. -/
+def union_distR_subFix {s : Sig} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)}
+    (U S1 S2 : Ty s) :
+    SubFix .free Γ Φ o (.and U (.or S1 S2)) (.or (.and U S1) (.and U S2)) :=
+  .seq (.pair (.andR .id) (.andL .id))
+    (.seq .distL
+      (.case (.inl (.pair (.andR .id) (.andL .id)))
+             (.inr (.pair (.andR .id) (.andL .id)))))
+
+theorem union_distR_typed {s : Sig} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)}
+    (U S1 S2 : Ty s) :
+    CoTy Γ Φ o (union_distR_subFix (Γ := Γ) (Φ := Φ) (o := o) U S1 S2).elabCo
+      (.and U (.or S1 S2)) (.or (.and U S1) (.and U S2)) :=
+  (union_distR_subFix (Γ := Γ) (Φ := Φ) (o := o) U S1 S2).elabCo_typed.1
+
+/-- Non-dependent recursive unfolding `μ(z. T↑) <: T` at any subject `o` (including `none`). -/
+def unfoldFree_subFix {s : Sig} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} (T : Ty s) :
+    SubFix .free Γ Φ o (.mu T.weaken) T :=
+  .unfoldFree
+
+theorem unfoldFree_typed {s : Sig} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} (T : Ty s) :
+    CoTy Γ Φ o (unfoldFree_subFix (Γ := Γ) (Φ := Φ) (o := o) T).elabCo (.mu T.weaken) T :=
+  (unfoldFree_subFix (Γ := Γ) (Φ := Φ) (o := o) T).elabCo_typed.1
 
 end CoPDotFix.Examples

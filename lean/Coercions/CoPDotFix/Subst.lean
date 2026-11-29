@@ -120,7 +120,8 @@ mutual
 theorem Co.okRoots_mono : ∀ {s n} {ok1 ok2 : BVar s .var → Bool},
     (∀ x, ok1 x = true → ok2 x = true) → (c : Co s n) → c.okRoots ok1 = true → c.okRoots ok2 = true
   | _, _, _, _, _, .id, _ | _, _, _, _, _, .top, _ | _, _, _, _, _, .bot, _
-  | _, _, _, _, _, .unfold, _ | _, _, _, _, _, .fold, _ | _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, .unfold, _ | _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, .fold, _
+  | _, _, _, _, _, .distL, _ | _, _, _, _, _, .cvar _, _ => rfl
   | _, _, _, _, h, .seq c d, hc | _, _, _, _, h, .pair c d, hc | _, _, _, _, h, .case c d, hc
   | _, _, _, _, h, .typ _ c d, hc => by
       simp only [Co.okRoots, Bool.and_eq_true] at hc ⊢
@@ -157,7 +158,8 @@ end
 mutual
 
 theorem Co.okRoots_true : ∀ {s n} (c : Co s n), c.okRoots (fun _ => true) = true
-  | _, _, .id | _, _, .top | _, _, .bot | _, _, .unfold | _, _, .fold | _, _, .cvar _ => rfl
+  | _, _, .id | _, _, .top | _, _, .bot | _, _, .unfold | _, _, .unfoldFree | _, _, .fold
+  | _, _, .distL | _, _, .cvar _ => rfl
   | _, _, .seq c d | _, _, .pair c d | _, _, .case c d | _, _, .typ _ c d => by
       simp only [Co.okRoots, Co.okRoots_true c, Co.okRoots_true d, Bool.and_true]
   | _, _, .andL c | _, _, .andR c | _, _, .inl c | _, _, .inr c | _, _, .fld _ c | _, _, .fix c => Co.okRoots_true c
@@ -186,7 +188,8 @@ theorem Co.okRoots_rename : ∀ {s1 s2 n} {ρ : Rename s1 s2} {ok1 : BVar s1 .va
     (∀ x, ok1 x = true → ok2 (ρ.var x) = true) → (c : Co s1 n) → c.okRoots ok1 = true →
     (c.rename ρ).okRoots ok2 = true
   | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, _, .fold, _
+  | _, _, _, _, _, _, _, .distL, _ | _, _, _, _, _, _, _, .cvar _, _ => rfl
   | _, _, _, _, _, _, h, .seq c d, hc | _, _, _, _, _, _, h, .pair c d, hc
   | _, _, _, _, _, _, h, .case c d, hc | _, _, _, _, _, _, h, .typ _ c d, hc => by
       simp only [Co.rename, Co.okRoots, Bool.and_eq_true] at hc ⊢
@@ -234,7 +237,8 @@ mutual
 theorem Co.okRoots_crename : ∀ {s n1 n2} (ok : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2),
     (c.crename f).okRoots ok = c.okRoots ok
   | _, _, _, _, .id, _ | _, _, _, _, .top, _ | _, _, _, _, .bot, _
-  | _, _, _, _, .unfold, _ | _, _, _, _, .fold, _ | _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, .unfold, _ | _, _, _, _, .unfoldFree, _ | _, _, _, _, .fold, _
+  | _, _, _, _, .distL, _ | _, _, _, _, .cvar _, _ => rfl
   | _, _, _, ok, .seq c d, f | _, _, _, ok, .pair c d, f | _, _, _, ok, .case c d, f
   | _, _, _, ok, .typ _ c d, f => by
       simp only [Co.crename, Co.okRoots, Co.okRoots_crename ok c f, Co.okRoots_crename ok d f]
@@ -269,7 +273,8 @@ mutual
 theorem Co.okRoots_csubstCo : ∀ {s n1 n2} (ok : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Co s n2),
     c.okRoots ok = true → (∀ i, (f i).okRoots ok = true) → (c.csubstCo f).okRoots ok = true
   | _, _, _, _, .id, _, _, _ | _, _, _, _, .top, _, _, _ | _, _, _, _, .bot, _, _, _
-  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .fold, _, _, _ => rfl
+  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .unfoldFree, _, _, _ | _, _, _, _, .fold, _, _, _
+  | _, _, _, _, .distL, _, _, _ => rfl
   | _, _, _, _, .cvar i, _, _, hf => hf i
   | _, _, _, ok, .seq c d, f, h, hf | _, _, _, ok, .pair c d, f, h, hf
   | _, _, _, ok, .case c d, f, h, hf | _, _, _, ok, .typ _ c d, f, h, hf => by
@@ -315,445 +320,589 @@ theorem PathCo.okRoots_csubstCo : ∀ {s n1 n2} (ok : BVar s .var → Bool) (P :
 
 end
 
-/-! ## 3. Productivity guard laws (`PureK`, `ProdSpine`, `ProdPair`, `ProdValid`) -/
+/-! ## 3. Productivity guard laws via `CoSkel` (`PureK`, `ProdSpine`, `ProdPair`, `ProdValid`) -/
 
 mutual
 
-theorem PureK_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
-    (∀ x, b1 x = true → b2 x = true) → (c : Co s n) → PureK b1 c = true → PureK b2 c = true
-  | _, _, _, _, _, .id, _ | _, _, _, _, _, .top, _ | _, _, _, _, _, .bot, _
-  | _, _, _, _, _, .unfold, _ | _, _, _, _, _, .fold, _ => rfl
-  | _, _, _, _, h, .seq c d, hc | _, _, _, _, h, .pair c d, hc | _, _, _, _, h, .case c d, hc => by
-      simp only [PureK, Bool.and_eq_true] at hc
-      exact band_intro (PureK_mono h c hc.1) (PureK_mono h d hc.2)
-  | _, _, _, _, h, .all c d, hc => by
-      simp only [PureK, Bool.and_eq_true] at hc
-      exact band_intro (PureK_mono h c hc.1)
-        (PureK_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) d hc.2)
-  | _, _, _, _, h, .andL c, hc | _, _, _, _, h, .andR c, hc | _, _, _, _, h, .inl c, hc
-  | _, _, _, _, h, .inr c, hc | _, _, _, _, h, .fld _ c, hc =>
-      PureK_mono h c hc
-  | _, _, _, _, h, .mu c, hc =>
-      PureK_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) c hc
-  | _, _, _, _, h, .up P _, hc | _, _, _, _, h, .down P _, hc
-  | _, _, _, _, h, .convSel _ P _ _ _, hc | _, _, _, _, h, .convSngl _ P _ _, hc =>
-      PurePath_mono h P hc
-  | _, _, _, _, _, .typ _ _ _, hc | _, _, _, _, _, .boxDown _ _ _, hc
-  | _, _, _, _, _, .cvar _, hc | _, _, _, _, _, .fix _, hc => by simp [PureK] at hc
+inductive CoSkel : Type where
+  | id | top | bot | unfold | unfoldFree | fold | distL | cvar
+  | seq (c d : CoSkel) | pair (c d : CoSkel) | case (c d : CoSkel)
+  | andL (c : CoSkel) | andR (c : CoSkel) | inl (c : CoSkel) | inr (c : CoSkel)
+  | fld (c : CoSkel) | typ (c d : CoSkel) | all (c d : CoSkel) | mu (c : CoSkel) | fix (c : CoSkel)
+  | up (P : PathSkel) | down (P : PathSkel) | conv (P : PathSkel)
+  | boxDown (P : PathSkel) (c : CoSkel)
 
-theorem PurePath_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
-    (∀ x, b1 x = true → b2 x = true) → (P : PathCo s n) → PurePath b1 P = true → PurePath b2 P = true
-  | _, _, _, _, h, .var x, hp => h x hp
-  | _, _, _, _, h, .sel P _, hp | _, _, _, _, h, .fldI _ _ P, hp | _, _, _, _, h, .selS P _ _, hp =>
-      PurePath_mono h P hp
-  | _, _, _, _, h, .sngl P Q, hp | _, _, _, _, h, .both P Q, hp => by
-      simp only [PurePath, Bool.and_eq_true] at hp
-      exact band_intro (PurePath_mono h P hp.1) (PurePath_mono h Q hp.2)
-  | _, _, _, _, h, .cast P c, hp => by
-      simp only [PurePath, Bool.and_eq_true] at hp
-      exact band_intro (PurePath_mono h P hp.1) (PureK_mono h c hp.2)
+inductive PathSkel : Type where
+  | var (isBare : Bool)
+  | sel (P : PathSkel)
+  | fldI (P : PathSkel)
+  | sngl (P Q : PathSkel)
+  | selS (P : PathSkel)
+  | both (P Q : PathSkel)
+  | cast (P : PathSkel) (c : CoSkel)
 
 end
 
 mutual
 
-theorem ProdSpine_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
-    (∀ x, b1 x = true → b2 x = true) → (c : Co s n) → ProdSpine b1 c = true → ProdSpine b2 c = true
-  | _, _, _, _, _, .id, _ | _, _, _, _, _, .top, _ | _, _, _, _, _, .bot, _
-  | _, _, _, _, _, .unfold, _ | _, _, _, _, _, .fold, _ => rfl
-  | _, _, _, _, h, .seq c d, hc => by
-      simp only [ProdSpine, Bool.and_eq_true] at hc
-      exact band_intro (ProdSpine_mono h c hc.1) (ProdSpine_mono h d hc.2)
-  | _, _, _, _, h, .pair c d, hc => by
-      simp only [ProdSpine, Bool.and_eq_true] at hc
-      exact band_intro (ProdPair_mono h c hc.1) (ProdPair_mono h d hc.2)
-  | _, _, _, _, h, .inl c, hc | _, _, _, _, h, .inr c, hc | _, _, _, _, h, .fld _ c, hc => ProdPair_mono h c hc
-  | _, _, _, _, h, .all c d, hc => by
-      simp only [ProdSpine, Bool.and_eq_true] at hc
-      exact band_intro (ProdValid_mono h c hc.1)
-        (ProdValid_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) d hc.2)
-  | _, _, _, _, h, .mu c, hc =>
-      ProdSpine_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) c hc
-  | _, _, _, _, h, .down P _, hc | _, _, _, _, h, .convSel _ P _ _ _, hc
-  | _, _, _, _, h, .convSngl _ P _ _, hc => PurePath_mono h P hc
-  | _, _, _, _, h, .boxDown P _ c, hc => by
-      simp only [ProdSpine, Bool.and_eq_true] at hc
-      exact band_intro (PurePath_mono h P hc.1) (ProdPair_mono h c hc.2)
-  | _, _, _, _, h, .fix c, hc => ProdSpine_mono h c hc
-  | _, _, _, _, _, .cvar _, hc | _, _, _, _, _, .andL _, hc | _, _, _, _, _, .andR _, hc
-  | _, _, _, _, _, .case _ _, hc | _, _, _, _, _, .typ _ _ _, hc | _, _, _, _, _, .up _ _, hc => by
-      simp [ProdSpine] at hc
+def Co.skel : {s : Sig} → {n : Nat} → (BVar s .var → Bool) → Co s n → CoSkel
+  | _, _, _, .id => .id
+  | _, _, _, .top => .top
+  | _, _, _, .bot => .bot
+  | _, _, _, .unfold => .unfold
+  | _, _, _, .unfoldFree => .unfoldFree
+  | _, _, _, .fold => .fold
+  | _, _, _, .distL => .distL
+  | _, _, _, .cvar _ => .cvar
+  | _, _, b, .seq c d => .seq (c.skel b) (d.skel b)
+  | _, _, b, .pair c d => .pair (c.skel b) (d.skel b)
+  | _, _, b, .case c d => .case (c.skel b) (d.skel b)
+  | _, _, b, .andL c => .andL (c.skel b)
+  | _, _, b, .andR c => .andR (c.skel b)
+  | _, _, b, .inl c => .inl (c.skel b)
+  | _, _, b, .inr c => .inr (c.skel b)
+  | _, _, b, .fld _ c => .fld (c.skel b)
+  | _, _, b, .typ _ c d => .typ (c.skel b) (d.skel b)
+  | _, _, b, .all c d => .all (c.skel b) (d.skel (liftCoerced b))
+  | _, _, b, .mu c => .mu (c.skel (liftCoerced b))
+  | _, _, b, .fix c => .fix (c.skel b)
+  | _, _, b, .up P _ => .up (P.skel b)
+  | _, _, b, .down P _ => .down (P.skel b)
+  | _, _, b, .convSel _ P _ _ _ | _, _, b, .convSngl _ P _ _ => .conv (P.skel b)
+  | _, _, b, .boxDown P _ c => .boxDown (P.skel b) (c.skel b)
 
-theorem ProdPair_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
-    (∀ x, b1 x = true → b2 x = true) → (c : Co s n) → ProdPair b1 c = true → ProdPair b2 c = true
-  | _, _, _, _, _, .id, _ | _, _, _, _, _, .top, _ | _, _, _, _, _, .bot, _
-  | _, _, _, _, _, .unfold, _ | _, _, _, _, _, .fold, _ | _, _, _, _, _, .cvar _, _ => rfl
-  | _, _, _, _, h, .seq c d, hc | _, _, _, _, h, .pair c d, hc => by
-      simp only [ProdPair, Bool.and_eq_true] at hc
-      exact band_intro (ProdPair_mono h c hc.1) (ProdPair_mono h d hc.2)
-  | _, _, _, _, h, .inl c, hc | _, _, _, _, h, .inr c, hc | _, _, _, _, h, .fld _ c, hc => ProdPair_mono h c hc
-  | _, _, _, _, h, .all c d, hc => by
-      simp only [ProdPair, Bool.and_eq_true] at hc
-      exact band_intro (ProdValid_mono h c hc.1)
-        (ProdValid_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) d hc.2)
-  | _, _, _, _, h, .mu c, hc =>
-      ProdPair_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) c hc
-  | _, _, _, _, h, .down P _, hc | _, _, _, _, h, .convSel _ P _ _ _, hc
-  | _, _, _, _, h, .convSngl _ P _ _, hc => PurePath_mono h P hc
-  | _, _, _, _, h, .boxDown P _ c, hc => by
-      simp only [ProdPair, Bool.and_eq_true] at hc
-      exact band_intro (PurePath_mono h P hc.1) (ProdPair_mono h c hc.2)
-  | _, _, _, _, h, .fix c, hc => ProdSpine_mono h c hc
-  | _, _, _, _, _, .andL _, hc | _, _, _, _, _, .andR _, hc | _, _, _, _, _, .case _ _, hc
-  | _, _, _, _, _, .typ _ _ _, hc | _, _, _, _, _, .up _ _, hc => by simp [ProdPair] at hc
-
-theorem ProdValid_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
-    (∀ x, b1 x = true → b2 x = true) → (c : Co s n) → ProdValid b1 c = true → ProdValid b2 c = true
-  | _, _, _, _, _, .id, _ | _, _, _, _, _, .top, _ | _, _, _, _, _, .bot, _
-  | _, _, _, _, _, .unfold, _ | _, _, _, _, _, .fold, _ | _, _, _, _, _, .cvar _, _ => rfl
-  | _, _, _, _, h, .seq c d, hc | _, _, _, _, h, .pair c d, hc | _, _, _, _, h, .case c d, hc
-  | _, _, _, _, h, .typ _ c d, hc => by
-      simp only [ProdValid, Bool.and_eq_true] at hc
-      exact band_intro (ProdValid_mono h c hc.1) (ProdValid_mono h d hc.2)
-  | _, _, _, _, h, .all c d, hc => by
-      simp only [ProdValid, Bool.and_eq_true] at hc
-      exact band_intro (ProdValid_mono h c hc.1)
-        (ProdValid_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) d hc.2)
-  | _, _, _, _, h, .andL c, hc | _, _, _, _, h, .andR c, hc | _, _, _, _, h, .inl c, hc
-  | _, _, _, _, h, .inr c, hc | _, _, _, _, h, .fld _ c, hc =>
-      ProdValid_mono h c hc
-  | _, _, _, _, h, .mu c, hc =>
-      ProdValid_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) c hc
-  | _, _, _, _, h, .up P _, hc | _, _, _, _, h, .down P _, hc
-  | _, _, _, _, h, .convSel _ P _ _ _, hc | _, _, _, _, h, .convSngl _ P _ _, hc =>
-      ProdValidPath_mono h P hc
-  | _, _, _, _, h, .boxDown P _ c, hc => by
-      simp only [ProdValid, Bool.and_eq_true] at hc
-      exact band_intro (ProdValidPath_mono h P hc.1) (ProdValid_mono h c hc.2)
-  | _, _, _, _, h, .fix c, hc => ProdSpine_mono h c hc
-
-theorem ProdValidPath_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
-    (∀ x, b1 x = true → b2 x = true) → (P : PathCo s n) → ProdValidPath b1 P = true → ProdValidPath b2 P = true
-  | _, _, _, _, _, .var _, _ => rfl
-  | _, _, _, _, h, .sel P _, hp | _, _, _, _, h, .fldI _ _ P, hp | _, _, _, _, h, .selS P _ _, hp =>
-      ProdValidPath_mono h P hp
-  | _, _, _, _, h, .sngl P Q, hp | _, _, _, _, h, .both P Q, hp => by
-      simp only [ProdValidPath, Bool.and_eq_true] at hp
-      exact band_intro (ProdValidPath_mono h P hp.1) (ProdValidPath_mono h Q hp.2)
-  | _, _, _, _, h, .cast P c, hp => by
-      simp only [ProdValidPath, Bool.and_eq_true] at hp
-      exact band_intro (ProdValidPath_mono h P hp.1) (ProdValid_mono h c hp.2)
+def PathCo.skel : {s : Sig} → {n : Nat} → (BVar s .var → Bool) → PathCo s n → PathSkel
+  | _, _, b, .var x => .var (b x)
+  | _, _, b, .sel P _ => .sel (P.skel b)
+  | _, _, b, .fldI _ _ P => .fldI (P.skel b)
+  | _, _, b, .sngl P Q => .sngl (P.skel b) (Q.skel b)
+  | _, _, b, .selS P _ _ => .selS (P.skel b)
+  | _, _, b, .both P Q => .both (P.skel b) (Q.skel b)
+  | _, _, b, .cast P c => .cast (P.skel b) (c.skel b)
 
 end
+
+mutual
+
+def CoSkel.pure : CoSkel → Bool
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold => true
+  | .seq c d | .pair c d | .case c d | .all c d => c.pure && d.pure
+  | .andL c | .andR c | .inl c | .inr c | .fld c | .mu c => c.pure
+  | .up P | .down P | .conv P => P.pure
+  | .distL | .typ _ _ | .boxDown _ _ | .cvar | .fix _ => false
+
+def PathSkel.pure : PathSkel → Bool
+  | .var b => b
+  | .sel P | .fldI P | .selS P => P.pure
+  | .sngl P Q | .both P Q => P.pure && Q.pure
+  | .cast P c => P.pure && c.pure
+
+end
+
+mutual
+
+def CoSkel.prodSpine : CoSkel → Bool
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold => true
+  | .seq c d => c.prodSpine && d.prodSpine
+  | .pair c d => c.prodPair && d.prodPair
+  | .inl c | .inr c | .fld c => c.prodPair
+  | .all c d => c.prodValid && d.prodValid
+  | .mu c | .fix c => c.prodSpine
+  | .down P | .conv P => P.pure
+  | .boxDown P c => P.pure && c.prodPair
+  | .cvar | .andL _ | .andR _ | .case _ _ | .distL | .typ _ _ | .up _ => false
+
+def CoSkel.prodPair : CoSkel → Bool
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .cvar => true
+  | .seq c d | .pair c d => c.prodPair && d.prodPair
+  | .inl c | .inr c | .fld c | .mu c => c.prodPair
+  | .all c d => c.prodValid && d.prodValid
+  | .down P | .conv P => P.pure
+  | .boxDown P c => P.pure && c.prodPair
+  | .fix c => c.prodSpine
+  | .andL _ | .andR _ | .case _ _ | .distL | .typ _ _ | .up _ => false
+
+def CoSkel.prodValid : CoSkel → Bool
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .cvar => true
+  | .seq c d | .pair c d | .case c d | .typ c d | .all c d => c.prodValid && d.prodValid
+  | .andL c | .andR c | .inl c | .inr c | .fld c | .mu c => c.prodValid
+  | .up P | .down P | .conv P => P.prodValid
+  | .boxDown P c => P.prodValid && c.prodValid
+  | .fix c => c.prodSpine
+
+def PathSkel.prodValid : PathSkel → Bool
+  | .var _ => true
+  | .sel P | .fldI P | .selS P => P.prodValid
+  | .sngl P Q | .both P Q => P.prodValid && Q.prodValid
+  | .cast P c => P.prodValid && c.prodValid
+
+end
+
+mutual
+
+theorem PureK_eq_skel : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n), PureK b c = (c.skel b).pure
+  | _, _, _, .id | _, _, _, .top | _, _, _, .bot | _, _, _, .unfold | _, _, _, .unfoldFree
+  | _, _, _, .fold | _, _, _, .distL | _, _, _, .typ _ _ _ | _, _, _, .boxDown _ _ _
+  | _, _, _, .cvar _ | _, _, _, .fix _ => rfl
+  | _, _, b, .seq c d | _, _, b, .pair c d | _, _, b, .case c d => by
+      simp only [PureK, Co.skel, CoSkel.pure, PureK_eq_skel b c, PureK_eq_skel b d]
+  | _, _, b, .all c d => by
+      simp only [PureK, Co.skel, CoSkel.pure, PureK_eq_skel b c, PureK_eq_skel (liftCoerced b) d]
+  | _, _, b, .andL c | _, _, b, .andR c | _, _, b, .inl c | _, _, b, .inr c | _, _, b, .fld _ c =>
+      PureK_eq_skel b c
+  | _, _, b, .mu c => PureK_eq_skel (liftCoerced b) c
+  | _, _, b, .up P _ | _, _, b, .down P _ | _, _, b, .convSel _ P _ _ _ | _, _, b, .convSngl _ P _ _ =>
+      PurePath_eq_skel b P
+
+theorem PurePath_eq_skel : ∀ {s n} (b : BVar s .var → Bool) (P : PathCo s n), PurePath b P = (P.skel b).pure
+  | _, _, _, .var _ => rfl
+  | _, _, b, .sel P _ | _, _, b, .fldI _ _ P | _, _, b, .selS P _ _ => PurePath_eq_skel b P
+  | _, _, b, .sngl P Q | _, _, b, .both P Q => by
+      simp only [PurePath, PathCo.skel, PathSkel.pure, PurePath_eq_skel b P, PurePath_eq_skel b Q]
+  | _, _, b, .cast P c => by
+      simp only [PurePath, PathCo.skel, PathSkel.pure, PurePath_eq_skel b P, PureK_eq_skel b c]
+
+end
+
+mutual
+
+theorem ProdSpine_eq_skel : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n), ProdSpine b c = (c.skel b).prodSpine
+  | _, _, _, .id | _, _, _, .top | _, _, _, .bot | _, _, _, .unfold | _, _, _, .unfoldFree
+  | _, _, _, .fold | _, _, _, .cvar _ | _, _, _, .andL _ | _, _, _, .andR _ | _, _, _, .case _ _
+  | _, _, _, .distL | _, _, _, .typ _ _ _ | _, _, _, .up _ _ => rfl
+  | _, _, b, .seq c d => by
+      simp only [ProdSpine, Co.skel, CoSkel.prodSpine, ProdSpine_eq_skel b c, ProdSpine_eq_skel b d]
+  | _, _, b, .pair c d => by
+      simp only [ProdSpine, Co.skel, CoSkel.prodSpine, ProdPair_eq_skel b c, ProdPair_eq_skel b d]
+  | _, _, b, .inl c | _, _, b, .inr c | _, _, b, .fld _ c => ProdPair_eq_skel b c
+  | _, _, b, .all c d => by
+      simp only [ProdSpine, Co.skel, CoSkel.prodSpine, ProdValid_eq_skel b c, ProdValid_eq_skel (liftCoerced b) d]
+  | _, _, b, .mu c => ProdSpine_eq_skel (liftCoerced b) c
+  | _, _, b, .fix c => ProdSpine_eq_skel b c
+  | _, _, b, .down P _ | _, _, b, .convSel _ P _ _ _ | _, _, b, .convSngl _ P _ _ => PurePath_eq_skel b P
+  | _, _, b, .boxDown P _ c => by
+      simp only [ProdSpine, Co.skel, CoSkel.prodSpine, PurePath_eq_skel b P, ProdPair_eq_skel b c]
+
+theorem ProdPair_eq_skel : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n), ProdPair b c = (c.skel b).prodPair
+  | _, _, _, .id | _, _, _, .top | _, _, _, .bot | _, _, _, .unfold | _, _, _, .unfoldFree
+  | _, _, _, .fold | _, _, _, .cvar _ | _, _, _, .andL _ | _, _, _, .andR _ | _, _, _, .case _ _
+  | _, _, _, .distL | _, _, _, .typ _ _ _ | _, _, _, .up _ _ => rfl
+  | _, _, b, .seq c d | _, _, b, .pair c d => by
+      simp only [ProdPair, Co.skel, CoSkel.prodPair, ProdPair_eq_skel b c, ProdPair_eq_skel b d]
+  | _, _, b, .inl c | _, _, b, .inr c | _, _, b, .fld _ c => ProdPair_eq_skel b c
+  | _, _, b, .all c d => by
+      simp only [ProdPair, Co.skel, CoSkel.prodPair, ProdValid_eq_skel b c, ProdValid_eq_skel (liftCoerced b) d]
+  | _, _, b, .mu c => ProdPair_eq_skel (liftCoerced b) c
+  | _, _, b, .fix c => ProdSpine_eq_skel b c
+  | _, _, b, .down P _ | _, _, b, .convSel _ P _ _ _ | _, _, b, .convSngl _ P _ _ => PurePath_eq_skel b P
+  | _, _, b, .boxDown P _ c => by
+      simp only [ProdPair, Co.skel, CoSkel.prodPair, PurePath_eq_skel b P, ProdPair_eq_skel b c]
+
+theorem ProdValid_eq_skel : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n), ProdValid b c = (c.skel b).prodValid
+  | _, _, _, .id | _, _, _, .top | _, _, _, .bot | _, _, _, .unfold | _, _, _, .unfoldFree
+  | _, _, _, .fold | _, _, _, .distL | _, _, _, .cvar _ => rfl
+  | _, _, b, .seq c d | _, _, b, .pair c d | _, _, b, .case c d | _, _, b, .typ _ c d => by
+      simp only [ProdValid, Co.skel, CoSkel.prodValid, ProdValid_eq_skel b c, ProdValid_eq_skel b d]
+  | _, _, b, .all c d => by
+      simp only [ProdValid, Co.skel, CoSkel.prodValid, ProdValid_eq_skel b c, ProdValid_eq_skel (liftCoerced b) d]
+  | _, _, b, .andL c | _, _, b, .andR c | _, _, b, .inl c | _, _, b, .inr c | _, _, b, .fld _ c =>
+      ProdValid_eq_skel b c
+  | _, _, b, .mu c => ProdValid_eq_skel (liftCoerced b) c
+  | _, _, b, .fix c => ProdSpine_eq_skel b c
+  | _, _, b, .up P _ | _, _, b, .down P _ | _, _, b, .convSel _ P _ _ _ | _, _, b, .convSngl _ P _ _ =>
+      ProdValidPath_eq_skel b P
+  | _, _, b, .boxDown P _ c => by
+      simp only [ProdValid, Co.skel, CoSkel.prodValid, ProdValidPath_eq_skel b P, ProdValid_eq_skel b c]
+
+theorem ProdValidPath_eq_skel : ∀ {s n} (b : BVar s .var → Bool) (P : PathCo s n),
+    ProdValidPath b P = (P.skel b).prodValid
+  | _, _, _, .var _ => rfl
+  | _, _, b, .sel P _ | _, _, b, .fldI _ _ P | _, _, b, .selS P _ _ => ProdValidPath_eq_skel b P
+  | _, _, b, .sngl P Q | _, _, b, .both P Q => by
+      simp only [ProdValidPath, PathCo.skel, PathSkel.prodValid, ProdValidPath_eq_skel b P, ProdValidPath_eq_skel b Q]
+  | _, _, b, .cast P c => by
+      simp only [ProdValidPath, PathCo.skel, PathSkel.prodValid, ProdValidPath_eq_skel b P, ProdValid_eq_skel b c]
+
+end
+
+mutual
+
+def CoSkel.Le : CoSkel → CoSkel → Prop
+  | .id, .id | .top, .top | .bot, .bot | .unfold, .unfold | .unfoldFree, .unfoldFree
+  | .fold, .fold | .distL, .distL | .cvar, .cvar => True
+  | .seq c1 d1, .seq c2 d2 | .pair c1 d1, .pair c2 d2 | .case c1 d1, .case c2 d2
+  | .typ c1 d1, .typ c2 d2 | .all c1 d1, .all c2 d2 => c1.Le c2 ∧ d1.Le d2
+  | .andL c1, .andL c2 | .andR c1, .andR c2 | .inl c1, .inl c2 | .inr c1, .inr c2
+  | .fld c1, .fld c2 | .mu c1, .mu c2 | .fix c1, .fix c2 => c1.Le c2
+  | .up P1, .up P2 | .down P1, .down P2 | .conv P1, .conv P2 => P1.Le P2
+  | .boxDown P1 c1, .boxDown P2 c2 => P1.Le P2 ∧ c1.Le c2
+  | _, _ => False
+
+def PathSkel.Le : PathSkel → PathSkel → Prop
+  | .var b1, .var b2 => b1 = true → b2 = true
+  | .sel P1, .sel P2 | .fldI P1, .fldI P2 | .selS P1, .selS P2 => P1.Le P2
+  | .sngl P1 Q1, .sngl P2 Q2 | .both P1 Q1, .both P2 Q2 => P1.Le P2 ∧ Q1.Le Q2
+  | .cast P1 c1, .cast P2 c2 => P1.Le P2 ∧ c1.Le c2
+  | _, _ => False
+
+end
+
+mutual
+
+theorem CoSkel.Le.pure : ∀ {c1 c2 : CoSkel}, c1.Le c2 → c1.pure = true → c2.pure = true
+  | .id, .id, _, _ | .top, .top, _, _ | .bot, .bot, _, _ | .unfold, .unfold, _, _
+  | .unfoldFree, .unfoldFree, _, _ | .fold, .fold, _, _ => rfl
+  | .seq c1 d1, .seq c2 d2, h, hc | .pair c1 d1, .pair c2 d2, h, hc | .case c1 d1, .case c2 d2, h, hc
+  | .all c1 d1, .all c2 d2, h, hc => by
+      simp only [CoSkel.pure, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.pure (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.pure (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .andL c1, .andL c2, h, hc | .andR c1, .andR c2, h, hc | .inl c1, .inl c2, h, hc
+  | .inr c1, .inr c2, h, hc | .fld c1, .fld c2, h, hc | .mu c1, .mu c2, h, hc =>
+      CoSkel.Le.pure (c1 := c1) (c2 := c2) h hc
+  | .up P1, .up P2, h, hc | .down P1, .down P2, h, hc | .conv P1, .conv P2, h, hc =>
+      PathSkel.Le.pure (P1 := P1) (P2 := P2) h hc
+  | .distL, .distL, _, hc | .typ _ _, .typ _ _, _, hc | .boxDown _ _, .boxDown _ _, _, hc
+  | .cvar, .cvar, _, hc | .fix _, .fix _, _, hc => by simp [CoSkel.pure] at hc
+
+theorem PathSkel.Le.pure : ∀ {P1 P2 : PathSkel}, P1.Le P2 → P1.pure = true → P2.pure = true
+  | .var _, .var _, h, hp => h hp
+  | .sel P1, .sel P2, h, hp | .fldI P1, .fldI P2, h, hp | .selS P1, .selS P2, h, hp =>
+      PathSkel.Le.pure (P1 := P1) (P2 := P2) h hp
+  | .sngl P1 Q1, .sngl P2 Q2, h, hp | .both P1 Q1, .both P2 Q2, h, hp => by
+      simp only [PathSkel.pure, Bool.and_eq_true] at hp ⊢
+      exact ⟨PathSkel.Le.pure (P1 := P1) (P2 := P2) h.1 hp.1, PathSkel.Le.pure (P1 := Q1) (P2 := Q2) h.2 hp.2⟩
+  | .cast P1 c1, .cast P2 c2, h, hp => by
+      simp only [PathSkel.pure, Bool.and_eq_true] at hp ⊢
+      exact ⟨PathSkel.Le.pure (P1 := P1) (P2 := P2) h.1 hp.1, CoSkel.Le.pure (c1 := c1) (c2 := c2) h.2 hp.2⟩
+
+end
+
+mutual
+
+theorem CoSkel.Le.prodSpine : ∀ {c1 c2 : CoSkel}, c1.Le c2 → c1.prodSpine = true → c2.prodSpine = true
+  | .id, .id, _, _ | .top, .top, _, _ | .bot, .bot, _, _ | .unfold, .unfold, _, _
+  | .unfoldFree, .unfoldFree, _, _ | .fold, .fold, _, _ => rfl
+  | .seq c1 d1, .seq c2 d2, h, hc => by
+      simp only [CoSkel.prodSpine, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.prodSpine (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.prodSpine (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .pair c1 d1, .pair c2 d2, h, hc => by
+      simp only [CoSkel.prodSpine, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.prodPair (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.prodPair (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .inl c1, .inl c2, h, hc | .inr c1, .inr c2, h, hc | .fld c1, .fld c2, h, hc =>
+      CoSkel.Le.prodPair (c1 := c1) (c2 := c2) h hc
+  | .all c1 d1, .all c2 d2, h, hc => by
+      simp only [CoSkel.prodSpine, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.prodValid (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.prodValid (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .mu c1, .mu c2, h, hc | .fix c1, .fix c2, h, hc =>
+      CoSkel.Le.prodSpine (c1 := c1) (c2 := c2) h hc
+  | .down P1, .down P2, h, hc | .conv P1, .conv P2, h, hc =>
+      PathSkel.Le.pure (P1 := P1) (P2 := P2) h hc
+  | .boxDown P1 c1, .boxDown P2 c2, h, hc => by
+      simp only [CoSkel.prodSpine, Bool.and_eq_true] at hc ⊢
+      exact ⟨PathSkel.Le.pure (P1 := P1) (P2 := P2) h.1 hc.1, CoSkel.Le.prodPair (c1 := c1) (c2 := c2) h.2 hc.2⟩
+  | .cvar, .cvar, _, hc | .andL _, .andL _, _, hc | .andR _, .andR _, _, hc
+  | .case _ _, .case _ _, _, hc | .distL, .distL, _, hc | .typ _ _, .typ _ _, _, hc
+  | .up _, .up _, _, hc => by simp [CoSkel.prodSpine] at hc
+
+theorem CoSkel.Le.prodPair : ∀ {c1 c2 : CoSkel}, c1.Le c2 → c1.prodPair = true → c2.prodPair = true
+  | .id, .id, _, _ | .top, .top, _, _ | .bot, .bot, _, _ | .unfold, .unfold, _, _
+  | .unfoldFree, .unfoldFree, _, _ | .fold, .fold, _, _ | .cvar, .cvar, _, _ => rfl
+  | .seq c1 d1, .seq c2 d2, h, hc | .pair c1 d1, .pair c2 d2, h, hc => by
+      simp only [CoSkel.prodPair, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.prodPair (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.prodPair (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .inl c1, .inl c2, h, hc | .inr c1, .inr c2, h, hc | .fld c1, .fld c2, h, hc | .mu c1, .mu c2, h, hc =>
+      CoSkel.Le.prodPair (c1 := c1) (c2 := c2) h hc
+  | .all c1 d1, .all c2 d2, h, hc => by
+      simp only [CoSkel.prodPair, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.prodValid (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.prodValid (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .down P1, .down P2, h, hc | .conv P1, .conv P2, h, hc =>
+      PathSkel.Le.pure (P1 := P1) (P2 := P2) h hc
+  | .boxDown P1 c1, .boxDown P2 c2, h, hc => by
+      simp only [CoSkel.prodPair, Bool.and_eq_true] at hc ⊢
+      exact ⟨PathSkel.Le.pure (P1 := P1) (P2 := P2) h.1 hc.1, CoSkel.Le.prodPair (c1 := c1) (c2 := c2) h.2 hc.2⟩
+  | .fix c1, .fix c2, h, hc => CoSkel.Le.prodSpine (c1 := c1) (c2 := c2) h hc
+  | .andL _, .andL _, _, hc | .andR _, .andR _, _, hc | .case _ _, .case _ _, _, hc
+  | .distL, .distL, _, hc | .typ _ _, .typ _ _, _, hc | .up _, .up _, _, hc => by
+      simp [CoSkel.prodPair] at hc
+
+theorem CoSkel.Le.prodValid : ∀ {c1 c2 : CoSkel}, c1.Le c2 → c1.prodValid = true → c2.prodValid = true
+  | .id, .id, _, _ | .top, .top, _, _ | .bot, .bot, _, _ | .unfold, .unfold, _, _
+  | .unfoldFree, .unfoldFree, _, _ | .fold, .fold, _, _ | .distL, .distL, _, _ | .cvar, .cvar, _, _ => rfl
+  | .seq c1 d1, .seq c2 d2, h, hc | .pair c1 d1, .pair c2 d2, h, hc | .case c1 d1, .case c2 d2, h, hc
+  | .typ c1 d1, .typ c2 d2, h, hc | .all c1 d1, .all c2 d2, h, hc => by
+      simp only [CoSkel.prodValid, Bool.and_eq_true] at hc ⊢
+      exact ⟨CoSkel.Le.prodValid (c1 := c1) (c2 := c2) h.1 hc.1, CoSkel.Le.prodValid (c1 := d1) (c2 := d2) h.2 hc.2⟩
+  | .andL c1, .andL c2, h, hc | .andR c1, .andR c2, h, hc | .inl c1, .inl c2, h, hc
+  | .inr c1, .inr c2, h, hc | .fld c1, .fld c2, h, hc | .mu c1, .mu c2, h, hc =>
+      CoSkel.Le.prodValid (c1 := c1) (c2 := c2) h hc
+  | .up P1, .up P2, h, hc | .down P1, .down P2, h, hc | .conv P1, .conv P2, h, hc =>
+      PathSkel.Le.prodValid (P1 := P1) (P2 := P2) h hc
+  | .boxDown P1 c1, .boxDown P2 c2, h, hc => by
+      simp only [CoSkel.prodValid, Bool.and_eq_true] at hc ⊢
+      exact ⟨PathSkel.Le.prodValid (P1 := P1) (P2 := P2) h.1 hc.1, CoSkel.Le.prodValid (c1 := c1) (c2 := c2) h.2 hc.2⟩
+  | .fix c1, .fix c2, h, hc => CoSkel.Le.prodSpine (c1 := c1) (c2 := c2) h hc
+
+theorem PathSkel.Le.prodValid : ∀ {P1 P2 : PathSkel}, P1.Le P2 → P1.prodValid = true → P2.prodValid = true
+  | .var _, .var _, _, _ => rfl
+  | .sel P1, .sel P2, h, hp | .fldI P1, .fldI P2, h, hp | .selS P1, .selS P2, h, hp =>
+      PathSkel.Le.prodValid (P1 := P1) (P2 := P2) h hp
+  | .sngl P1 Q1, .sngl P2 Q2, h, hp | .both P1 Q1, .both P2 Q2, h, hp => by
+      simp only [PathSkel.prodValid, Bool.and_eq_true] at hp ⊢
+      exact ⟨PathSkel.Le.prodValid (P1 := P1) (P2 := P2) h.1 hp.1, PathSkel.Le.prodValid (P1 := Q1) (P2 := Q2) h.2 hp.2⟩
+  | .cast P1 c1, .cast P2 c2, h, hp => by
+      simp only [PathSkel.prodValid, Bool.and_eq_true] at hp ⊢
+      exact ⟨PathSkel.Le.prodValid (P1 := P1) (P2 := P2) h.1 hp.1, CoSkel.Le.prodValid (c1 := c1) (c2 := c2) h.2 hp.2⟩
+
+end
+
+theorem CoSkel.prodSpine_imp_prodPair : ∀ (c : CoSkel), c.prodSpine = true → c.prodPair = true
+  | .id, _ | .top, _ | .bot, _ | .unfold, _ | .unfoldFree, _ | .fold, _ => rfl
+  | .seq c d, h => by
+      simp only [CoSkel.prodSpine, CoSkel.prodPair, Bool.and_eq_true] at h ⊢
+      exact ⟨c.prodSpine_imp_prodPair h.1, d.prodSpine_imp_prodPair h.2⟩
+  | .pair _ _, h | .inl _, h | .inr _, h | .fld _, h | .all _ _, h
+  | .down _, h | .conv _, h | .boxDown _ _, h | .fix _, h => h
+  | .mu c, h => c.prodSpine_imp_prodPair h
+  | .cvar, h | .andL _, h | .andR _, h | .case _ _, h | .distL, h | .typ _ _, h | .up _, h => by
+      simp [CoSkel.prodSpine] at h
+
+mutual
+
+theorem CoSkel.pure_imp_prodValid : ∀ (c : CoSkel), c.pure = true → c.prodValid = true
+  | .id, _ | .top, _ | .bot, _ | .unfold, _ | .unfoldFree, _ | .fold, _ => rfl
+  | .seq c d, h | .pair c d, h | .case c d, h | .all c d, h => by
+      simp only [CoSkel.pure, CoSkel.prodValid, Bool.and_eq_true] at h ⊢
+      exact ⟨c.pure_imp_prodValid h.1, d.pure_imp_prodValid h.2⟩
+  | .andL c, h | .andR c, h | .inl c, h | .inr c, h | .fld c, h | .mu c, h => c.pure_imp_prodValid h
+  | .up P, h | .down P, h | .conv P, h => P.pure_imp_prodValid h
+  | .distL, h | .typ _ _, h | .boxDown _ _, h | .cvar, h | .fix _, h => by simp [CoSkel.pure] at h
+
+theorem PathSkel.pure_imp_prodValid : ∀ (P : PathSkel), P.pure = true → P.prodValid = true
+  | .var _, _ => rfl
+  | .sel P, h | .fldI P, h | .selS P, h => P.pure_imp_prodValid h
+  | .sngl P Q, h | .both P Q, h => by
+      simp only [PathSkel.pure, PathSkel.prodValid, Bool.and_eq_true] at h ⊢
+      exact ⟨P.pure_imp_prodValid h.1, Q.pure_imp_prodValid h.2⟩
+  | .cast P c, h => by
+      simp only [PathSkel.pure, PathSkel.prodValid, Bool.and_eq_true] at h ⊢
+      exact ⟨P.pure_imp_prodValid h.1, c.pure_imp_prodValid h.2⟩
+
+end
+
+theorem CoSkel.prodPair_imp_prodValid : ∀ (c : CoSkel), c.prodPair = true → c.prodValid = true
+  | .id, _ | .top, _ | .bot, _ | .unfold, _ | .unfoldFree, _ | .fold, _ | .cvar, _ => rfl
+  | .seq c d, h | .pair c d, h => by
+      simp only [CoSkel.prodPair, CoSkel.prodValid, Bool.and_eq_true] at h ⊢
+      exact ⟨c.prodPair_imp_prodValid h.1, d.prodPair_imp_prodValid h.2⟩
+  | .inl c, h | .inr c, h | .fld c, h | .mu c, h => c.prodPair_imp_prodValid h
+  | .all _ _, h | .fix _, h => h
+  | .down P, h | .conv P, h => P.pure_imp_prodValid h
+  | .boxDown P c, h => by
+      simp only [CoSkel.prodPair, CoSkel.prodValid, Bool.and_eq_true] at h ⊢
+      exact ⟨P.pure_imp_prodValid h.1, c.prodPair_imp_prodValid h.2⟩
+  | .andL _, h | .andR _, h | .case _ _, h | .distL, h | .typ _ _, h | .up _, h => by
+      simp [CoSkel.prodPair] at h
+
+mutual
+
+theorem Co.skel_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
+    (∀ x, b1 x = true → b2 x = true) → (c : Co s n) → (c.skel b1).Le (c.skel b2)
+  | _, _, _, _, _, .id | _, _, _, _, _, .top | _, _, _, _, _, .bot | _, _, _, _, _, .unfold
+  | _, _, _, _, _, .unfoldFree | _, _, _, _, _, .fold | _, _, _, _, _, .distL | _, _, _, _, _, .cvar _ => trivial
+  | _, _, _, _, h, .seq c d | _, _, _, _, h, .pair c d | _, _, _, _, h, .case c d | _, _, _, _, h, .typ _ c d =>
+      ⟨Co.skel_mono h c, Co.skel_mono h d⟩
+  | _, _, _, _, h, .all c d =>
+      ⟨Co.skel_mono h c, Co.skel_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) d⟩
+  | _, _, _, _, h, .andL c | _, _, _, _, h, .andR c | _, _, _, _, h, .inl c
+  | _, _, _, _, h, .inr c | _, _, _, _, h, .fld _ c | _, _, _, _, h, .fix c => Co.skel_mono h c
+  | _, _, _, _, h, .mu c =>
+      Co.skel_mono (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) c
+  | _, _, _, _, h, .up P _ | _, _, _, _, h, .down P _ | _, _, _, _, h, .convSel _ P _ _ _
+  | _, _, _, _, h, .convSngl _ P _ _ => PathCo.skel_mono h P
+  | _, _, _, _, h, .boxDown P _ c => ⟨PathCo.skel_mono h P, Co.skel_mono h c⟩
+
+theorem PathCo.skel_mono : ∀ {s n} {b1 b2 : BVar s .var → Bool},
+    (∀ x, b1 x = true → b2 x = true) → (P : PathCo s n) → (P.skel b1).Le (P.skel b2)
+  | _, _, _, _, h, .var x => h x
+  | _, _, _, _, h, .sel P _ | _, _, _, _, h, .fldI _ _ P | _, _, _, _, h, .selS P _ _ => PathCo.skel_mono h P
+  | _, _, _, _, h, .sngl P Q | _, _, _, _, h, .both P Q => ⟨PathCo.skel_mono h P, PathCo.skel_mono h Q⟩
+  | _, _, _, _, h, .cast P c => ⟨PathCo.skel_mono h P, Co.skel_mono h c⟩
+
+end
+
+mutual
+
+theorem Co.skel_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
+    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (c : Co s1 n) → (c.skel b1).Le ((c.rename ρ).skel b2)
+  | _, _, _, _, _, _, _, .id | _, _, _, _, _, _, _, .top | _, _, _, _, _, _, _, .bot | _, _, _, _, _, _, _, .unfold
+  | _, _, _, _, _, _, _, .unfoldFree | _, _, _, _, _, _, _, .fold | _, _, _, _, _, _, _, .distL
+  | _, _, _, _, _, _, _, .cvar _ => trivial
+  | _, _, _, _, _, _, h, .seq c d | _, _, _, _, _, _, h, .pair c d | _, _, _, _, _, _, h, .case c d
+  | _, _, _, _, _, _, h, .typ _ c d => ⟨Co.skel_rename h c, Co.skel_rename h d⟩
+  | _, _, _, _, _, _, h, .all c d =>
+      ⟨Co.skel_rename h c, Co.skel_rename (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) d⟩
+  | _, _, _, _, _, _, h, .andL c | _, _, _, _, _, _, h, .andR c | _, _, _, _, _, _, h, .inl c
+  | _, _, _, _, _, _, h, .inr c | _, _, _, _, _, _, h, .fld _ c | _, _, _, _, _, _, h, .fix c => Co.skel_rename h c
+  | _, _, _, _, _, _, h, .mu c =>
+      Co.skel_rename (fun x hx => by cases x with | here => cases hx | there y => exact h y hx) c
+  | _, _, _, _, _, _, h, .up P _ | _, _, _, _, _, _, h, .down P _ | _, _, _, _, _, _, h, .convSel _ P _ _ _
+  | _, _, _, _, _, _, h, .convSngl _ P _ _ => PathCo.skel_rename h P
+  | _, _, _, _, _, _, h, .boxDown P _ c => ⟨PathCo.skel_rename h P, Co.skel_rename h c⟩
+
+theorem PathCo.skel_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
+    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (P : PathCo s1 n) → (P.skel b1).Le ((P.rename ρ).skel b2)
+  | _, _, _, _, _, _, h, .var x => h x
+  | _, _, _, _, _, _, h, .sel P _ | _, _, _, _, _, _, h, .fldI _ _ P | _, _, _, _, _, _, h, .selS P _ _ =>
+      PathCo.skel_rename h P
+  | _, _, _, _, _, _, h, .sngl P Q | _, _, _, _, _, _, h, .both P Q => ⟨PathCo.skel_rename h P, PathCo.skel_rename h Q⟩
+  | _, _, _, _, _, _, h, .cast P c => ⟨PathCo.skel_rename h P, Co.skel_rename h c⟩
+
+end
+
+mutual
+
+theorem Co.skel_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2),
+    (c.crename f).skel b = c.skel b
+  | _, _, _, _, .id, _ | _, _, _, _, .top, _ | _, _, _, _, .bot, _ | _, _, _, _, .unfold, _
+  | _, _, _, _, .unfoldFree, _ | _, _, _, _, .fold, _ | _, _, _, _, .distL, _ | _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, b, .seq c d, f | _, _, _, b, .pair c d, f | _, _, _, b, .case c d, f | _, _, _, b, .typ _ c d, f => by
+      simp only [Co.crename, Co.skel, Co.skel_crename b c f, Co.skel_crename b d f]
+  | _, _, _, b, .all c d, f => by
+      simp only [Co.crename, Co.skel, Co.skel_crename b c f, Co.skel_crename (liftCoerced b) d f]
+  | _, _, _, b, .andL c, f | _, _, _, b, .andR c, f | _, _, _, b, .inl c, f | _, _, _, b, .inr c, f
+  | _, _, _, b, .fld _ c, f => by simp only [Co.crename, Co.skel, Co.skel_crename b c f]
+  | _, _, _, b, .mu c, f => by simp only [Co.crename, Co.skel, Co.skel_crename (liftCoerced b) c f]
+  | _, _, _, b, .fix c, f => by simp only [Co.crename, Co.skel, Co.skel_crename b c (liftFin f)]
+  | _, _, _, b, .up P _, f | _, _, _, b, .down P _, f | _, _, _, b, .convSel _ P _ _ _, f
+  | _, _, _, b, .convSngl _ P _ _, f => by simp only [Co.crename, Co.skel, PathCo.skel_crename b P f]
+  | _, _, _, b, .boxDown P _ c, f => by
+      simp only [Co.crename, Co.skel, PathCo.skel_crename b P f, Co.skel_crename b c f]
+
+theorem PathCo.skel_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (P : PathCo s n1) (f : Fin n1 → Fin n2),
+    (P.crename f).skel b = P.skel b
+  | _, _, _, _, .var _, _ => rfl
+  | _, _, _, b, .sel P _, f | _, _, _, b, .fldI _ _ P, f | _, _, _, b, .selS P _ _, f => by
+      simp only [PathCo.crename, PathCo.skel, PathCo.skel_crename b P f]
+  | _, _, _, b, .sngl P Q, f | _, _, _, b, .both P Q, f => by
+      simp only [PathCo.crename, PathCo.skel, PathCo.skel_crename b P f, PathCo.skel_crename b Q f]
+  | _, _, _, b, .cast P c, f => by
+      simp only [PathCo.crename, PathCo.skel, PathCo.skel_crename b P f, Co.skel_crename b c f]
+
+end
+
+-- 1-line corollaries: monotonicity, implication hierarchy, `rename`, and `crename`
+theorem PureK_mono {s n} {b1 b2 : BVar s .var → Bool}
+    (h : ∀ x, b1 x = true → b2 x = true) (c : Co s n) (hc : PureK b1 c = true) : PureK b2 c = true := by
+  rw [PureK_eq_skel] at hc ⊢; exact CoSkel.Le.pure (Co.skel_mono h c) hc
+
+theorem PurePath_mono {s n} {b1 b2 : BVar s .var → Bool}
+    (h : ∀ x, b1 x = true → b2 x = true) (P : PathCo s n) (hp : PurePath b1 P = true) : PurePath b2 P = true := by
+  rw [PurePath_eq_skel] at hp ⊢; exact PathSkel.Le.pure (PathCo.skel_mono h P) hp
+
+theorem ProdSpine_mono {s n} {b1 b2 : BVar s .var → Bool}
+    (h : ∀ x, b1 x = true → b2 x = true) (c : Co s n) (hc : ProdSpine b1 c = true) : ProdSpine b2 c = true := by
+  rw [ProdSpine_eq_skel] at hc ⊢; exact CoSkel.Le.prodSpine (Co.skel_mono h c) hc
+
+theorem ProdPair_mono {s n} {b1 b2 : BVar s .var → Bool}
+    (h : ∀ x, b1 x = true → b2 x = true) (c : Co s n) (hc : ProdPair b1 c = true) : ProdPair b2 c = true := by
+  rw [ProdPair_eq_skel] at hc ⊢; exact CoSkel.Le.prodPair (Co.skel_mono h c) hc
+
+theorem ProdValid_mono {s n} {b1 b2 : BVar s .var → Bool}
+    (h : ∀ x, b1 x = true → b2 x = true) (c : Co s n) (hc : ProdValid b1 c = true) : ProdValid b2 c = true := by
+  rw [ProdValid_eq_skel] at hc ⊢; exact CoSkel.Le.prodValid (Co.skel_mono h c) hc
+
+theorem ProdValidPath_mono {s n} {b1 b2 : BVar s .var → Bool}
+    (h : ∀ x, b1 x = true → b2 x = true) (P : PathCo s n) (hp : ProdValidPath b1 P = true) : ProdValidPath b2 P = true := by
+  rw [ProdValidPath_eq_skel] at hp ⊢; exact PathSkel.Le.prodValid (PathCo.skel_mono h P) hp
 
 theorem ProdSpine_imp_SpineSafe (b : BVar s .var → Bool) (c : Co s n) (h : ProdSpine b c = true) :
     SpineSafe c = true :=
   ProdSpine_mono (fun _ _ => rfl) c h
 
-theorem ProdSpine_imp_ProdPair : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n),
-    ProdSpine b c = true → ProdPair b c = true
-  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _ | _, _, _, .fold, _ => rfl
-  | _, _, b, .seq c d, h => by
-      simp only [ProdSpine, Bool.and_eq_true] at h
-      exact band_intro (ProdSpine_imp_ProdPair b c h.1) (ProdSpine_imp_ProdPair b d h.2)
-  | _, _, _, .pair _ _, h | _, _, _, .inl _, h | _, _, _, .inr _, h | _, _, _, .fld _ _, h | _, _, _, .all _ _, h
-  | _, _, _, .down _ _, h | _, _, _, .boxDown _ _ _, h
-  | _, _, _, .convSel _ _ _ _ _, h | _, _, _, .convSngl _ _ _ _, h | _, _, _, .fix _, h => h
-  | _, _, b, .mu c, h => ProdSpine_imp_ProdPair (liftCoerced b) c h
-  | _, _, _, .cvar _, h | _, _, _, .andL _, h | _, _, _, .andR _, h | _, _, _, .case _ _, h
-  | _, _, _, .typ _ _ _, h | _, _, _, .up _ _, h => by simp [ProdSpine] at h
+theorem ProdSpine_imp_ProdPair (b : BVar s .var → Bool) (c : Co s n) (h : ProdSpine b c = true) :
+    ProdPair b c = true := by
+  rw [ProdSpine_eq_skel] at h; rw [ProdPair_eq_skel]; exact (c.skel b).prodSpine_imp_prodPair h
 
 theorem SpineSafe_imp_UnderPair (c : Co s n) (h : SpineSafe c = true) : UnderPair c = true :=
   ProdSpine_imp_ProdPair _ c h
 
-mutual
+theorem PureK_imp_ProdValid (b : BVar s .var → Bool) (c : Co s n) (h : PureK b c = true) :
+    ProdValid b c = true := by
+  rw [PureK_eq_skel] at h; rw [ProdValid_eq_skel]; exact (c.skel b).pure_imp_prodValid h
 
-theorem PureK_imp_ProdValid : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n),
-    PureK b c = true → ProdValid b c = true
-  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _ | _, _, _, .fold, _ => rfl
-  | _, _, b, .seq c d, h | _, _, b, .pair c d, h | _, _, b, .case c d, h => by
-      simp only [PureK, Bool.and_eq_true] at h
-      exact band_intro (PureK_imp_ProdValid b c h.1) (PureK_imp_ProdValid b d h.2)
-  | _, _, b, .all c d, h => by
-      simp only [PureK, Bool.and_eq_true] at h
-      exact band_intro (PureK_imp_ProdValid b c h.1) (PureK_imp_ProdValid (liftCoerced b) d h.2)
-  | _, _, b, .andL c, h | _, _, b, .andR c, h | _, _, b, .inl c, h | _, _, b, .inr c, h
-  | _, _, b, .fld _ c, h => PureK_imp_ProdValid b c h
-  | _, _, b, .mu c, h => PureK_imp_ProdValid (liftCoerced b) c h
-  | _, _, b, .up P _, h | _, _, b, .down P _, h | _, _, b, .convSel _ P _ _ _, h
-  | _, _, b, .convSngl _ P _ _, h => PurePath_imp_ProdValidPath b P h
-  | _, _, _, .typ _ _ _, h | _, _, _, .boxDown _ _ _, h | _, _, _, .cvar _, h | _, _, _, .fix _, h => by
-      simp [PureK] at h
+theorem PurePath_imp_ProdValidPath (b : BVar s .var → Bool) (P : PathCo s n) (h : PurePath b P = true) :
+    ProdValidPath b P = true := by
+  rw [PurePath_eq_skel] at h; rw [ProdValidPath_eq_skel]; exact (P.skel b).pure_imp_prodValid h
 
-theorem PurePath_imp_ProdValidPath : ∀ {s n} (b : BVar s .var → Bool) (P : PathCo s n),
-    PurePath b P = true → ProdValidPath b P = true
-  | _, _, _, .var _, _ => rfl
-  | _, _, b, .sel P _, h | _, _, b, .fldI _ _ P, h | _, _, b, .selS P _ _, h =>
-      PurePath_imp_ProdValidPath b P h
-  | _, _, b, .sngl P Q, h | _, _, b, .both P Q, h => by
-      simp only [PurePath, Bool.and_eq_true] at h
-      exact band_intro (PurePath_imp_ProdValidPath b P h.1) (PurePath_imp_ProdValidPath b Q h.2)
-  | _, _, b, .cast P c, h => by
-      simp only [PurePath, Bool.and_eq_true] at h
-      exact band_intro (PurePath_imp_ProdValidPath b P h.1) (PureK_imp_ProdValid b c h.2)
-
-end
-
-theorem ProdPair_imp_ProdValid : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n),
-    ProdPair b c = true → ProdValid b c = true
-  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _
-  | _, _, _, .fold, _ | _, _, _, .cvar _, _ => rfl
-  | _, _, b, .seq c d, h | _, _, b, .pair c d, h => by
-      simp only [ProdPair, Bool.and_eq_true] at h
-      exact band_intro (ProdPair_imp_ProdValid b c h.1) (ProdPair_imp_ProdValid b d h.2)
-  | _, _, b, .inl c, h | _, _, b, .inr c, h | _, _, b, .fld _ c, h => ProdPair_imp_ProdValid b c h
-  | _, _, _, .all _ _, h | _, _, _, .fix _, h => h
-  | _, _, b, .mu c, h => ProdPair_imp_ProdValid (liftCoerced b) c h
-  | _, _, b, .down P _, h | _, _, b, .convSel _ P _ _ _, h | _, _, b, .convSngl _ P _ _, h =>
-      PurePath_imp_ProdValidPath b P h
-  | _, _, b, .boxDown P _ c, h => by
-      simp only [ProdPair, Bool.and_eq_true] at h
-      exact band_intro (PurePath_imp_ProdValidPath b P h.1) (ProdPair_imp_ProdValid b c h.2)
-  | _, _, _, .andL _, h | _, _, _, .andR _, h | _, _, _, .case _ _, h
-  | _, _, _, .typ _ _ _, h | _, _, _, .up _ _, h => by
-      simp [ProdPair] at h
+theorem ProdPair_imp_ProdValid (b : BVar s .var → Bool) (c : Co s n) (h : ProdPair b c = true) :
+    ProdValid b c = true := by
+  rw [ProdPair_eq_skel] at h; rw [ProdValid_eq_skel]; exact (c.skel b).prodPair_imp_prodValid h
 
 theorem UnderPair_imp_ValidCo (c : Co s n) (h : UnderPair c = true) : ValidCo c = true :=
   ProdPair_imp_ProdValid _ c h
 
 /-! ### Guards under `rename`, `crename`, `csubstCo` -/
 
-mutual
+theorem PureK_rename {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2}
+    (hb : ∀ x, b1 x = true → b2 (ρ.var x) = true) (c : Co s1 n) (h : PureK b1 c = true) :
+    PureK b2 (c.rename ρ) = true := by
+  rw [PureK_eq_skel] at h ⊢; exact CoSkel.Le.pure (Co.skel_rename hb c) h
 
-theorem PureK_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
-    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (c : Co s1 n) → PureK b1 c = true → PureK b2 (c.rename ρ) = true
-  | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ => rfl
-  | _, _, _, _, _, _, hb, .seq c d, h | _, _, _, _, _, _, hb, .pair c d, h | _, _, _, _, _, _, hb, .case c d, h => by
-      simp only [PureK, Bool.and_eq_true] at h
-      exact band_intro (PureK_rename hb c h.1) (PureK_rename hb d h.2)
-  | _, _, _, _, _, _, hb, .all c d, h => by
-      simp only [PureK, Bool.and_eq_true] at h
-      exact band_intro (PureK_rename hb c h.1)
-        (PureK_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) d h.2)
-  | _, _, _, _, _, _, hb, .andL c, h | _, _, _, _, _, _, hb, .andR c, h
-  | _, _, _, _, _, _, hb, .inl c, h | _, _, _, _, _, _, hb, .inr c, h | _, _, _, _, _, _, hb, .fld _ c, h =>
-      PureK_rename hb c h
-  | _, _, _, _, _, _, hb, .mu c, h =>
-      PureK_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) c h
-  | _, _, _, _, _, _, hb, .up P _, h | _, _, _, _, _, _, hb, .down P _, h
-  | _, _, _, _, _, _, hb, .convSel _ P _ _ _, h | _, _, _, _, _, _, hb, .convSngl _ P _ _, h =>
-      PurePath_rename hb P h
-  | _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, .boxDown _ _ _, h
-  | _, _, _, _, _, _, _, .cvar _, h | _, _, _, _, _, _, _, .fix _, h => by simp [PureK] at h
+theorem PurePath_rename {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2}
+    (hb : ∀ x, b1 x = true → b2 (ρ.var x) = true) (P : PathCo s1 n) (h : PurePath b1 P = true) :
+    PurePath b2 (P.rename ρ) = true := by
+  rw [PurePath_eq_skel] at h ⊢; exact PathSkel.Le.pure (PathCo.skel_rename hb P) h
 
-theorem PurePath_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
-    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (P : PathCo s1 n) → PurePath b1 P = true → PurePath b2 (P.rename ρ) = true
-  | _, _, _, _, _, _, hb, .var x, h => hb x h
-  | _, _, _, _, _, _, hb, .sel P _, h | _, _, _, _, _, _, hb, .fldI _ _ P, h | _, _, _, _, _, _, hb, .selS P _ _, h =>
-      PurePath_rename hb P h
-  | _, _, _, _, _, _, hb, .sngl P Q, h | _, _, _, _, _, _, hb, .both P Q, h => by
-      simp only [PurePath, Bool.and_eq_true] at h
-      exact band_intro (PurePath_rename hb P h.1) (PurePath_rename hb Q h.2)
-  | _, _, _, _, _, _, hb, .cast P c, h => by
-      simp only [PurePath, Bool.and_eq_true] at h
-      exact band_intro (PurePath_rename hb P h.1) (PureK_rename hb c h.2)
+theorem ProdSpine_rename {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2}
+    (hb : ∀ x, b1 x = true → b2 (ρ.var x) = true) (c : Co s1 n) (h : ProdSpine b1 c = true) :
+    ProdSpine b2 (c.rename ρ) = true := by
+  rw [ProdSpine_eq_skel] at h ⊢; exact CoSkel.Le.prodSpine (Co.skel_rename hb c) h
 
-end
+theorem ProdPair_rename {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2}
+    (hb : ∀ x, b1 x = true → b2 (ρ.var x) = true) (c : Co s1 n) (h : ProdPair b1 c = true) :
+    ProdPair b2 (c.rename ρ) = true := by
+  rw [ProdPair_eq_skel] at h ⊢; exact CoSkel.Le.prodPair (Co.skel_rename hb c) h
 
-mutual
+theorem ProdValid_rename {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2}
+    (hb : ∀ x, b1 x = true → b2 (ρ.var x) = true) (c : Co s1 n) (h : ProdValid b1 c = true) :
+    ProdValid b2 (c.rename ρ) = true := by
+  rw [ProdValid_eq_skel] at h ⊢; exact CoSkel.Le.prodValid (Co.skel_rename hb c) h
 
-theorem ProdSpine_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
-    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (c : Co s1 n) → ProdSpine b1 c = true → ProdSpine b2 (c.rename ρ) = true
-  | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ => rfl
-  | _, _, _, _, _, _, hb, .seq c d, h => by
-      simp only [ProdSpine, Bool.and_eq_true] at h
-      exact band_intro (ProdSpine_rename hb c h.1) (ProdSpine_rename hb d h.2)
-  | _, _, _, _, _, _, hb, .pair c d, h => by
-      simp only [ProdSpine, Bool.and_eq_true] at h
-      exact band_intro (ProdPair_rename hb c h.1) (ProdPair_rename hb d h.2)
-  | _, _, _, _, _, _, hb, .inl c, h | _, _, _, _, _, _, hb, .inr c, h | _, _, _, _, _, _, hb, .fld _ c, h => ProdPair_rename hb c h
-  | _, _, _, _, _, _, hb, .all c d, h => by
-      simp only [ProdSpine, Bool.and_eq_true] at h
-      exact band_intro (ProdValid_rename hb c h.1)
-        (ProdValid_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) d h.2)
-  | _, _, _, _, _, _, hb, .mu c, h =>
-      ProdSpine_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) c h
-  | _, _, _, _, _, _, hb, .down P _, h | _, _, _, _, _, _, hb, .convSel _ P _ _ _, h
-  | _, _, _, _, _, _, hb, .convSngl _ P _ _, h => PurePath_rename hb P h
-  | _, _, _, _, _, _, hb, .boxDown P _ c, h => by
-      simp only [ProdSpine, Bool.and_eq_true] at h
-      exact band_intro (PurePath_rename hb P h.1) (ProdPair_rename hb c h.2)
-  | _, _, _, _, _, _, hb, .fix c, h => ProdSpine_rename hb c h
-  | _, _, _, _, _, _, _, .cvar _, h | _, _, _, _, _, _, _, .andL _, h | _, _, _, _, _, _, _, .andR _, h
-  | _, _, _, _, _, _, _, .case _ _, h | _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, .up _ _, h => by
-      simp [ProdSpine] at h
+theorem ProdValidPath_rename {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2}
+    (hb : ∀ x, b1 x = true → b2 (ρ.var x) = true) (P : PathCo s1 n) (h : ProdValidPath b1 P = true) :
+    ProdValidPath b2 (P.rename ρ) = true := by
+  rw [ProdValidPath_eq_skel] at h ⊢; exact PathSkel.Le.prodValid (PathCo.skel_rename hb P) h
 
-theorem ProdPair_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
-    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (c : Co s1 n) → ProdPair b1 c = true → ProdPair b2 (c.rename ρ) = true
-  | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, .cvar _, _ => rfl
-  | _, _, _, _, _, _, hb, .seq c d, h | _, _, _, _, _, _, hb, .pair c d, h => by
-      simp only [ProdPair, Bool.and_eq_true] at h
-      exact band_intro (ProdPair_rename hb c h.1) (ProdPair_rename hb d h.2)
-  | _, _, _, _, _, _, hb, .inl c, h | _, _, _, _, _, _, hb, .inr c, h | _, _, _, _, _, _, hb, .fld _ c, h => ProdPair_rename hb c h
-  | _, _, _, _, _, _, hb, .all c d, h => by
-      simp only [ProdPair, Bool.and_eq_true] at h
-      exact band_intro (ProdValid_rename hb c h.1)
-        (ProdValid_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) d h.2)
-  | _, _, _, _, _, _, hb, .mu c, h =>
-      ProdPair_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) c h
-  | _, _, _, _, _, _, hb, .down P _, h | _, _, _, _, _, _, hb, .convSel _ P _ _ _, h
-  | _, _, _, _, _, _, hb, .convSngl _ P _ _, h => PurePath_rename hb P h
-  | _, _, _, _, _, _, hb, .boxDown P _ c, h => by
-      simp only [ProdPair, Bool.and_eq_true] at h
-      exact band_intro (PurePath_rename hb P h.1) (ProdPair_rename hb c h.2)
-  | _, _, _, _, _, _, hb, .fix c, h => ProdSpine_rename hb c h
-  | _, _, _, _, _, _, _, .andL _, h | _, _, _, _, _, _, _, .andR _, h | _, _, _, _, _, _, _, .case _ _, h
-  | _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, .up _ _, h => by simp [ProdPair] at h
+theorem PureK_crename {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2) :
+    PureK b (c.crename f) = PureK b c := by
+  rw [PureK_eq_skel, PureK_eq_skel, Co.skel_crename]
 
-theorem ProdValid_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
-    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (c : Co s1 n) → ProdValid b1 c = true → ProdValid b2 (c.rename ρ) = true
-  | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, .cvar _, _ => rfl
-  | _, _, _, _, _, _, hb, .seq c d, h | _, _, _, _, _, _, hb, .pair c d, h
-  | _, _, _, _, _, _, hb, .case c d, h | _, _, _, _, _, _, hb, .typ _ c d, h => by
-      simp only [ProdValid, Bool.and_eq_true] at h
-      exact band_intro (ProdValid_rename hb c h.1) (ProdValid_rename hb d h.2)
-  | _, _, _, _, _, _, hb, .all c d, h => by
-      simp only [ProdValid, Bool.and_eq_true] at h
-      exact band_intro (ProdValid_rename hb c h.1)
-        (ProdValid_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) d h.2)
-  | _, _, _, _, _, _, hb, .andL c, h | _, _, _, _, _, _, hb, .andR c, h
-  | _, _, _, _, _, _, hb, .inl c, h | _, _, _, _, _, _, hb, .inr c, h | _, _, _, _, _, _, hb, .fld _ c, h =>
-      ProdValid_rename hb c h
-  | _, _, _, _, _, _, hb, .mu c, h =>
-      ProdValid_rename (fun x hx => by cases x with | here => cases hx | there y => exact hb y hx) c h
-  | _, _, _, _, _, _, hb, .up P _, h | _, _, _, _, _, _, hb, .down P _, h
-  | _, _, _, _, _, _, hb, .convSel _ P _ _ _, h | _, _, _, _, _, _, hb, .convSngl _ P _ _, h =>
-      ProdValidPath_rename hb P h
-  | _, _, _, _, _, _, hb, .boxDown P _ c, h => by
-      simp only [ProdValid, Bool.and_eq_true] at h
-      exact band_intro (ProdValidPath_rename hb P h.1) (ProdValid_rename hb c h.2)
-  | _, _, _, _, _, _, hb, .fix c, h => ProdSpine_rename hb c h
+theorem PurePath_crename {s n1 n2} (b : BVar s .var → Bool) (P : PathCo s n1) (f : Fin n1 → Fin n2) :
+    PurePath b (P.crename f) = PurePath b P := by
+  rw [PurePath_eq_skel, PurePath_eq_skel, PathCo.skel_crename]
 
-theorem ProdValidPath_rename : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool} {ρ : Rename s1 s2},
-    (∀ x, b1 x = true → b2 (ρ.var x) = true) → (P : PathCo s1 n) → ProdValidPath b1 P = true → ProdValidPath b2 (P.rename ρ) = true
-  | _, _, _, _, _, _, _, .var _, _ => rfl
-  | _, _, _, _, _, _, hb, .sel P _, h | _, _, _, _, _, _, hb, .fldI _ _ P, h | _, _, _, _, _, _, hb, .selS P _ _, h =>
-      ProdValidPath_rename hb P h
-  | _, _, _, _, _, _, hb, .sngl P Q, h | _, _, _, _, _, _, hb, .both P Q, h => by
-      simp only [ProdValidPath, Bool.and_eq_true] at h
-      exact band_intro (ProdValidPath_rename hb P h.1) (ProdValidPath_rename hb Q h.2)
-  | _, _, _, _, _, _, hb, .cast P c, h => by
-      simp only [ProdValidPath, Bool.and_eq_true] at h
-      exact band_intro (ProdValidPath_rename hb P h.1) (ProdValid_rename hb c h.2)
+theorem ProdSpine_crename {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2) :
+    ProdSpine b (c.crename f) = ProdSpine b c := by
+  rw [ProdSpine_eq_skel, ProdSpine_eq_skel, Co.skel_crename]
 
-end
+theorem ProdPair_crename {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2) :
+    ProdPair b (c.crename f) = ProdPair b c := by
+  rw [ProdPair_eq_skel, ProdPair_eq_skel, Co.skel_crename]
 
-mutual
+theorem ProdValid_crename {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2) :
+    ProdValid b (c.crename f) = ProdValid b c := by
+  rw [ProdValid_eq_skel, ProdValid_eq_skel, Co.skel_crename]
 
-theorem PureK_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2),
-    PureK b (c.crename f) = PureK b c
-  | _, _, _, _, .id, _ | _, _, _, _, .top, _ | _, _, _, _, .bot, _ | _, _, _, _, .unfold, _
-  | _, _, _, _, .fold, _ | _, _, _, _, .typ _ _ _, _ | _, _, _, _, .boxDown _ _ _, _
-  | _, _, _, _, .cvar _, _ | _, _, _, _, .fix _, _ => rfl
-  | _, _, _, b, .seq c d, f | _, _, _, b, .pair c d, f | _, _, _, b, .case c d, f => by
-      simp only [Co.crename, PureK, PureK_crename b c f, PureK_crename b d f]
-  | _, _, _, b, .all c d, f => by
-      simp only [Co.crename, PureK, PureK_crename b c f, PureK_crename (liftCoerced b) d f]
-  | _, _, _, b, .andL c, f | _, _, _, b, .andR c, f | _, _, _, b, .inl c, f
-  | _, _, _, b, .inr c, f | _, _, _, b, .fld _ c, f => PureK_crename b c f
-  | _, _, _, b, .mu c, f => PureK_crename (liftCoerced b) c f
-  | _, _, _, b, .up P _, f | _, _, _, b, .down P _, f | _, _, _, b, .convSel _ P _ _ _, f
-  | _, _, _, b, .convSngl _ P _ _, f => PurePath_crename b P f
-
-theorem PurePath_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (P : PathCo s n1) (f : Fin n1 → Fin n2),
-    PurePath b (P.crename f) = PurePath b P
-  | _, _, _, _, .var _, _ => rfl
-  | _, _, _, b, .sel P _, f | _, _, _, b, .fldI _ _ P, f | _, _, _, b, .selS P _ _, f =>
-      PurePath_crename b P f
-  | _, _, _, b, .sngl P Q, f | _, _, _, b, .both P Q, f => by
-      simp only [PathCo.crename, PurePath, PurePath_crename b P f, PurePath_crename b Q f]
-  | _, _, _, b, .cast P c, f => by
-      simp only [PathCo.crename, PurePath, PurePath_crename b P f, PureK_crename b c f]
-
-end
-
-mutual
-
-theorem ProdSpine_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2),
-    ProdSpine b (c.crename f) = ProdSpine b c
-  | _, _, _, _, .id, _ | _, _, _, _, .top, _ | _, _, _, _, .bot, _ | _, _, _, _, .unfold, _
-  | _, _, _, _, .fold, _ | _, _, _, _, .cvar _, _ | _, _, _, _, .andL _, _ | _, _, _, _, .andR _, _
-  | _, _, _, _, .case _ _, _ | _, _, _, _, .typ _ _ _, _ | _, _, _, _, .up _ _, _ => rfl
-  | _, _, _, b, .seq c d, f => by
-      simp only [Co.crename, ProdSpine, ProdSpine_crename b c f, ProdSpine_crename b d f]
-  | _, _, _, b, .pair c d, f => by
-      simp only [Co.crename, ProdSpine, ProdPair_crename b c f, ProdPair_crename b d f]
-  | _, _, _, b, .inl c, f | _, _, _, b, .inr c, f | _, _, _, b, .fld _ c, f => ProdPair_crename b c f
-  | _, _, _, b, .all c d, f => by
-      simp only [Co.crename, ProdSpine, ProdValid_crename b c f, ProdValid_crename (liftCoerced b) d f]
-  | _, _, _, b, .mu c, f => ProdSpine_crename (liftCoerced b) c f
-  | _, _, _, b, .down P _, f | _, _, _, b, .convSel _ P _ _ _, f | _, _, _, b, .convSngl _ P _ _, f =>
-      PurePath_crename b P f
-  | _, _, _, b, .boxDown P _ c, f => by
-      simp only [Co.crename, ProdSpine, PurePath_crename b P f, ProdPair_crename b c f]
-  | _, _, _, b, .fix c, f => ProdSpine_crename b c (liftFin f)
-
-theorem ProdPair_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2),
-    ProdPair b (c.crename f) = ProdPair b c
-  | _, _, _, _, .id, _ | _, _, _, _, .top, _ | _, _, _, _, .bot, _ | _, _, _, _, .unfold, _
-  | _, _, _, _, .fold, _ | _, _, _, _, .cvar _, _ | _, _, _, _, .andL _, _ | _, _, _, _, .andR _, _
-  | _, _, _, _, .case _ _, _ | _, _, _, _, .typ _ _ _, _ | _, _, _, _, .up _ _, _ => rfl
-  | _, _, _, b, .seq c d, f | _, _, _, b, .pair c d, f => by
-      simp only [Co.crename, ProdPair, ProdPair_crename b c f, ProdPair_crename b d f]
-  | _, _, _, b, .inl c, f | _, _, _, b, .inr c, f | _, _, _, b, .fld _ c, f => ProdPair_crename b c f
-  | _, _, _, b, .all c d, f => by
-      simp only [Co.crename, ProdPair, ProdValid_crename b c f, ProdValid_crename (liftCoerced b) d f]
-  | _, _, _, b, .mu c, f => ProdPair_crename (liftCoerced b) c f
-  | _, _, _, b, .down P _, f | _, _, _, b, .convSel _ P _ _ _, f | _, _, _, b, .convSngl _ P _ _, f =>
-      PurePath_crename b P f
-  | _, _, _, b, .boxDown P _ c, f => by
-      simp only [Co.crename, ProdPair, PurePath_crename b P f, ProdPair_crename b c f]
-  | _, _, _, b, .fix c, f => ProdSpine_crename b c (liftFin f)
-
-theorem ProdValid_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Fin n2),
-    ProdValid b (c.crename f) = ProdValid b c
-  | _, _, _, _, .id, _ | _, _, _, _, .top, _ | _, _, _, _, .bot, _ | _, _, _, _, .unfold, _
-  | _, _, _, _, .fold, _ | _, _, _, _, .cvar _, _ => rfl
-  | _, _, _, b, .seq c d, f | _, _, _, b, .pair c d, f | _, _, _, b, .case c d, f | _, _, _, b, .typ _ c d, f => by
-      simp only [Co.crename, ProdValid, ProdValid_crename b c f, ProdValid_crename b d f]
-  | _, _, _, b, .all c d, f => by
-      simp only [Co.crename, ProdValid, ProdValid_crename b c f, ProdValid_crename (liftCoerced b) d f]
-  | _, _, _, b, .andL c, f | _, _, _, b, .andR c, f | _, _, _, b, .inl c, f
-  | _, _, _, b, .inr c, f | _, _, _, b, .fld _ c, f => ProdValid_crename b c f
-  | _, _, _, b, .mu c, f => ProdValid_crename (liftCoerced b) c f
-  | _, _, _, b, .up P _, f | _, _, _, b, .down P _, f | _, _, _, b, .convSel _ P _ _ _, f
-  | _, _, _, b, .convSngl _ P _ _, f => ProdValidPath_crename b P f
-  | _, _, _, b, .boxDown P _ c, f => by
-      simp only [Co.crename, ProdValid, ProdValidPath_crename b P f, ProdValid_crename b c f]
-  | _, _, _, b, .fix c, f => ProdSpine_crename b c (liftFin f)
-
-theorem ProdValidPath_crename : ∀ {s n1 n2} (b : BVar s .var → Bool) (P : PathCo s n1) (f : Fin n1 → Fin n2),
-    ProdValidPath b (P.crename f) = ProdValidPath b P
-  | _, _, _, _, .var _, _ => rfl
-  | _, _, _, b, .sel P _, f | _, _, _, b, .fldI _ _ P, f | _, _, _, b, .selS P _ _, f =>
-      ProdValidPath_crename b P f
-  | _, _, _, b, .sngl P Q, f | _, _, _, b, .both P Q, f => by
-      simp only [PathCo.crename, ProdValidPath, ProdValidPath_crename b P f, ProdValidPath_crename b Q f]
-  | _, _, _, b, .cast P c, f => by
-      simp only [PathCo.crename, ProdValidPath, ProdValidPath_crename b P f, ProdValid_crename b c f]
-
-end
+theorem ProdValidPath_crename {s n1 n2} (b : BVar s .var → Bool) (P : PathCo s n1) (f : Fin n1 → Fin n2) :
+    ProdValidPath b (P.crename f) = ProdValidPath b P := by
+  rw [ProdValidPath_eq_skel, ProdValidPath_eq_skel, PathCo.skel_crename]
 
 mutual
 
 theorem PureK_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Co s n2),
     PureK b c = true → PureK b (c.csubstCo f) = true
   | _, _, _, _, .id, _, _ | _, _, _, _, .top, _, _ | _, _, _, _, .bot, _, _
-  | _, _, _, _, .unfold, _, _ | _, _, _, _, .fold, _, _ => rfl
+  | _, _, _, _, .unfold, _, _ | _, _, _, _, .unfoldFree, _, _ | _, _, _, _, .fold, _, _ => rfl
   | _, _, _, b, .seq c d, f, h | _, _, _, b, .pair c d, f, h | _, _, _, b, .case c d, f, h => by
       simp only [PureK, Bool.and_eq_true] at h
       exact band_intro (PureK_csubstCo b c f h.1) (PureK_csubstCo b d f h.2)
@@ -766,7 +915,7 @@ theorem PureK_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) 
   | _, _, _, b, .mu c, f, h => PureK_csubstCo (liftCoerced b) c _ h
   | _, _, _, b, .up P _, f, h | _, _, _, b, .down P _, f, h | _, _, _, b, .convSel _ P _ _ _, f, h
   | _, _, _, b, .convSngl _ P _ _, f, h => PurePath_csubstCo b P f h
-  | _, _, _, _, .typ _ _ _, _, h | _, _, _, _, .boxDown _ _ _, _, h
+  | _, _, _, _, .distL, _, h | _, _, _, _, .typ _ _ _, _, h | _, _, _, _, .boxDown _ _ _, _, h
   | _, _, _, _, .cvar _, _, h | _, _, _, _, .fix _, _, h => by simp [PureK] at h
 
 theorem PurePath_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (P : PathCo s n1) (f : Fin n1 → Co s n2),
@@ -788,7 +937,7 @@ mutual
 theorem ProdSpine_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Co s n2),
     ProdSpine b c = true → (∀ i, ProdPair b (f i) = true) → ProdSpine b (c.csubstCo f) = true
   | _, _, _, _, .id, _, _, _ | _, _, _, _, .top, _, _, _ | _, _, _, _, .bot, _, _, _
-  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .fold, _, _, _ => rfl
+  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .unfoldFree, _, _, _ | _, _, _, _, .fold, _, _, _ => rfl
   | _, _, _, b, .seq c d, f, h, hf => by
       simp only [ProdSpine, Bool.and_eq_true] at h
       exact band_intro (ProdSpine_csubstCo b c f h.1 hf) (ProdSpine_csubstCo b d f h.2 hf)
@@ -815,13 +964,14 @@ theorem ProdSpine_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s 
         | zero => rfl
         | succ j => rw [liftCoSub, Fin.cases_succ, Co.cweaken, ProdPair_crename]; exact hf j)
   | _, _, _, _, .cvar _, _, h, _ | _, _, _, _, .andL _, _, h, _ | _, _, _, _, .andR _, _, h, _
-  | _, _, _, _, .case _ _, _, h, _ | _, _, _, _, .typ _ _ _, _, h, _ | _, _, _, _, .up _ _, _, h, _ => by
+  | _, _, _, _, .case _ _, _, h, _ | _, _, _, _, .distL, _, h, _ | _, _, _, _, .typ _ _ _, _, h, _
+  | _, _, _, _, .up _ _, _, h, _ => by
       simp [ProdSpine] at h
 
 theorem ProdPair_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Co s n2),
     ProdPair b c = true → (∀ i, ProdPair b (f i) = true) → ProdPair b (c.csubstCo f) = true
   | _, _, _, _, .id, _, _, _ | _, _, _, _, .top, _, _, _ | _, _, _, _, .bot, _, _, _
-  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .fold, _, _, _ => rfl
+  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .unfoldFree, _, _, _ | _, _, _, _, .fold, _, _, _ => rfl
   | _, _, _, _, .cvar i, _, _, hf => hf i
   | _, _, _, b, .seq c d, f, h, hf | _, _, _, b, .pair c d, f, h, hf => by
       simp only [ProdPair, Bool.and_eq_true] at h
@@ -846,12 +996,13 @@ theorem ProdPair_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n
         | zero => rfl
         | succ j => rw [liftCoSub, Fin.cases_succ, Co.cweaken, ProdPair_crename]; exact hf j)
   | _, _, _, _, .andL _, _, h, _ | _, _, _, _, .andR _, _, h, _ | _, _, _, _, .case _ _, _, h, _
-  | _, _, _, _, .typ _ _ _, _, h, _ | _, _, _, _, .up _ _, _, h, _ => by simp [ProdPair] at h
+  | _, _, _, _, .distL, _, h, _ | _, _, _, _, .typ _ _ _, _, h, _ | _, _, _, _, .up _ _, _, h, _ => by simp [ProdPair] at h
 
 theorem ProdValid_csubstCo : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Co s n2),
     ProdValid b c = true → (∀ i, ProdPair b (f i) = true) → ProdValid b (c.csubstCo f) = true
   | _, _, _, _, .id, _, _, _ | _, _, _, _, .top, _, _, _ | _, _, _, _, .bot, _, _, _
-  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .fold, _, _, _ => rfl
+  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .unfoldFree, _, _, _ | _, _, _, _, .fold, _, _, _
+  | _, _, _, _, .distL, _, _, _ => rfl
   | _, _, _, b, .cvar i, _, _, hf => ProdPair_imp_ProdValid b _ (hf i)
   | _, _, _, b, .seq c d, f, h, hf | _, _, _, b, .pair c d, f, h, hf
   | _, _, _, b, .case c d, f, h, hf | _, _, _, b, .typ _ c d, f, h, hf => by
@@ -947,7 +1098,8 @@ theorem Co.okRoots_psubst : ∀ {s1 s2 n} {ok1 ok2 : BVar s1 .var → Bool} {ok3
     (c : Co s1 n) → c.okRoots ok1 = true → c.okRoots ok2 = true → (c.psubst σ).okRoots ok3 = true
   | _, _, _, _, _, _, _, _, _, .id, _, _ | _, _, _, _, _, _, _, _, _, .top, _, _
   | _, _, _, _, _, _, _, _, _, .bot, _, _ | _, _, _, _, _, _, _, _, _, .unfold, _, _
-  | _, _, _, _, _, _, _, _, _, .fold, _, _ | _, _, _, _, _, _, _, _, _, .cvar _, _, _ => rfl
+  | _, _, _, _, _, _, _, _, _, .unfoldFree, _, _ | _, _, _, _, _, _, _, _, _, .fold, _, _
+  | _, _, _, _, _, _, _, _, _, .distL, _, _ | _, _, _, _, _, _, _, _, _, .cvar _, _, _ => rfl
   | _, _, _, _, _, _, _, hvar, hok, .seq c d, h1, h2 | _, _, _, _, _, _, _, hvar, hok, .pair c d, h1, h2
   | _, _, _, _, _, _, _, hvar, hok, .case c d, h1, h2 | _, _, _, _, _, _, _, hvar, hok, .typ _ c d, h1, h2 => by
       simp only [Co.okRoots, Bool.and_eq_true] at h1 h2
@@ -1004,224 +1156,182 @@ theorem PathCo.okRoots_psubst : ∀ {s1 s2 n} {ok1 ok2 : BVar s1 .var → Bool} 
 
 end
 
+private theorem liftCoerced_varOnly_le {s1 s2 : Sig} {ok b1 : BVar s1 .var → Bool}
+    {b2 : BVar s2 .var → Bool} {σ : PathSubst s1 s2}
+    (hvar : VarOnly ok σ) (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) :
+    ∀ x y, liftAllow ok x = true → liftCoerced b1 x = true → σ.lift.var x = .var y → liftCoerced b2 y = true := by
+  intro x y hx1 hx2 hxy
+  cases x with
+  | here => cases hx2
+  | there z =>
+      obtain ⟨y', hy'⟩ := hvar z hx1
+      have h' : (σ.var z).weaken = .var y := hxy
+      rw [hy'] at h'; cases h'; exact hb z y' hx1 hx2 hy'
+
+private theorem liftCoerced_varOnly {s1 s2 : Sig} {ok b1 : BVar s1 .var → Bool}
+    {b2 : BVar s2 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (hb : ∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) :
+    ∀ x y, liftAllow ok x = true → σ.lift.var x = .var y → liftCoerced b2 y = liftCoerced b1 x := by
+  intro x y hx hxy
+  cases x with
+  | here => cases hxy; rfl
+  | there z =>
+      obtain ⟨y', hy'⟩ := h z hx
+      have h' : (σ.var z).weaken = .var y := hxy
+      rw [hy'] at h'; cases h'; exact hb z y' hx hy'
+
 mutual
 
-theorem PureK_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+theorem Co.skel_psubst_le : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
     {σ : PathSubst s1 s2}, VarOnly ok σ →
     (∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) →
-    (c : Co s1 n) → c.okRoots ok = true → PureK b1 c = true → PureK b2 (c.psubst σ) = true
-  | _, _, _, _, _, _, _, _, _, .id, _, _ | _, _, _, _, _, _, _, _, _, .top, _, _
-  | _, _, _, _, _, _, _, _, _, .bot, _, _ | _, _, _, _, _, _, _, _, _, .unfold, _, _
-  | _, _, _, _, _, _, _, _, _, .fold, _, _ => rfl
-  | _, _, _, _, _, _, _, hvar, hb, .seq c d, hok, hp | _, _, _, _, _, _, _, hvar, hb, .pair c d, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .case c d, hok, hp => by
-      simp only [Co.okRoots, PureK, Bool.and_eq_true] at hok hp
-      exact band_intro (PureK_psubst hvar hb c hok.1 hp.1) (PureK_psubst hvar hb d hok.2 hp.2)
-  | _, _, _, _, _, _, σ, hvar, hb, .all c d, hok, hp => by
-      simp only [Co.okRoots, PureK, Bool.and_eq_true] at hok hp
-      exact band_intro (PureK_psubst hvar hb c hok.1 hp.1)
-        (PureK_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-          cases x with
-          | here => cases hx2
-          | there z =>
-              obtain ⟨y', hy'⟩ := hvar z hx1
-              have h' : (σ.var z).weaken = .var y := hxy
-              rw [hy'] at h'; cases h'
-              exact hb z y' hx1 hx2 hy') d hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .andL c, hok, hp | _, _, _, _, _, _, _, hvar, hb, .andR c, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .inl c, hok, hp | _, _, _, _, _, _, _, hvar, hb, .inr c, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .fld _ c, hok, hp => PureK_psubst hvar hb c hok hp
-  | _, _, _, _, _, _, σ, hvar, hb, .mu c, hok, hp =>
-      PureK_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-        cases x with
-        | here => cases hx2
-        | there z =>
-            obtain ⟨y', hy'⟩ := hvar z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'
-            exact hb z y' hx1 hx2 hy') c hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .up P _, hok, hp | _, _, _, _, _, _, _, hvar, hb, .down P _, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .convSel _ P _ _ _, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .convSngl _ P _ _, hok, hp => PurePath_psubst hvar hb P hok hp
-  | _, _, _, _, _, _, _, _, _, .typ _ _ _, _, hp | _, _, _, _, _, _, _, _, _, .boxDown _ _ _, _, hp
-  | _, _, _, _, _, _, _, _, _, .cvar _, _, hp | _, _, _, _, _, _, _, _, _, .fix _, _, hp => by
-      simp [PureK] at hp
+    (c : Co s1 n) → c.okRoots ok = true → (c.skel b1).Le ((c.psubst σ).skel b2)
+  | _, _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, _, .bot, _
+  | _, _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, _, .unfoldFree, _
+  | _, _, _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, _, _, .distL, _
+  | _, _, _, _, _, _, _, _, _, .cvar _, _ => trivial
+  | _, _, _, _, _, _, _, h, hb, .seq c d, hok | _, _, _, _, _, _, _, h, hb, .pair c d, hok
+  | _, _, _, _, _, _, _, h, hb, .case c d, hok | _, _, _, _, _, _, _, h, hb, .typ _ c d, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      exact ⟨Co.skel_psubst_le h hb c hok.1, Co.skel_psubst_le h hb d hok.2⟩
+  | _, _, _, _, _, _, _, h, hb, .andL c, hok | _, _, _, _, _, _, _, h, hb, .andR c, hok
+  | _, _, _, _, _, _, _, h, hb, .inl c, hok | _, _, _, _, _, _, _, h, hb, .inr c, hok
+  | _, _, _, _, _, _, _, h, hb, .fld _ c, hok | _, _, _, _, _, _, _, h, hb, .fix c, hok =>
+      Co.skel_psubst_le h hb c hok
+  | _, _, _, _, _, _, _, h, hb, .all c d, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      exact ⟨Co.skel_psubst_le h hb c hok.1, Co.skel_psubst_le h.lift (liftCoerced_varOnly_le h hb) d hok.2⟩
+  | _, _, _, _, _, _, _, h, hb, .mu c, hok =>
+      Co.skel_psubst_le h.lift (liftCoerced_varOnly_le h hb) c hok
+  | _, _, _, _, _, _, _, h, hb, .up P _, hok | _, _, _, _, _, _, _, h, hb, .down P _, hok
+  | _, _, _, _, _, _, _, h, hb, .convSel _ P _ _ _, hok | _, _, _, _, _, _, _, h, hb, .convSngl _ P _ _, hok =>
+      PathCo.skel_psubst_le h hb P hok
+  | _, _, _, _, _, _, _, h, hb, .boxDown P _ c, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      exact ⟨PathCo.skel_psubst_le h hb P hok.1, Co.skel_psubst_le h hb c hok.2⟩
 
-theorem PurePath_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+theorem PathCo.skel_psubst_le : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
     {σ : PathSubst s1 s2}, VarOnly ok σ →
     (∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) →
-    (P : PathCo s1 n) → P.okRoots ok = true → PurePath b1 P = true → PurePath b2 (P.psubst σ) = true
-  | _, _, _, _, _, _, _, hvar, hb, .var x, hok, hp => by
-      obtain ⟨y, hy⟩ := hvar x hok
-      simp only [PathCo.psubst, hy, PathCo.ofPath, PurePath]
-      exact hb x y hok hp hy
-  | _, _, _, _, _, _, _, hvar, hb, .sel P _, hok, hp | _, _, _, _, _, _, _, hvar, hb, .fldI _ _ P, hok, hp =>
-      PurePath_psubst hvar hb P hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .selS P _ _, hok, hp => by
+    (P : PathCo s1 n) → P.okRoots ok = true → (P.skel b1).Le ((P.psubst σ).skel b2)
+  | _, _, _, _, _, _, _, h, hb, .var x, hok => by
+      obtain ⟨y, hy⟩ := h x hok
+      simp only [PathCo.psubst, hy, PathCo.ofPath, PathCo.skel, PathSkel.Le]
+      intro hx; exact hb x y hok hx hy
+  | _, _, _, _, _, _, _, h, hb, .sel P _, hok | _, _, _, _, _, _, _, h, hb, .fldI _ _ P, hok =>
+      PathCo.skel_psubst_le h hb P hok
+  | _, _, _, _, _, _, _, h, hb, .selS P _ _, hok => by
       simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      exact PurePath_psubst hvar hb P hok.1 hp
-  | _, _, _, _, _, _, _, hvar, hb, .sngl P Q, hok, hp | _, _, _, _, _, _, _, hvar, hb, .both P Q, hok, hp => by
-      simp only [PathCo.okRoots, PurePath, Bool.and_eq_true] at hok hp
-      exact band_intro (PurePath_psubst hvar hb P hok.1 hp.1) (PurePath_psubst hvar hb Q hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .cast P c, hok, hp => by
-      simp only [PathCo.okRoots, PurePath, Bool.and_eq_true] at hok hp
-      exact band_intro (PurePath_psubst hvar hb P hok.1 hp.1) (PureK_psubst hvar hb c hok.2 hp.2)
+      exact PathCo.skel_psubst_le h hb P hok.1
+  | _, _, _, _, _, _, _, h, hb, .sngl P Q, hok | _, _, _, _, _, _, _, h, hb, .both P Q, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      exact ⟨PathCo.skel_psubst_le h hb P hok.1, PathCo.skel_psubst_le h hb Q hok.2⟩
+  | _, _, _, _, _, _, _, h, hb, .cast P c, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      exact ⟨PathCo.skel_psubst_le h hb P hok.1, Co.skel_psubst_le h hb c hok.2⟩
 
 end
 
 mutual
 
-theorem ProdSpine_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ →
-    (∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) →
-    (c : Co s1 n) → c.okRoots ok = true → ProdSpine b1 c = true → ProdSpine b2 (c.psubst σ) = true
-  | _, _, _, _, _, _, _, _, _, .id, _, _ | _, _, _, _, _, _, _, _, _, .top, _, _
-  | _, _, _, _, _, _, _, _, _, .bot, _, _ | _, _, _, _, _, _, _, _, _, .unfold, _, _
-  | _, _, _, _, _, _, _, _, _, .fold, _, _ => rfl
-  | _, _, _, _, _, _, _, hvar, hb, .seq c d, hok, hp => by
-      simp only [Co.okRoots, ProdSpine, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdSpine_psubst hvar hb c hok.1 hp.1) (ProdSpine_psubst hvar hb d hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .pair c d, hok, hp => by
-      simp only [Co.okRoots, ProdSpine, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdPair_psubst hvar hb c hok.1 hp.1) (ProdPair_psubst hvar hb d hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .inl c, hok, hp | _, _, _, _, _, _, _, hvar, hb, .inr c, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .fld _ c, hok, hp => ProdPair_psubst hvar hb c hok hp
-  | _, _, _, _, _, _, σ, hvar, hb, .all c d, hok, hp => by
-      simp only [Co.okRoots, ProdSpine, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValid_psubst hvar hb c hok.1 hp.1)
-        (ProdValid_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-          cases x with
-          | here => cases hx2
-          | there z =>
-              obtain ⟨y', hy'⟩ := hvar z hx1
-              have h' : (σ.var z).weaken = .var y := hxy
-              rw [hy'] at h'; cases h'
-              exact hb z y' hx1 hx2 hy') d hok.2 hp.2)
-  | _, _, _, _, _, _, σ, hvar, hb, .mu c, hok, hp =>
-      ProdSpine_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-        cases x with
-        | here => cases hx2
-        | there z =>
-            obtain ⟨y', hy'⟩ := hvar z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'
-            exact hb z y' hx1 hx2 hy') c hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .down P _, hok, hp | _, _, _, _, _, _, _, hvar, hb, .convSel _ P _ _ _, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .convSngl _ P _ _, hok, hp => PurePath_psubst hvar hb P hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .boxDown P _ c, hok, hp => by
-      simp only [Co.okRoots, ProdSpine, Bool.and_eq_true] at hok hp
-      exact band_intro (PurePath_psubst hvar hb P hok.1 hp.1) (ProdPair_psubst hvar hb c hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .fix c, hok, hp => ProdSpine_psubst hvar hb c hok hp
-  | _, _, _, _, _, _, _, _, _, .cvar _, _, hp | _, _, _, _, _, _, _, _, _, .andL _, _, hp
-  | _, _, _, _, _, _, _, _, _, .andR _, _, hp | _, _, _, _, _, _, _, _, _, .case _ _, _, hp
-  | _, _, _, _, _, _, _, _, _, .typ _ _ _, _, hp | _, _, _, _, _, _, _, _, _, .up _ _, _, hp => by
-      simp [ProdSpine] at hp
+theorem Co.skel_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
+    (c : Co s1 n) → c.okRoots ok = true → (c.psubst σ).skel b2 = c.skel b1
+  | _, _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, _, .bot, _
+  | _, _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, _, .unfoldFree, _
+  | _, _, _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, _, _, .distL, _
+  | _, _, _, _, _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, _, _, h, hb, .seq c d, hok | _, _, _, _, _, _, _, h, hb, .pair c d, hok
+  | _, _, _, _, _, _, _, h, hb, .case c d, hok | _, _, _, _, _, _, _, h, hb, .typ _ c d, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      simp only [Co.psubst, Co.skel, Co.skel_psubst h hb c hok.1, Co.skel_psubst h hb d hok.2]
+  | _, _, _, _, _, _, _, h, hb, .andL c, hok | _, _, _, _, _, _, _, h, hb, .andR c, hok
+  | _, _, _, _, _, _, _, h, hb, .inl c, hok | _, _, _, _, _, _, _, h, hb, .inr c, hok
+  | _, _, _, _, _, _, _, h, hb, .fld _ c, hok | _, _, _, _, _, _, _, h, hb, .fix c, hok => by
+      simp only [Co.psubst, Co.skel, Co.skel_psubst h hb c hok]
+  | _, _, _, _, _, _, _, h, hb, .all c d, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      simp only [Co.psubst, Co.skel, Co.skel_psubst h hb c hok.1,
+        Co.skel_psubst h.lift (liftCoerced_varOnly h hb) d hok.2]
+  | _, _, _, _, _, _, _, h, hb, .mu c, hok => by
+      simp only [Co.psubst, Co.skel, Co.skel_psubst h.lift (liftCoerced_varOnly h hb) c hok]
+  | _, _, _, _, _, _, _, h, hb, .up P _, hok | _, _, _, _, _, _, _, h, hb, .down P _, hok
+  | _, _, _, _, _, _, _, h, hb, .convSel _ P _ _ _, hok
+  | _, _, _, _, _, _, _, h, hb, .convSngl _ P _ _, hok => by
+      simp only [Co.psubst, Co.skel, PathCo.skel_psubst h hb P hok]
+  | _, _, _, _, _, _, _, h, hb, .boxDown P _ c, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      simp only [Co.psubst, Co.skel, PathCo.skel_psubst h hb P hok.1, Co.skel_psubst h hb c hok.2]
 
-theorem ProdPair_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ →
-    (∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) →
-    (c : Co s1 n) → c.okRoots ok = true → ProdPair b1 c = true → ProdPair b2 (c.psubst σ) = true
-  | _, _, _, _, _, _, _, _, _, .id, _, _ | _, _, _, _, _, _, _, _, _, .top, _, _
-  | _, _, _, _, _, _, _, _, _, .bot, _, _ | _, _, _, _, _, _, _, _, _, .unfold, _, _
-  | _, _, _, _, _, _, _, _, _, .fold, _, _ | _, _, _, _, _, _, _, _, _, .cvar _, _, _ => rfl
-  | _, _, _, _, _, _, _, hvar, hb, .seq c d, hok, hp | _, _, _, _, _, _, _, hvar, hb, .pair c d, hok, hp => by
-      simp only [Co.okRoots, ProdPair, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdPair_psubst hvar hb c hok.1 hp.1) (ProdPair_psubst hvar hb d hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .inl c, hok, hp | _, _, _, _, _, _, _, hvar, hb, .inr c, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .fld _ c, hok, hp => ProdPair_psubst hvar hb c hok hp
-  | _, _, _, _, _, _, σ, hvar, hb, .all c d, hok, hp => by
-      simp only [Co.okRoots, ProdPair, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValid_psubst hvar hb c hok.1 hp.1)
-        (ProdValid_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-          cases x with
-          | here => cases hx2
-          | there z =>
-              obtain ⟨y', hy'⟩ := hvar z hx1
-              have h' : (σ.var z).weaken = .var y := hxy
-              rw [hy'] at h'; cases h'
-              exact hb z y' hx1 hx2 hy') d hok.2 hp.2)
-  | _, _, _, _, _, _, σ, hvar, hb, .mu c, hok, hp =>
-      ProdPair_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-        cases x with
-        | here => cases hx2
-        | there z =>
-            obtain ⟨y', hy'⟩ := hvar z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'
-            exact hb z y' hx1 hx2 hy') c hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .down P _, hok, hp | _, _, _, _, _, _, _, hvar, hb, .convSel _ P _ _ _, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .convSngl _ P _ _, hok, hp => PurePath_psubst hvar hb P hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .boxDown P _ c, hok, hp => by
-      simp only [Co.okRoots, ProdPair, Bool.and_eq_true] at hok hp
-      exact band_intro (PurePath_psubst hvar hb P hok.1 hp.1) (ProdPair_psubst hvar hb c hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .fix c, hok, hp => ProdSpine_psubst hvar hb c hok hp
-  | _, _, _, _, _, _, _, _, _, .andL _, _, hp | _, _, _, _, _, _, _, _, _, .andR _, _, hp
-  | _, _, _, _, _, _, _, _, _, .case _ _, _, hp | _, _, _, _, _, _, _, _, _, .typ _ _ _, _, hp
-  | _, _, _, _, _, _, _, _, _, .up _ _, _, hp => by
-      simp [ProdPair] at hp
-
-theorem ProdValid_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ →
-    (∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) →
-    (c : Co s1 n) → c.okRoots ok = true → ProdValid b1 c = true → ProdValid b2 (c.psubst σ) = true
-  | _, _, _, _, _, _, _, _, _, .id, _, _ | _, _, _, _, _, _, _, _, _, .top, _, _
-  | _, _, _, _, _, _, _, _, _, .bot, _, _ | _, _, _, _, _, _, _, _, _, .unfold, _, _
-  | _, _, _, _, _, _, _, _, _, .fold, _, _ | _, _, _, _, _, _, _, _, _, .cvar _, _, _ => rfl
-  | _, _, _, _, _, _, _, hvar, hb, .seq c d, hok, hp | _, _, _, _, _, _, _, hvar, hb, .pair c d, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .case c d, hok, hp | _, _, _, _, _, _, _, hvar, hb, .typ _ c d, hok, hp => by
-      simp only [Co.okRoots, ProdValid, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValid_psubst hvar hb c hok.1 hp.1) (ProdValid_psubst hvar hb d hok.2 hp.2)
-  | _, _, _, _, _, _, σ, hvar, hb, .all c d, hok, hp => by
-      simp only [Co.okRoots, ProdValid, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValid_psubst hvar hb c hok.1 hp.1)
-        (ProdValid_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-          cases x with
-          | here => cases hx2
-          | there z =>
-              obtain ⟨y', hy'⟩ := hvar z hx1
-              have h' : (σ.var z).weaken = .var y := hxy
-              rw [hy'] at h'; cases h'
-              exact hb z y' hx1 hx2 hy') d hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .andL c, hok, hp | _, _, _, _, _, _, _, hvar, hb, .andR c, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .inl c, hok, hp | _, _, _, _, _, _, _, hvar, hb, .inr c, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .fld _ c, hok, hp => ProdValid_psubst hvar hb c hok hp
-  | _, _, _, _, _, _, σ, hvar, hb, .mu c, hok, hp =>
-      ProdValid_psubst hvar.lift (fun x y hx1 hx2 hxy => by
-        cases x with
-        | here => cases hx2
-        | there z =>
-            obtain ⟨y', hy'⟩ := hvar z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'
-            exact hb z y' hx1 hx2 hy') c hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .up P _, hok, hp | _, _, _, _, _, _, _, hvar, hb, .down P _, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .convSel _ P _ _ _, hok, hp
-  | _, _, _, _, _, _, _, hvar, hb, .convSngl _ P _ _, hok, hp => ProdValidPath_psubst hvar hb P hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .boxDown P _ c, hok, hp => by
-      simp only [Co.okRoots, ProdValid, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValidPath_psubst hvar hb P hok.1 hp.1) (ProdValid_psubst hvar hb c hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .fix c, hok, hp => ProdSpine_psubst hvar hb c hok hp
-
-theorem ProdValidPath_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ →
-    (∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true) →
-    (P : PathCo s1 n) → P.okRoots ok = true → ProdValidPath b1 P = true → ProdValidPath b2 (P.psubst σ) = true
-  | _, _, _, _, _, _, _, hvar, _, .var x, hok, _ => by
-      obtain ⟨y, hy⟩ := hvar x hok
-      simp only [PathCo.psubst, hy, PathCo.ofPath, ProdValidPath]
-  | _, _, _, _, _, _, _, hvar, hb, .sel P _, hok, hp | _, _, _, _, _, _, _, hvar, hb, .fldI _ _ P, hok, hp =>
-      ProdValidPath_psubst hvar hb P hok hp
-  | _, _, _, _, _, _, _, hvar, hb, .selS P _ _, hok, hp => by
+theorem PathCo.skel_psubst : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
+    (P : PathCo s1 n) → P.okRoots ok = true → (P.psubst σ).skel b2 = P.skel b1
+  | _, _, _, _, _, _, _, h, hb, .var x, hok => by
+      obtain ⟨y, hy⟩ := h x hok
+      simp only [PathCo.psubst, hy, PathCo.ofPath, PathCo.skel, hb x y hok hy]
+  | _, _, _, _, _, _, _, h, hb, .sel P _, hok | _, _, _, _, _, _, _, h, hb, .fldI _ _ P, hok => by
+      simp only [PathCo.psubst, PathCo.skel, PathCo.skel_psubst h hb P hok]
+  | _, _, _, _, _, _, _, h, hb, .selS P _ _, hok => by
       simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      exact ProdValidPath_psubst hvar hb P hok.1 hp
-  | _, _, _, _, _, _, _, hvar, hb, .sngl P Q, hok, hp | _, _, _, _, _, _, _, hvar, hb, .both P Q, hok, hp => by
-      simp only [PathCo.okRoots, ProdValidPath, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValidPath_psubst hvar hb P hok.1 hp.1) (ProdValidPath_psubst hvar hb Q hok.2 hp.2)
-  | _, _, _, _, _, _, _, hvar, hb, .cast P c, hok, hp => by
-      simp only [PathCo.okRoots, ProdValidPath, Bool.and_eq_true] at hok hp
-      exact band_intro (ProdValidPath_psubst hvar hb P hok.1 hp.1) (ProdValid_psubst hvar hb c hok.2 hp.2)
+      simp only [PathCo.psubst, PathCo.skel, PathCo.skel_psubst h hb P hok.1]
+  | _, _, _, _, _, _, _, h, hb, .sngl P Q, hok | _, _, _, _, _, _, _, h, hb, .both P Q, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      simp only [PathCo.psubst, PathCo.skel, PathCo.skel_psubst h hb P hok.1, PathCo.skel_psubst h hb Q hok.2]
+  | _, _, _, _, _, _, _, h, hb, .cast P c, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      simp only [PathCo.psubst, PathCo.skel, PathCo.skel_psubst h hb P hok.1, Co.skel_psubst h hb c hok.2]
 
 end
+
+theorem PurePath0_psubst_eq {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (P : PathCo s1 n) (hok : P.okRoots ok = true) :
+    PurePath0 (P.psubst σ) = PurePath0 P := by
+  rw [PurePath0, PurePath0, PurePath_eq_skel, PurePath_eq_skel,
+    PathCo.skel_psubst h (fun _ _ _ _ => rfl) P hok]
+
+theorem UnderPair_psubst_eq {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (c : Co s1 n) (hok : c.okRoots ok = true) :
+    UnderPair (c.psubst σ) = UnderPair c := by
+  rw [UnderPair, UnderPair, ProdPair_eq_skel, ProdPair_eq_skel,
+    Co.skel_psubst h (fun _ _ _ _ => rfl) c hok]
+
+-- 1-line corollaries: guards under `psubst`
+theorem PureK_psubst {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2} (hvar : VarOnly ok σ)
+    (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true)
+    (c : Co s1 n) (hok : c.okRoots ok = true) (hp : PureK b1 c = true) : PureK b2 (c.psubst σ) = true := by
+  rw [PureK_eq_skel] at hp ⊢; exact CoSkel.Le.pure (Co.skel_psubst_le hvar hb c hok) hp
+
+theorem PurePath_psubst {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2} (hvar : VarOnly ok σ)
+    (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true)
+    (P : PathCo s1 n) (hok : P.okRoots ok = true) (hp : PurePath b1 P = true) : PurePath b2 (P.psubst σ) = true := by
+  rw [PurePath_eq_skel] at hp ⊢; exact PathSkel.Le.pure (PathCo.skel_psubst_le hvar hb P hok) hp
+
+theorem ProdSpine_psubst {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2} (hvar : VarOnly ok σ)
+    (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true)
+    (c : Co s1 n) (hok : c.okRoots ok = true) (hp : ProdSpine b1 c = true) : ProdSpine b2 (c.psubst σ) = true := by
+  rw [ProdSpine_eq_skel] at hp ⊢; exact CoSkel.Le.prodSpine (Co.skel_psubst_le hvar hb c hok) hp
+
+theorem ProdPair_psubst {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2} (hvar : VarOnly ok σ)
+    (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true)
+    (c : Co s1 n) (hok : c.okRoots ok = true) (hp : ProdPair b1 c = true) : ProdPair b2 (c.psubst σ) = true := by
+  rw [ProdPair_eq_skel] at hp ⊢; exact CoSkel.Le.prodPair (Co.skel_psubst_le hvar hb c hok) hp
+
+theorem ProdValid_psubst {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2} (hvar : VarOnly ok σ)
+    (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true)
+    (c : Co s1 n) (hok : c.okRoots ok = true) (hp : ProdValid b1 c = true) : ProdValid b2 (c.psubst σ) = true := by
+  rw [ProdValid_eq_skel] at hp ⊢; exact CoSkel.Le.prodValid (Co.skel_psubst_le hvar hb c hok) hp
+
+theorem ProdValidPath_psubst {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
+    {σ : PathSubst s1 s2} (hvar : VarOnly ok σ)
+    (hb : ∀ x y, ok x = true → b1 x = true → σ.var x = .var y → b2 y = true)
+    (P : PathCo s1 n) (hok : P.okRoots ok = true) (hp : ProdValidPath b1 P = true) :
+    ProdValidPath b2 (P.psubst σ) = true := by
+  rw [ProdValidPath_eq_skel] at hp ⊢; exact PathSkel.Le.prodValid (PathCo.skel_psubst_le hvar hb P hok) hp
 
 /-! ## 5. `CoTy` / `PathCoTy` structural theorems -/
 
@@ -1230,7 +1340,8 @@ mutual
 theorem CoTy.prodValid : ∀ {s n} {Γ : Ctx s} {Φ : CoEnv s n} {o} {c : Co s n} {S T : Ty s},
     CoTy Γ Φ o c S T → ProdValid Γ.bare c = true
   | _, _, _, _, _, _, _, _, .id | _, _, _, _, _, _, _, _, .top | _, _, _, _, _, _, _, _, .bot
-  | _, _, _, _, _, _, _, _, .unfold | _, _, _, _, _, _, _, _, .fold | _, _, _, _, _, _, _, _, .cvar _ _ => rfl
+  | _, _, _, _, _, _, _, _, .unfold | _, _, _, _, _, _, _, _, .unfoldFree | _, _, _, _, _, _, _, _, .fold
+  | _, _, _, _, _, _, _, _, .distL | _, _, _, _, _, _, _, _, .cvar _ _ => rfl
   | _, _, _, _, _, _, _, _, .seq h1 h2 | _, _, _, _, _, _, _, _, .pair h1 h2
   | _, _, _, _, _, _, _, _, .case h1 h2 | _, _, _, _, _, _, _, _, .typ h1 h2
   | _, _, _, _, _, _, _, _, .all h1 h2 =>
@@ -1260,6 +1371,7 @@ theorem CoTy.anySubject_aux {Γ : Ctx s} {Φ : CoEnv s n} {o} {c : Co s n} {S T 
   | .bot, _, _ => .bot
   | .seq h1 h2, e, o' => .seq (h1.anySubject_aux e o') (h2.anySubject_aux e o')
   | .unfold, e, _ => by cases e
+  | .unfoldFree, _, _ => .unfoldFree
   | .fold, e, _ => by cases e
   | .andL h1, e, o' => .andL (h1.anySubject_aux e o')
   | .andR h1, e, o' => .andR (h1.anySubject_aux e o')
@@ -1267,6 +1379,7 @@ theorem CoTy.anySubject_aux {Γ : Ctx s} {Φ : CoEnv s n} {o} {c : Co s n} {S T 
   | .inl h1, e, o' => .inl (h1.anySubject_aux e o')
   | .inr h1, e, o' => .inr (h1.anySubject_aux e o')
   | .case h1 h2, e, o' => .case (h1.anySubject_aux e o') (h2.anySubject_aux e o')
+  | .distL, _, _ => .distL
   | .fld (a := a) h1, e, o' => by
       subst e; exact .fld (h1.anySubject_aux rfl (o'.map (fun p => Path.sel p a)))
   | .typ h1 h2, _, _ => .typ h1 h2
@@ -1306,6 +1419,7 @@ theorem CoTy.rename {Γ1 : Ctx s1} {Γ2 : Ctx s2} {Φ : CoEnv s1 n} {ρ : Rename
   | .bot => .bot
   | .seq h1 h2 => .seq (h1.rename hρ hb) (h2.rename hρ hb)
   | .unfold => by rw [Ty.substPath_rename]; exact .unfold
+  | .unfoldFree => by simp only [Co.rename, Ty.rename, Ty.weaken_rename]; exact .unfoldFree
   | .fold => by rw [Ty.substPath_rename]; exact .fold
   | .andL h => .andL (h.rename hρ hb)
   | .andR h => .andR (h.rename hρ hb)
@@ -1313,6 +1427,7 @@ theorem CoTy.rename {Γ1 : Ctx s1} {Γ2 : Ctx s2} {Φ : CoEnv s1 n} {ρ : Rename
   | .inl h => .inl (h.rename hρ hb)
   | .inr h => .inr (h.rename hρ hb)
   | .case h1 h2 => .case (h1.rename hρ hb) (h2.rename hρ hb)
+  | .distL => .distL
   | .fld (a := a) h => by
       have h' := h.rename hρ hb
       have hm : (o.map (·.sel a)).map (·.rename ρ) = (o.map (·.rename ρ)).map (·.sel a) := by
@@ -1399,6 +1514,7 @@ theorem CoTy.crename {Γ : Ctx s} {Φ1 : CoEnv s n1} {Φ2 : CoEnv s n2} {f : Fin
   | .bot => .bot
   | .seq h1 h2 => .seq (h1.crename hf) (h2.crename hf)
   | .unfold => .unfold
+  | .unfoldFree => .unfoldFree
   | .fold => .fold
   | .andL h1 => .andL (h1.crename hf)
   | .andR h1 => .andR (h1.crename hf)
@@ -1406,6 +1522,7 @@ theorem CoTy.crename {Γ : Ctx s} {Φ1 : CoEnv s n1} {Φ2 : CoEnv s n2} {f : Fin
   | .inl h1 => .inl (h1.crename hf)
   | .inr h1 => .inr (h1.crename hf)
   | .case h1 h2 => .case (h1.crename hf) (h2.crename hf)
+  | .distL => .distL
   | .fld h1 => .fld (h1.crename hf)
   | .typ h1 h2 => .typ (h1.crename hf) (h2.crename hf)
   | .all h1 h2 => .all (h1.crename hf) (h2.crename (fun i => by simp only [CoEnv.weaken, CoEnv.rename, hf]))
@@ -1490,6 +1607,7 @@ theorem CoTy.csubstCo {Γ : Ctx s} {Φ1 : CoEnv s n1} {Φ2 : CoEnv s n2} {f : Fi
   | .bot => .bot
   | .seq h1 h2 => .seq (h1.csubstCo hf) (h2.csubstCo hf)
   | .unfold => .unfold
+  | .unfoldFree => .unfoldFree
   | .fold => .fold
   | .andL h1 => .andL (h1.csubstCo hf)
   | .andR h1 => .andR (h1.csubstCo hf)
@@ -1497,6 +1615,7 @@ theorem CoTy.csubstCo {Γ : Ctx s} {Φ1 : CoEnv s n1} {Φ2 : CoEnv s n2} {f : Fi
   | .inl h1 => .inl (h1.csubstCo hf)
   | .inr h1 => .inr (h1.csubstCo hf)
   | .case h1 h2 => .case (h1.csubstCo hf) (h2.csubstCo hf)
+  | .distL => .distL
   | .fld h1 => .fld (h1.csubstCo hf)
   | .typ h1 h2 => .typ (h1.csubstCo hf) (h2.csubstCo hf)
   | .all h1 h2 => .all (h1.csubstCo hf) (h2.csubstCo (fun i => csubstCo_weaken_entry (hf i)))
@@ -1599,6 +1718,7 @@ theorem CoTy.psubst {Γ1 : Ctx s1} {Γ2 : Ctx s2} {Φ : CoEnv s1 n}
       simp only [Co.okRoots, Bool.and_eq_true] at hok
       exact .seq (h1.psubst hvar hΓ hb hok.1) (h2.psubst hvar hΓ hb hok.2)
   | .unfold => by rw [Ty.substPath_subst]; exact .unfold
+  | .unfoldFree => by simp only [Co.psubst, Ty.subst, Ty.weaken_subst_lift]; exact .unfoldFree
   | .fold => by rw [Ty.substPath_subst]; exact .fold
   | .andL h1 => .andL (h1.psubst hvar hΓ hb hok)
   | .andR h1 => .andR (h1.psubst hvar hΓ hb hok)
@@ -1610,6 +1730,7 @@ theorem CoTy.psubst {Γ1 : Ctx s1} {Γ2 : Ctx s2} {Φ : CoEnv s1 n}
   | .case h1 h2 => by
       simp only [Co.okRoots, Bool.and_eq_true] at hok
       exact .case (h1.psubst hvar hΓ hb hok.1) (h2.psubst hvar hΓ hb hok.2)
+  | .distL => .distL
   | .fld (a := a) h1 => by
       simp only [Co.okRoots] at hok
       have h1' := h1.psubst hvar hΓ hb hok
@@ -1863,6 +1984,7 @@ def Co.esubst : Co s1 n → ESub s1 s2 → Co s2 n
   | .bot, _ => .bot
   | .seq c d, θ => .seq (c.esubst θ) (d.esubst θ)
   | .unfold, _ => .unfold
+  | .unfoldFree, _ => .unfoldFree
   | .fold, _ => .fold
   | .andL c, θ => .andL (c.esubst θ)
   | .andR c, θ => .andR (c.esubst θ)
@@ -1870,6 +1992,7 @@ def Co.esubst : Co s1 n → ESub s1 s2 → Co s2 n
   | .inl c, θ => .inl (c.esubst θ)
   | .inr c, θ => .inr (c.esubst θ)
   | .case c d, θ => .case (c.esubst θ) (d.esubst θ)
+  | .distL, _ => .distL
   | .fld a c, θ => .fld a (c.esubst θ)
   | .typ A c d, θ => .typ A (c.esubst θ) (d.esubst θ)
   | .all c d, θ => .all (c.esubst θ) (d.esubst θ.lift)
@@ -1909,7 +2032,8 @@ theorem Co.okRoots_esubst : ∀ {s1 s2 n} {ok1 : BVar s1 .var → Bool} {ok2 : B
     {θ : ESub s1 s2}, (∀ x, ok1 x = true → (θ.var x).okRoots ok2 = true) →
     (c : Co s1 n) → c.okRoots ok1 = true → (c.esubst θ).okRoots ok2 = true
   | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, _, .fold, _
+  | _, _, _, _, _, _, _, .distL, _ | _, _, _, _, _, _, _, .cvar _, _ => rfl
   | _, _, _, _, _, _, hθ, .seq c d, h | _, _, _, _, _, _, hθ, .pair c d, h
   | _, _, _, _, _, _, hθ, .case c d, h | _, _, _, _, _, _, hθ, .typ _ c d, h => by
       simp only [Co.okRoots, Bool.and_eq_true] at h
@@ -1957,7 +2081,7 @@ theorem PureK_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 
     {θ : ESub s1 s2}, (∀ x, b1 x = true → PurePath b2 (θ.var x) = true) →
     (c : Co s1 n) → PureK b1 c = true → PureK b2 (c.esubst θ) = true
   | _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .fold, _ => rfl
+  | _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, _, .fold, _ => rfl
   | _, _, _, _, _, _, hb, .seq c d, h | _, _, _, _, _, _, hb, .pair c d, h
   | _, _, _, _, _, _, hb, .case c d, h => by
       simp only [PureK, Bool.and_eq_true] at h
@@ -1976,7 +2100,7 @@ theorem PureK_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 
   | _, _, _, _, _, _, hb, .up P _, h | _, _, _, _, _, _, hb, .down P _, h
   | _, _, _, _, _, _, hb, .convSel _ P _ _ _, h | _, _, _, _, _, _, hb, .convSngl _ P _ _, h =>
       PurePath_esubst hb P h
-  | _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, .boxDown _ _ _, h
+  | _, _, _, _, _, _, _, .distL, h | _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, .boxDown _ _ _, h
   | _, _, _, _, _, _, _, .cvar _, h | _, _, _, _, _, _, _, .fix _, h => by simp [PureK] at h
 
 theorem PurePath_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
@@ -2001,7 +2125,7 @@ theorem ProdSpine_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar
     (∀ x, ProdValidPath b2 (θ.var x) = true) →
     (c : Co s1 n) → ProdSpine b1 c = true → ProdSpine b2 (c.esubst θ) = true
   | _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, .fold, _ => rfl
+  | _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, _, _, .fold, _ => rfl
   | _, _, _, _, _, _, hb, hv, .seq c d, h => by
       simp only [ProdSpine, Bool.and_eq_true] at h
       exact band_intro (ProdSpine_esubst hb hv c h.1) (ProdSpine_esubst hb hv d h.2)
@@ -2029,7 +2153,8 @@ theorem ProdSpine_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar
       exact band_intro (PurePath_esubst hb P h.1) (ProdPair_esubst hb hv c h.2)
   | _, _, _, _, _, _, hb, hv, .fix c, h => ProdSpine_esubst hb hv c h
   | _, _, _, _, _, _, _, _, .cvar _, h | _, _, _, _, _, _, _, _, .andL _, h | _, _, _, _, _, _, _, _, .andR _, h
-  | _, _, _, _, _, _, _, _, .case _ _, h | _, _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, _, .up _ _, h => by
+  | _, _, _, _, _, _, _, _, .case _ _, h | _, _, _, _, _, _, _, _, .distL, h | _, _, _, _, _, _, _, _, .typ _ _ _, h
+  | _, _, _, _, _, _, _, _, .up _ _, h => by
       simp [ProdSpine] at h
 
 theorem ProdPair_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
@@ -2037,7 +2162,8 @@ theorem ProdPair_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar 
     (∀ x, ProdValidPath b2 (θ.var x) = true) →
     (c : Co s1 n) → ProdPair b1 c = true → ProdPair b2 (c.esubst θ) = true
   | _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, _, _, .fold, _
+  | _, _, _, _, _, _, _, _, .cvar _, _ => rfl
   | _, _, _, _, _, _, hb, hv, .seq c d, h | _, _, _, _, _, _, hb, hv, .pair c d, h => by
       simp only [ProdPair, Bool.and_eq_true] at h
       exact band_intro (ProdPair_esubst hb hv c h.1) (ProdPair_esubst hb hv d h.2)
@@ -2062,14 +2188,15 @@ theorem ProdPair_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar 
       exact band_intro (PurePath_esubst hb P h.1) (ProdPair_esubst hb hv c h.2)
   | _, _, _, _, _, _, hb, hv, .fix c, h => ProdSpine_esubst hb hv c h
   | _, _, _, _, _, _, _, _, .andL _, h | _, _, _, _, _, _, _, _, .andR _, h | _, _, _, _, _, _, _, _, .case _ _, h
-  | _, _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, _, .up _ _, h => by simp [ProdPair] at h
+  | _, _, _, _, _, _, _, _, .distL, h | _, _, _, _, _, _, _, _, .typ _ _ _, h | _, _, _, _, _, _, _, _, .up _ _, h => by simp [ProdPair] at h
 
 theorem ProdValid_esubst : ∀ {s1 s2 n} {b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
     {θ : ESub s1 s2}, (∀ x, b1 x = true → PurePath b2 (θ.var x) = true) →
     (∀ x, ProdValidPath b2 (θ.var x) = true) →
     (c : Co s1 n) → ProdValid b1 c = true → ProdValid b2 (c.esubst θ) = true
   | _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, _, _, .fold, _
+  | _, _, _, _, _, _, _, _, .distL, _ | _, _, _, _, _, _, _, _, .cvar _, _ => rfl
   | _, _, _, _, _, _, hb, hv, .seq c d, h | _, _, _, _, _, _, hb, hv, .pair c d, h
   | _, _, _, _, _, _, hb, hv, .case c d, h | _, _, _, _, _, _, hb, hv, .typ _ c d, h => by
       simp only [ProdValid, Bool.and_eq_true] at h
@@ -2168,6 +2295,7 @@ theorem CoTy.esubst {Γ1 : Ctx s1} {Γ2 : Ctx s2} {Φ : CoEnv s1 n} {θ : ESub s
   | .bot => .bot
   | .seq h1 h2 => .seq (h1.esubst hθ) (h2.esubst hθ)
   | .unfold => by rw [Ty.substPath_subst]; exact .unfold
+  | .unfoldFree => by simp only [Co.esubst, Ty.subst, Ty.weaken_subst_lift]; exact .unfoldFree
   | .fold => by rw [Ty.substPath_subst]; exact .fold
   | .andL h1 => .andL (h1.esubst hθ)
   | .andR h1 => .andR (h1.esubst hθ)
@@ -2175,6 +2303,7 @@ theorem CoTy.esubst {Γ1 : Ctx s1} {Γ2 : Ctx s2} {Φ : CoEnv s1 n} {θ : ESub s
   | .inl h1 => .inl (h1.esubst hθ)
   | .inr h1 => .inr (h1.esubst hθ)
   | .case h1 h2 => .case (h1.esubst hθ) (h2.esubst hθ)
+  | .distL => .distL
   | .fld (a := a) h1 => by
       have h1' := h1.esubst hθ
       have hm : (o.map (·.sel a)).map (·.subst θ.paths) = (o.map (·.subst θ.paths)).map (·.sel a) := by
