@@ -25,6 +25,10 @@ def Poly.add : List Nat → List Nat → List Nat
 
 def Poly.shift2 (p : List Nat) : List Nat := 0 :: 0 :: p
 
+def Poly.shift : Nat → List Nat → List Nat
+  | 0, p => p
+  | k + 1, p => 0 :: Poly.shift k p
+
 def Poly.isZero : List Nat → Bool
   | [] => true
   | 0 :: xs => Poly.isZero xs
@@ -49,6 +53,8 @@ def PolyEq (p q : List Nat) : Prop := ∀ i, p.getD i 0 = q.getD i 0
 
 def PolyLt (p q : List Nat) : Prop :=
   ∃ k, p.getD k 0 < q.getD k 0 ∧ ∀ j, k < j → p.getD j 0 = q.getD j 0
+
+def PolyLe (p q : List Nat) : Prop := PolyLt p q ∨ PolyEq p q
 
 def PolyBound (n : Nat) (p : List Nat) : Prop := ∀ j, n ≤ j → p.getD j 0 = 0
 
@@ -225,6 +231,207 @@ theorem PolyLt.not_lt_zero {p q : List Nat} (hq : PolyEq q []) : ¬ PolyLt p q :
   rw [hq k] at hlt
   exact Nat.not_lt_zero _ hlt
 
+theorem Poly.getD_shift : ∀ (k : Nat) (p : List Nat) (i : Nat),
+    (Poly.shift k p).getD i 0 = if i < k then 0 else p.getD (i - k) 0
+  | 0, p, i => by simp [Poly.shift]
+  | k + 1, p, 0 => by simp [Poly.shift]
+  | k + 1, p, i + 1 => by
+      simp only [Poly.shift, List.getD_cons_succ, Poly.getD_shift k p i]
+      by_cases h : i < k
+      · have h' : i + 1 < k + 1 := Nat.succ_lt_succ h
+        simp only [h, h', ↓reduceIte]
+      · have h' : ¬ (i + 1 < k + 1) := fun hc => h (Nat.lt_of_succ_lt_succ hc)
+        simp only [h, h', ↓reduceIte, Nat.succ_sub_succ_eq_sub]
+
+theorem Poly.shift_add_exp : ∀ (a b : Nat) (p : List Nat),
+    Poly.shift a (Poly.shift b p) = Poly.shift (a + b) p
+  | 0, b, p => by simp [Poly.shift]
+  | a + 1, b, p => by simp [Poly.shift, Nat.succ_add, Poly.shift_add_exp a b p]
+
+theorem PolyEq.shift_add (k : Nat) (p q : List Nat) :
+    PolyEq (Poly.shift k (Poly.add p q)) (Poly.add (Poly.shift k p) (Poly.shift k q)) := by
+  intro i
+  simp only [Poly.getD_shift, Poly.getD_add]
+  by_cases h : i < k
+  · simp [h]
+  · simp [h]
+
+theorem Poly.getD_shift_add (k : Nat) (p q : List Nat) (i : Nat) :
+    (Poly.shift k (Poly.add p q)).getD i 0 = (Poly.shift k p).getD i 0 + (Poly.shift k q).getD i 0 :=
+  (PolyEq.shift_add k p q i).trans (Poly.getD_add _ _ i)
+
+theorem PolyEq.shift_nil (k : Nat) : PolyEq (Poly.shift k []) [] := by
+  intro i; rw [Poly.getD_shift]; split <;> rfl
+
+theorem Poly.getD_shift_nil (k : Nat) (i : Nat) :
+    (Poly.shift k []).getD i 0 = 0 := PolyEq.shift_nil k i
+
+theorem PolyEq.shift {k : Nat} {p q : List Nat} (h : PolyEq p q) :
+    PolyEq (Poly.shift k p) (Poly.shift k q) := by
+  intro i; rw [Poly.getD_shift, Poly.getD_shift]
+  split
+  · rfl
+  · exact h _
+
+theorem PolyEq.of_shift_zero {k : Nat} {p : List Nat} (h : PolyEq (Poly.shift k p) []) :
+    PolyEq p [] := by
+  intro i
+  have hi := h (i + k)
+  rw [Poly.getD_shift] at hi
+  have hnk : ¬ (i + k < k) := by omega
+  rw [if_neg hnk, Nat.add_sub_cancel] at hi
+  exact hi
+
+theorem PolyEq.add_comm (p q : List Nat) : PolyEq (Poly.add p q) (Poly.add q p) := fun i => by
+  rw [Poly.getD_add, Poly.getD_add]; exact Nat.add_comm _ _
+
+theorem PolyEq.add_assoc (p q r : List Nat) :
+    PolyEq (Poly.add (Poly.add p q) r) (Poly.add p (Poly.add q r)) := fun i => by
+  simp only [Poly.getD_add, Nat.add_assoc]
+
+theorem PolyEq.add_nil_right (p : List Nat) : PolyEq (Poly.add p []) p := fun i => by
+  rw [Poly.getD_add]; simp
+
+theorem PolyEq.add_nil_left (p : List Nat) : PolyEq (Poly.add [] p) p := fun i => by
+  rw [Poly.getD_add]; simp
+
+theorem PolyEq.add_congr {p1 p2 q1 q2 : List Nat} (hp : PolyEq p1 p2) (hq : PolyEq q1 q2) :
+    PolyEq (Poly.add p1 q1) (Poly.add p2 q2) := fun i => by
+  rw [Poly.getD_add, Poly.getD_add, hp i, hq i]
+
+theorem PolyLt.trans {p q r : List Nat} (h1 : PolyLt p q) (h2 : PolyLt q r) : PolyLt p r := by
+  obtain ⟨k1, hlt1, heq1⟩ := h1
+  obtain ⟨k2, hlt2, heq2⟩ := h2
+  rcases Nat.lt_trichotomy k1 k2 with h | rfl | h
+  · exact ⟨k2, by rw [heq1 k2 h]; exact hlt2, fun j hj => (heq1 j (Nat.lt_trans h hj)).trans (heq2 j hj)⟩
+  · exact ⟨k1, Nat.lt_trans hlt1 hlt2, fun j hj => (heq1 j hj).trans (heq2 j hj)⟩
+  · exact ⟨k1, by rw [← heq2 k1 h]; exact hlt1, fun j hj => (heq1 j hj).trans (heq2 j (Nat.lt_trans h hj))⟩
+
+theorem PolyLt.shift (k : Nat) {p q : List Nat} (h : PolyLt p q) :
+    PolyLt (Poly.shift k p) (Poly.shift k q) := by
+  obtain ⟨m, hlt, heq⟩ := h
+  refine ⟨k + m, ?_, fun j hj => ?_⟩
+  · have hnk : ¬ (k + m < k) := by omega
+    simp only [Poly.getD_shift, hnk, ↓reduceIte, Nat.add_sub_cancel_left]; exact hlt
+  · have hnk : ¬ (j < k) := by omega
+    simp only [Poly.getD_shift, hnk, ↓reduceIte]; exact heq (j - k) (by omega)
+
+theorem PolyLe.refl (p : List Nat) : PolyLe p p := .inr (PolyEq.refl p)
+theorem PolyLe.of_lt {p q : List Nat} (h : PolyLt p q) : PolyLe p q := .inl h
+theorem PolyLe.of_eq {p q : List Nat} (h : PolyEq p q) : PolyLe p q := .inr h
+
+theorem PolyLe.trans {p q r : List Nat} (h1 : PolyLe p q) (h2 : PolyLe q r) : PolyLe p r := by
+  rcases h1 with h1 | h1
+  · rcases h2 with h2 | h2
+    · exact .inl (h1.trans h2)
+    · exact .inl (h1.congr (PolyEq.refl p) h2)
+  · rcases h2 with h2 | h2
+    · exact .inl (h2.congr h1.symm (PolyEq.refl r))
+    · exact .inr (h1.trans h2)
+
+theorem PolyLt.lt_of_lt_of_le {p q r : List Nat} (h1 : PolyLt p q) (h2 : PolyLe q r) : PolyLt p r := by
+  rcases h2 with h2 | h2
+  · exact h1.trans h2
+  · exact h1.congr (PolyEq.refl p) h2
+
+theorem PolyLt.lt_of_le_of_lt {p q r : List Nat} (h1 : PolyLe p q) (h2 : PolyLt q r) : PolyLt p r := by
+  rcases h1 with h1 | h1
+  · exact h1.trans h2
+  · exact h2.congr h1.symm (PolyEq.refl r)
+
+theorem PolyLe.congr {p1 p2 q1 q2 : List Nat} (hp : PolyEq p1 p2) (hq : PolyEq q1 q2)
+    (h : PolyLe p1 q1) : PolyLe p2 q2 := by
+  rcases h with h | h
+  · exact .inl (h.congr hp hq)
+  · exact .inr (hp.symm.trans (h.trans hq))
+
+theorem PolyLe.zero_le (p : List Nat) : PolyLe [] p := by
+  cases hz : Poly.isZero p with
+  | true => exact .inr (fun i => ((Poly.isZero_iff p).mp hz i).symm)
+  | false => exact .inl (Poly.lt_of_isZero_false p hz)
+
+theorem PolyLe.add_right {p q : List Nat} (r : List Nat) (h : PolyLe p q) :
+    PolyLe (Poly.add p r) (Poly.add q r) := by
+  rcases h with h | h
+  · exact .inl (h.add_right r)
+  · exact .inr (PolyEq.add_congr h (PolyEq.refl r))
+
+theorem PolyLe.add_left (r : List Nat) {p q : List Nat} (h : PolyLe p q) :
+    PolyLe (Poly.add r p) (Poly.add r q) := by
+  rcases h with h | h
+  · exact .inl (h.add_left r)
+  · exact .inr (PolyEq.add_congr (PolyEq.refl r) h)
+
+theorem PolyLe.add_add {p1 p2 q1 q2 : List Nat} (h1 : PolyLe p1 q1) (h2 : PolyLe p2 q2) :
+    PolyLe (Poly.add p1 p2) (Poly.add q1 q2) :=
+  (h1.add_right p2).trans (h2.add_left q1)
+
+theorem PolyLt.add_lt_le {p1 p2 q1 q2 : List Nat} (h1 : PolyLt p1 q1) (h2 : PolyLe p2 q2) :
+    PolyLt (Poly.add p1 p2) (Poly.add q1 q2) :=
+  (h1.add_right p2).lt_of_lt_of_le (h2.add_left q1)
+
+theorem PolyLe.add_le_lt {p1 p2 q1 q2 : List Nat} (h1 : PolyLe p1 q1) (h2 : PolyLt p2 q2) :
+    PolyLt (Poly.add p1 p2) (Poly.add q1 q2) :=
+  PolyLt.lt_of_le_of_lt (h1.add_right p2) (h2.add_left q1)
+
+theorem PolyLe.shift (k : Nat) {p q : List Nat} (h : PolyLe p q) :
+    PolyLe (Poly.shift k p) (Poly.shift k q) := by
+  rcases h with h | h
+  · exact .inl (h.shift k)
+  · exact .inr h.shift
+
+theorem PolyLe.le_add_right (p q : List Nat) : PolyLe p (Poly.add p q) :=
+  (PolyLe.zero_le q).add_left p |>.congr (PolyEq.add_nil_right p) (PolyEq.refl _)
+
+theorem PolyLe.le_add_left (p q : List Nat) : PolyLe q (Poly.add p q) :=
+  (PolyLe.zero_le p).add_right q |>.congr (PolyEq.add_nil_left q) (PolyEq.refl _)
+
+theorem Poly.two_mul_le_shift1 (p : List Nat) : PolyLe (Poly.add p p) (Poly.shift 1 p) := by
+  cases hz : Poly.isZero p with
+  | true =>
+      have h0 := (Poly.isZero_iff p).mp hz
+      refine .inr (fun i => ?_)
+      rw [Poly.getD_add, h0 i, Poly.getD_shift]
+      split
+      · rfl
+      · exact (h0 _).symm
+  | false =>
+      obtain ⟨m, hm⟩ := Poly.maxNZ_some_of_isZero_false p hz
+      obtain ⟨hpos, hgt⟩ := Poly.maxNZ_spec p hm
+      refine .inl ⟨m + 1, ?_, fun j hj => ?_⟩
+      · rw [Poly.getD_add, hgt (m + 1) (by omega), Poly.getD_shift]
+        have h1 : ¬ (m + 1 < 1) := by omega
+        rw [if_neg h1, Nat.add_sub_cancel]; exact hpos
+      · rw [Poly.getD_add, hgt j (by omega), Poly.getD_shift]
+        have h1 : ¬ (j < 1) := by omega
+        rw [if_neg h1, hgt (j - 1) (by omega)]
+
+theorem Poly.le_shift1 (p : List Nat) : PolyLe p (Poly.shift 1 p) :=
+  (PolyLe.le_add_right p p).trans (Poly.two_mul_le_shift1 p)
+
+theorem Poly.shift_mono_exp {k1 k2 : Nat} (h : k1 ≤ k2) (p : List Nat) :
+    PolyLe (Poly.shift k1 p) (Poly.shift k2 p) := by
+  induction h with
+  | refl => exact PolyLe.refl _
+  | @step m _ ih => exact ih.trans (Poly.le_shift1 (Poly.shift m p))
+
+theorem Poly.add_shift_le_shift_succ (s1 s2 : Nat) (p : List Nat) :
+    PolyLe (Poly.add (Poly.shift s1 p) (Poly.shift s2 p)) (Poly.shift (max s1 s2 + 1) p) := by
+  have h1 := Poly.shift_mono_exp (Nat.le_max_left s1 s2) p
+  have h2 := Poly.shift_mono_exp (Nat.le_max_right s1 s2) p
+  have h3 := (PolyLe.add_add h1 h2).trans (Poly.two_mul_le_shift1 (Poly.shift (max s1 s2) p))
+  rw [Poly.shift_add_exp, Nat.add_comm 1 (max s1 s2)] at h3
+  exact h3
+
+theorem PolyLt.zero_lt_one : PolyLt [] [1] := ⟨0, Nat.zero_lt_one, fun j hj => by
+  cases j with | zero => cases hj | succ _ => rfl⟩
+
+theorem PolyLt.one_lt_two : PolyLt [1] [2] := ⟨0, by decide, fun j hj => by
+  cases j with | zero => cases hj | succ _ => rfl⟩
+
+theorem PolyLt.zero_lt_shift_one (k : Nat) : PolyLt [] (Poly.shift k [1]) :=
+  PolyLt.zero_lt_one.lt_of_lt_of_le (Poly.shift_mono_exp (Nat.zero_le k) [1])
+
 private theorem poly_bound_of_lt {n : Nat} {p q : List Nat}
     (hp : PolyBound n p) (hlt : PolyLt q p) : PolyBound n q := by
   obtain ⟨k, hk, heq⟩ := hlt
@@ -349,7 +556,7 @@ theorem Poly.norm_eq_of_eq : ∀ {p q : List Nat}, PolyEq p q → Poly.norm p = 
   exact h1 (Poly.norm p) (Poly.norm q)
     (fun i => by rw [Poly.getD_norm, Poly.getD_norm, h i]) (Poly.norm_idem p) (Poly.norm_idem q)
 
-/-! ## 2. Measure functions (`PureEv`, `ElimEv`, `PolyEv`, `PendEv`) and unconditional `Step.wf` -/
+/-! ## 2. Skeletons, measure functions (`PureEv`, `EPolyEv`, `PolyEv`, `PendEv`), and unconditional `Step.wf` -/
 
 def PureWrap : Wrap s → Bool
   | .fld _ c | .inl c | .inr c => PureK0 c
@@ -369,81 +576,293 @@ def PureEv : Ev s → Bool
   | .proj e _ | .fldI _ _ e | .selS e _ => PureEv e
   | .sngl e1 e2 | .both e1 e2 | .up e1 _ e2 | .down e1 _ e2 | .conv e1 e2 =>
       PureEv e1 && PureEv e2
-  | .box _ _ _ _ => false
+  | .distL _ _ | .box _ _ _ _ => false
+
+/-! ### Measure skeleton `CoMSkel` / `PathMSkel` (collapses all 5 measure `psubst` laws into 1) -/
 
 mutual
 
-def ElimCo : Co s n → Nat
-  | .id | .top | .bot | .unfold | .fold | .cvar _ => 0
-  | .all _ _ | .fix _ => 0
-  | .seq c d | .pair c d => ElimCo c + ElimCo d
-  | .andL c | .andR c => 1 + ElimCo c
-  | .inl c | .inr c => ElimCo c
-  | .case c d => 1 + ElimCo c + ElimCo d
-  | .fld _ c => if UnderPair c then 0 else 1 + ElimCo c
-  | .typ _ c d => 1 + ElimCo c + ElimCo d
-  | .mu c => ElimCo c
-  | .up P _ => 1 + (if PurePath0 P then 0 else ElimPath P)
-  | .down P _ => if PurePath0 P then 0 else ElimPath P
-  | .boxDown P _ c => ElimCo c + (if PurePath0 P then 0 else ElimPath P)
-  | .convSel _ P _ _ _ | .convSngl _ P _ _ => if PurePath0 P then 0 else ElimPath P
+inductive CoMSkel : Type where
+  | id | top | bot | unfold | unfoldFree | fold | distL | cvar
+  | seq (c d : CoMSkel) | pair (c d : CoMSkel) | case (c d : CoMSkel)
+  | andL (c : CoMSkel) | andR (c : CoMSkel) | inl (c : CoMSkel) | inr (c : CoMSkel)
+  | fld (underPair : Bool) (c : CoMSkel)
+  | typ (c d : CoMSkel) | all | mu (c : CoMSkel) | fix (c : CoMSkel)
+  | up (pureP : Bool) (P : PathMSkel)
+  | down (pureP : Bool) (P : PathMSkel)
+  | conv (pureP : Bool) (P : PathMSkel)
+  | boxDown (pureP : Bool) (P : PathMSkel) (c : CoMSkel)
 
-def ElimPath : PathCo s n → Nat
-  | .var _ => 0
-  | .sel P _ | .fldI _ _ P | .selS P _ _ => ElimPath P
-  | .sngl P Q => (if PurePath0 P then 0 else ElimPath P) + ElimPath Q
-  | .both P Q => ElimPath P + ElimPath Q
-  | .cast P c => ElimPath P + ElimCo c
+inductive PathMSkel : Type where
+  | var
+  | sel (P : PathMSkel)
+  | fldI (P : PathMSkel)
+  | sngl (pureP : Bool) (P Q : PathMSkel)
+  | selS (P : PathMSkel)
+  | both (P Q : PathMSkel)
+  | cast (P : PathMSkel) (c : CoMSkel)
 
 end
 
-def ElimWrap : Wrap s → Nat
-  | .fld _ c => if UnderPair c then 0 else 1 + ElimCo c
+mutual
+
+def Co.mskel : {s : Sig} → {n : Nat} → Co s n → CoMSkel
+  | _, _, .id => .id
+  | _, _, .top => .top
+  | _, _, .bot => .bot
+  | _, _, .unfold => .unfold
+  | _, _, .unfoldFree => .unfoldFree
+  | _, _, .fold => .fold
+  | _, _, .distL => .distL
+  | _, _, .cvar _ => .cvar
+  | _, _, .seq c d => .seq c.mskel d.mskel
+  | _, _, .pair c d => .pair c.mskel d.mskel
+  | _, _, .case c d => .case c.mskel d.mskel
+  | _, _, .andL c => .andL c.mskel
+  | _, _, .andR c => .andR c.mskel
+  | _, _, .inl c => .inl c.mskel
+  | _, _, .inr c => .inr c.mskel
+  | _, _, .fld _ c => .fld (UnderPair c) c.mskel
+  | _, _, .typ _ c d => .typ c.mskel d.mskel
+  | _, _, .all _ _ => .all
+  | _, _, .mu c => .mu c.mskel
+  | _, _, .fix c => .fix c.mskel
+  | _, _, .up P _ => .up (PurePath0 P) P.mskel
+  | _, _, .down P _ => .down (PurePath0 P) P.mskel
+  | _, _, .convSel _ P _ _ _ | _, _, .convSngl _ P _ _ => .conv (PurePath0 P) P.mskel
+  | _, _, .boxDown P _ c => .boxDown (PurePath0 P) P.mskel c.mskel
+
+def PathCo.mskel : {s : Sig} → {n : Nat} → PathCo s n → PathMSkel
+  | _, _, .var _ => .var
+  | _, _, .sel P _ => .sel P.mskel
+  | _, _, .fldI _ _ P => .fldI P.mskel
+  | _, _, .sngl P Q => .sngl (PurePath0 P) P.mskel Q.mskel
+  | _, _, .selS P _ _ => .selS P.mskel
+  | _, _, .both P Q => .both P.mskel Q.mskel
+  | _, _, .cast P c => .cast P.mskel c.mskel
+
+end
+
+mutual
+
+theorem Co.mskel_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
+    VarOnly ok σ → (c : Co s1 n) → c.okRoots ok = true → (c.psubst σ).mskel = c.mskel
+  | _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, .bot, _
+  | _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, .unfoldFree, _ | _, _, _, _, _, _, .fold, _
+  | _, _, _, _, _, _, .distL, _ | _, _, _, _, _, _, .all _ _, _ | _, _, _, _, _, _, .cvar _, _ => rfl
+  | _, _, _, _, _, h, .seq c d, hok | _, _, _, _, _, h, .pair c d, hok
+  | _, _, _, _, _, h, .case c d, hok | _, _, _, _, _, h, .typ _ c d, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      simp only [Co.psubst, Co.mskel, Co.mskel_psubst h c hok.1, Co.mskel_psubst h d hok.2]
+  | _, _, _, _, _, h, .andL c, hok | _, _, _, _, _, h, .andR c, hok
+  | _, _, _, _, _, h, .inl c, hok | _, _, _, _, _, h, .inr c, hok | _, _, _, _, _, h, .fix c, hok => by
+      simp only [Co.psubst, Co.mskel, Co.mskel_psubst h c hok]
+  | _, _, _, _, _, h, .fld _ c, hok => by
+      simp only [Co.psubst, Co.mskel, UnderPair_psubst_eq h c hok, Co.mskel_psubst h c hok]
+  | _, _, _, _, _, h, .mu c, hok => by
+      simp only [Co.psubst, Co.mskel, Co.mskel_psubst h.lift c hok]
+  | _, _, _, _, _, h, .up P _, hok | _, _, _, _, _, h, .down P _, hok
+  | _, _, _, _, _, h, .convSel _ P _ _ _, hok | _, _, _, _, _, h, .convSngl _ P _ _, hok => by
+      simp only [Co.psubst, Co.mskel, PurePath0_psubst_eq h P hok, PathCo.mskel_psubst h P hok]
+  | _, _, _, _, _, h, .boxDown P _ c, hok => by
+      simp only [Co.okRoots, Bool.and_eq_true] at hok
+      simp only [Co.psubst, Co.mskel, PurePath0_psubst_eq h P hok.1,
+        PathCo.mskel_psubst h P hok.1, Co.mskel_psubst h c hok.2]
+
+theorem PathCo.mskel_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
+    VarOnly ok σ → (P : PathCo s1 n) → P.okRoots ok = true → (P.psubst σ).mskel = P.mskel
+  | _, _, _, _, _, h, .var x, hok => by
+      obtain ⟨y, hy⟩ := h x hok; simp only [PathCo.psubst, hy, PathCo.ofPath, PathCo.mskel]
+  | _, _, _, _, _, h, .sel P _, hok | _, _, _, _, _, h, .fldI _ _ P, hok => by
+      simp only [PathCo.psubst, PathCo.mskel, PathCo.mskel_psubst h P hok]
+  | _, _, _, _, _, h, .selS P _ _, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      simp only [PathCo.psubst, PathCo.mskel, PathCo.mskel_psubst h P hok.1]
+  | _, _, _, _, _, h, .sngl P Q, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      simp only [PathCo.psubst, PathCo.mskel, PurePath0_psubst_eq h P hok.1,
+        PathCo.mskel_psubst h P hok.1, PathCo.mskel_psubst h Q hok.2]
+  | _, _, _, _, _, h, .both P Q, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      simp only [PathCo.psubst, PathCo.mskel, PathCo.mskel_psubst h P hok.1, PathCo.mskel_psubst h Q hok.2]
+  | _, _, _, _, _, h, .cast P c, hok => by
+      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
+      simp only [PathCo.psubst, PathCo.mskel, PathCo.mskel_psubst h P hok.1, Co.mskel_psubst h c hok.2]
+
+end
+
+/-! ### Measure definitions on `CoMSkel` / `PathMSkel`, `Wrap`, `View`, `Ev` -/
+
+mutual
+
+def CoMSkel.elimShift : CoMSkel → Nat
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .cvar | .all | .fix _ | .conv _ _ => 0
+  | .distL => 1
+  | .seq c d => c.elimShift + d.elimShift
+  | .andL c | .andR c | .inl c | .inr c | .mu c => c.elimShift
+  | .pair c d | .case c d => max c.elimShift d.elimShift
+  | .fld u c => if u then 0 else c.elimShift
+  | .typ c d => d.elimShift + c.typShift
+  | .up p P | .down p P => if p then 0 else P.typShift
+  | .boxDown p P c => c.elimShift + (if p then 0 else P.typShift)
+
+def CoMSkel.typShift : CoMSkel → Nat
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .cvar | .all | .fix _ | .conv _ _ => 0
+  | .seq c d => c.typShift + d.typShift
+  | .andL c | .andR c | .inl c | .inr c | .mu c => c.typShift
+  | .pair c d | .case c d => max c.typShift d.typShift
+  | .fld u c => if u then 0 else c.typShift
+  | .typ c d => c.elimShift + d.elimShift + c.typShift + d.typShift
+  | .up p P | .down p P => if p then 0 else P.typShift
+  | .boxDown p P c => c.typShift + (if p then 0 else P.typShift)
+
+def PathMSkel.typShift : PathMSkel → Nat
+  | .var => 0
+  | .sel P | .fldI P | .selS P => P.typShift
+  | .sngl _ _ Q => Q.typShift
+  | .both P Q => max P.typShift Q.typShift
+  | .cast P c => P.typShift + c.typShift
+
+end
+
+mutual
+
+def CoMSkel.epoly : CoMSkel → List Nat
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .cvar | .all | .fix _ => []
+  | .distL => [2]
+  | .seq c d => Poly.add (Poly.shift d.elimShift c.epoly) (Poly.shift c.typShift d.epoly)
+  | .pair c d => Poly.add c.epoly d.epoly
+  | .andL c | .andR c => Poly.add [1] c.epoly
+  | .inl c | .inr c | .mu c => c.epoly
+  | .case c d => Poly.add [1] (Poly.add c.epoly d.epoly)
+  | .fld u c => if u then [] else Poly.add [1] c.epoly
+  | .typ c d =>
+      Poly.add (Poly.shift (d.elimShift + c.typShift) [1]) (Poly.add (Poly.add c.epoly d.epoly) [1])
+  | .up p P => Poly.add [1] (if p then [] else P.epoly)
+  | .down p P | .conv p P => if p then [] else P.epoly
+  | .boxDown p P c =>
+      Poly.add (Poly.shift (if p then 0 else P.typShift) c.epoly)
+        (if p then [] else Poly.shift c.typShift P.epoly)
+
+def PathMSkel.epoly : PathMSkel → List Nat
+  | .var => []
+  | .sel P | .fldI P | .selS P => P.epoly
+  | .sngl p P Q => Poly.add (if p then [] else P.epoly) Q.epoly
+  | .both P Q => Poly.add P.epoly Q.epoly
+  | .cast P c => Poly.add (Poly.shift c.elimShift P.epoly) (Poly.shift P.typShift c.epoly)
+
+end
+
+mutual
+
+def CoMSkel.poly : CoMSkel → List Nat
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .cvar
+  | .pair _ _ | .inl _ | .inr _ | .case _ _ | .typ _ _ | .all => []
+  | .seq c d => Poly.add c.poly d.poly
+  | .andL c | .andR c | .mu c => c.poly
+  | .fld u _ => if u then [1] else []
+  | .up p P | .down p P | .conv p P | .boxDown p P _ => if p then [] else P.poly
+  | .fix c => Poly.add [0, 1] c.poly
+
+def PathMSkel.poly : PathMSkel → List Nat
+  | .var => []
+  | .sel P => Poly.shift2 P.poly
+  | .fldI P | .selS P => P.poly
+  | .sngl p P Q => Poly.add (if p then [] else P.poly) Q.poly
+  | .both P Q => Poly.add P.poly Q.poly
+  | .cast P c => Poly.add P.poly c.poly
+
+end
+
+mutual
+
+def CoMSkel.pend : CoMSkel → Nat
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .cvar | .fix _ => 1
+  | .seq c d | .case c d => c.pend + d.pend + 1
+  | .andL c | .andR c => c.pend + 1
+  | .pair c d => c.pend + d.pend + 2
+  | .inl c | .inr c | .fld _ c | .mu c => c.pend + 2
+  | .typ c d => c.pend + d.pend + 3
+  | .all => 2
+  | .up _ P | .down _ P | .conv _ P => P.pend + 2
+  | .boxDown _ P c => P.pend + c.pend + 3
+
+def PathMSkel.pend : PathMSkel → Nat
+  | .var => 0
+  | .sel P | .fldI P | .selS P => P.pend + 1
+  | .sngl _ P Q | .both P Q => P.pend + Q.pend + 1
+  | .cast P c => P.pend + c.pend
+
+end
+
+abbrev Co.elimShift (c : Co s n) : Nat := c.mskel.elimShift
+abbrev Co.typShift (c : Co s n) : Nat := c.mskel.typShift
+abbrev PathCo.typShift (P : PathCo s n) : Nat := P.mskel.typShift
+abbrev EPolyCo (c : Co s n) : List Nat := c.mskel.epoly
+abbrev EPolyPath (P : PathCo s n) : List Nat := P.mskel.epoly
+abbrev PolyCo (c : Co s n) : List Nat := c.mskel.poly
+abbrev PolyPath (P : PathCo s n) : List Nat := P.mskel.poly
+abbrev Co.pend (c : Co s n) : Nat := c.mskel.pend
+abbrev PathCo.pend (P : PathCo s n) : Nat := P.mskel.pend
+
+def Wrap.typShift : Wrap s → Nat
+  | .fld _ c => if UnderPair c then 0 else c.typShift
+  | .inl c | .inr c | .sealed _ _ c => c.typShift
+  | .pair c d => max c.typShift d.typShift
+  | .typ _ c d => c.elimShift + d.elimShift + c.typShift + d.typShift
   | .all _ _ => 0
-  | .pair c d => ElimCo c + ElimCo d
-  | .inl c | .inr c => ElimCo c
-  | .typ _ c d => 1 + ElimCo c + ElimCo d
-  | .sealed _ _ c => ElimCo c
 
-def ElimView : View s → Nat
+def View.typShift : View s → Nat
   | .bare _ => 0
-  | .wrap k w => ElimWrap k + ElimView w
-  | .both w1 w2 => ElimView w1 + ElimView w2
-  | .fldI _ _ w => ElimView w
+  | .wrap k w => w.typShift + k.typShift
+  | .both w1 w2 => max w1.typShift w2.typShift
+  | .fldI _ _ w => w.typShift
 
-def ElimEv : Ev s → Nat
-  | .ret w => ElimView w
-  | .app e c => ElimEv e + ElimCo c
-  | .proj e _ | .fldI _ _ e | .selS e _ => ElimEv e
-  | .sngl e1 e2 => (if PureEv e1 then 0 else ElimEv e1) + ElimEv e2
-  | .both e1 e2 => ElimEv e1 + ElimEv e2
-  | .up e _ ev => ElimEv e + 1 + (if PureEv ev then 0 else ElimEv ev)
-  | .down e _ ev => ElimEv e + (if PureEv ev then 0 else ElimEv ev)
-  | .box e _ c ev => ElimEv e + ElimCo c + (if PureEv ev then 0 else ElimEv ev)
-  | .conv e ev => ElimEv e + (if PureEv ev then 0 else ElimEv ev)
+def Ev.typShift : Ev s → Nat
+  | .ret w => w.typShift
+  | .app e c => e.typShift + c.typShift
+  | .proj e _ | .fldI _ _ e | .selS e _ | .conv e _ => e.typShift
+  | .sngl _ e2 => e2.typShift
+  | .both e1 e2 | .distL e1 e2 => max e1.typShift e2.typShift
+  | .up e _ ev | .down e _ ev => e.typShift + (if PureEv ev then 0 else ev.typShift)
+  | .box e _ c ev => e.typShift + c.typShift + (if PureEv ev then 0 else ev.typShift)
 
-mutual
+def EPolyView : View s → List Nat
+  | .bare _ => []
+  | .both w1 w2 => Poly.add (EPolyView w1) (EPolyView w2)
+  | .fldI _ _ w => EPolyView w
+  | .wrap (.fld _ c) w =>
+      if UnderPair c then EPolyView w
+      else Poly.add (Poly.shift c.elimShift (EPolyView w))
+        (Poly.add (Poly.shift w.typShift (EPolyCo c)) [1])
+  | .wrap (.all _ _) w => EPolyView w
+  | .wrap (.pair c d) w =>
+      Poly.add (Poly.shift (max c.elimShift d.elimShift) (EPolyView w))
+        (Poly.shift w.typShift (Poly.add (EPolyCo c) (EPolyCo d)))
+  | .wrap (.inl c) w | .wrap (.inr c) w | .wrap (.sealed _ _ c) w =>
+      Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c))
+  | .wrap (.typ _ c d) w =>
+      Poly.add (Poly.shift (d.elimShift + c.typShift) (Poly.add [1] (EPolyView w)))
+        (Poly.add (Poly.shift w.typShift (Poly.add (EPolyCo c) (EPolyCo d))) [1])
 
-def PolyCo : Co s n → List Nat
-  | .id | .top | .bot | .unfold | .fold | .cvar _ => []
-  | .pair _ _ | .inl _ | .inr _ | .case _ _ | .typ _ _ _ | .all _ _ => []
-  | .seq c d => Poly.add (PolyCo c) (PolyCo d)
-  | .andL c | .andR c | .mu c => PolyCo c
-  | .fld _ c => if UnderPair c then [1] else []
-  | .up P _ | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ =>
-      if PurePath0 P then [] else PolyPath P
-  | .boxDown P _ _ => if PurePath0 P then [] else PolyPath P
-  | .fix c => Poly.add [0, 1] (PolyCo c)
-
-def PolyPath : PathCo s n → List Nat
-  | .var _ => []
-  | .sel P _ => Poly.shift2 (PolyPath P)
-  | .fldI _ _ P | .selS P _ _ => PolyPath P
-  | .sngl P Q => Poly.add (if PurePath0 P then [] else PolyPath P) (PolyPath Q)
-  | .both P Q => Poly.add (PolyPath P) (PolyPath Q)
-  | .cast P c => Poly.add (PolyPath P) (PolyCo c)
-
-end
+def EPolyEv : Ev s → List Nat
+  | .ret w => EPolyView w
+  | .app e c => Poly.add (Poly.shift c.elimShift (EPolyEv e)) (Poly.shift e.typShift (EPolyCo c))
+  | .proj e _ | .fldI _ _ e | .selS e _ => EPolyEv e
+  | .sngl e1 e2 => Poly.add (if PureEv e1 then [] else EPolyEv e1) (EPolyEv e2)
+  | .both e1 e2 => Poly.add (EPolyEv e1) (EPolyEv e2)
+  | .distL e1 e2 => Poly.add [1] (Poly.add (EPolyEv e1) (EPolyEv e2))
+  | .up e _ ev =>
+      Poly.add (Poly.shift (if PureEv ev then 0 else ev.typShift) (EPolyEv e))
+        (Poly.add [1] (if PureEv ev then [] else Poly.shift e.typShift (EPolyEv ev)))
+  | .down e _ ev =>
+      Poly.add (Poly.shift (if PureEv ev then 0 else ev.typShift) (EPolyEv e))
+        (if PureEv ev then [] else Poly.shift e.typShift (EPolyEv ev))
+  | .box e _ c ev =>
+      Poly.add (Poly.shift (c.elimShift + (if PureEv ev then 0 else ev.typShift)) (EPolyEv e))
+        (Poly.add (Poly.shift (e.typShift + (if PureEv ev then 0 else ev.typShift)) (EPolyCo c))
+          (if PureEv ev then [] else Poly.shift (e.typShift + c.typShift) (EPolyEv ev)))
+  | .conv e ev => Poly.add (EPolyEv e) (if PureEv ev then [] else EPolyEv ev)
 
 def PolyWrap : Wrap s → List Nat
   | .fld _ c => if UnderPair c then [1] else []
@@ -461,31 +880,9 @@ def PolyEv : Ev s → List Nat
   | .proj e _ => Poly.shift2 (PolyEv e)
   | .fldI _ _ e | .selS e _ => PolyEv e
   | .sngl e1 e2 => Poly.add (if PureEv e1 then [] else PolyEv e1) (PolyEv e2)
-  | .both e1 e2 => Poly.add (PolyEv e1) (PolyEv e2)
+  | .both e1 e2 | .distL e1 e2 => Poly.add (PolyEv e1) (PolyEv e2)
   | .up e _ ev | .down e _ ev | .box e _ _ ev | .conv e ev =>
       Poly.add (PolyEv e) (if PureEv ev then [] else PolyEv ev)
-
-mutual
-
-def Co.pend : Co s n → Nat
-  | .id | .top | .bot | .unfold | .fold | .cvar _ | .fix _ => 1
-  | .seq c d | .case c d => c.pend + d.pend + 1
-  | .andL c | .andR c => c.pend + 1
-  | .pair c d => c.pend + d.pend + 2
-  | .inl c | .inr c | .fld _ c => c.pend + 2
-  | .typ _ c d => c.pend + d.pend + 3
-  | .all _ _ => 2
-  | .mu c => c.pend + 2
-  | .up P _ | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => P.pend + 2
-  | .boxDown P _ c => P.pend + c.pend + 3
-
-def PathCo.pend : PathCo s n → Nat
-  | .var _ => 0
-  | .sel P _ | .fldI _ _ P | .selS P _ _ => P.pend + 1
-  | .sngl P Q | .both P Q => P.pend + Q.pend + 1
-  | .cast P c => P.pend + c.pend
-
-end
 
 def Wrap.stored : Wrap s → Nat
   | .fld _ c | .inl c | .inr c => c.pend + 1
@@ -504,7 +901,7 @@ def PendEv : Ev s → Nat
   | .ret w => PendView w
   | .app e c => PendEv e + c.pend
   | .proj e _ | .fldI _ _ e | .selS e _ => PendEv e + 1
-  | .sngl e1 e2 | .both e1 e2 | .up e1 _ e2 | .down e1 _ e2 | .conv e1 e2 =>
+  | .sngl e1 e2 | .both e1 e2 | .distL e1 e2 | .up e1 _ e2 | .down e1 _ e2 | .conv e1 e2 =>
       PendEv e1 + PendEv e2 + 1
   | .box e _ c ev => PendEv e + PendEv ev + (c.pend + 1)
 
@@ -515,438 +912,128 @@ theorem PureEv_toEv : ∀ (P : PathCo s 0), PureEv P.toEv = PurePath0 P
   | .sngl P Q | .both P Q => by simp only [PathCo.toEv, PureEv, PurePath, PureEv_toEv P, PureEv_toEv Q]
   | .cast P c => by simp only [PathCo.toEv, PureEv, PurePath, PureEv_toEv P]
 
-theorem ElimEv_toEv : ∀ (P : PathCo s 0), ElimEv P.toEv = ElimPath P
-  | .var _ => by simp only [PathCo.toEv, ElimEv, ElimView, ElimPath]
+theorem Ev.typShift_toEv : ∀ (P : PathCo s 0), P.toEv.typShift = P.typShift
+  | .var _ => by simp only [PathCo.toEv, Ev.typShift, View.typShift, PathCo.typShift, PathCo.mskel, PathMSkel.typShift]
   | .sel P _ | .fldI _ _ P | .selS P _ _ => by
-      simp only [PathCo.toEv, ElimEv, ElimPath, ElimEv_toEv P]
-  | .sngl P Q => by simp only [PathCo.toEv, ElimEv, ElimPath, PureEv_toEv P, ElimEv_toEv P, ElimEv_toEv Q]
-  | .both P Q => by simp only [PathCo.toEv, ElimEv, ElimPath, ElimEv_toEv P, ElimEv_toEv Q]
-  | .cast P c => by simp only [PathCo.toEv, ElimEv, ElimPath, ElimEv_toEv P]
+      simp only [PathCo.toEv, Ev.typShift, PathCo.typShift, PathCo.mskel, PathMSkel.typShift, Ev.typShift_toEv P]
+  | .sngl _ Q => by
+      simp only [PathCo.toEv, Ev.typShift, PathCo.typShift, PathCo.mskel, PathMSkel.typShift, Ev.typShift_toEv Q]
+  | .both P Q => by
+      simp only [PathCo.toEv, Ev.typShift, PathCo.typShift, PathCo.mskel, PathMSkel.typShift, Ev.typShift_toEv P, Ev.typShift_toEv Q]
+  | .cast P _ => by
+      simp only [PathCo.toEv, Ev.typShift, PathCo.typShift, PathCo.mskel, PathMSkel.typShift, Ev.typShift_toEv P]
+
+theorem EPolyEv_toEv : ∀ (P : PathCo s 0), EPolyEv P.toEv = EPolyPath P
+  | .var _ => by simp only [PathCo.toEv, EPolyEv, EPolyView, EPolyPath, PathCo.mskel, PathMSkel.epoly]
+  | .sel P _ | .fldI _ _ P | .selS P _ _ => by
+      simp only [PathCo.toEv, EPolyEv, EPolyPath, PathCo.mskel, PathMSkel.epoly, EPolyEv_toEv P]
+  | .sngl P Q => by
+      simp only [PathCo.toEv, EPolyEv, EPolyPath, PathCo.mskel, PathMSkel.epoly, PureEv_toEv P, EPolyEv_toEv P, EPolyEv_toEv Q]
+  | .both P Q => by
+      simp only [PathCo.toEv, EPolyEv, EPolyPath, PathCo.mskel, PathMSkel.epoly, EPolyEv_toEv P, EPolyEv_toEv Q]
+  | .cast P _ => by
+      simp only [PathCo.toEv, EPolyEv, EPolyPath, PathCo.mskel, PathMSkel.epoly, EPolyEv_toEv P, Ev.typShift_toEv P]
 
 theorem PolyEv_toEv : ∀ (P : PathCo s 0), PolyEv P.toEv = PolyPath P
-  | .var _ => by simp only [PathCo.toEv, PolyEv, PolyView, PolyPath]
-  | .sel P _ => by simp only [PathCo.toEv, PolyEv, PolyPath, PolyEv_toEv P]
-  | .fldI _ _ P | .selS P _ _ => by simp only [PathCo.toEv, PolyEv, PolyPath, PolyEv_toEv P]
-  | .sngl P Q => by simp only [PathCo.toEv, PolyEv, PolyPath, PureEv_toEv P, PolyEv_toEv P, PolyEv_toEv Q]
-  | .both P Q => by simp only [PathCo.toEv, PolyEv, PolyPath, PolyEv_toEv P, PolyEv_toEv Q]
-  | .cast P c => by simp only [PathCo.toEv, PolyEv, PolyPath, PolyEv_toEv P]
+  | .var _ => by simp only [PathCo.toEv, PolyEv, PolyView, PolyPath, PathCo.mskel, PathMSkel.poly]
+  | .sel P _ => by simp only [PathCo.toEv, PolyEv, PolyPath, PathCo.mskel, PathMSkel.poly, PolyEv_toEv P]
+  | .fldI _ _ P | .selS P _ _ => by simp only [PathCo.toEv, PolyEv, PolyPath, PathCo.mskel, PathMSkel.poly, PolyEv_toEv P]
+  | .sngl P Q => by
+      simp only [PathCo.toEv, PolyEv, PolyPath, PathCo.mskel, PathMSkel.poly, PureEv_toEv P, PolyEv_toEv P, PolyEv_toEv Q]
+  | .both P Q => by simp only [PathCo.toEv, PolyEv, PolyPath, PathCo.mskel, PathMSkel.poly, PolyEv_toEv P, PolyEv_toEv Q]
+  | .cast P _ => by simp only [PathCo.toEv, PolyEv, PolyPath, PathCo.mskel, PathMSkel.poly, PolyEv_toEv P]
 
 theorem PendEv_toEv : ∀ (P : PathCo s 0), PendEv P.toEv = P.pend
-  | .var _ => by simp only [PathCo.toEv, PendEv, PendView, PathCo.pend]
-  | .sel P _ | .fldI _ _ P | .selS P _ _ => by simp only [PathCo.toEv, PendEv, PathCo.pend, PendEv_toEv P]
-  | .sngl P Q | .both P Q => by simp only [PathCo.toEv, PendEv, PathCo.pend, PendEv_toEv P, PendEv_toEv Q]
-  | .cast P c => by simp only [PathCo.toEv, PendEv, PathCo.pend, PendEv_toEv P]
+  | .var _ => by simp only [PathCo.toEv, PendEv, PendView, PathCo.pend, PathCo.mskel, PathMSkel.pend]
+  | .sel P _ | .fldI _ _ P | .selS P _ _ => by
+      simp only [PathCo.toEv, PendEv, PathCo.pend, PathCo.mskel, PathMSkel.pend, PendEv_toEv P]
+  | .sngl P Q | .both P Q => by
+      simp only [PathCo.toEv, PendEv, PathCo.pend, PathCo.mskel, PathMSkel.pend, PendEv_toEv P, PendEv_toEv Q]
+  | .cast P _ => by simp only [PathCo.toEv, PendEv, PathCo.pend, PathCo.mskel, PathMSkel.pend, PendEv_toEv P]
 
-/-! ### `psubst` measure invariance under `VarOnly` + `okRoots` (for `Step.mu`) -/
-
-mutual
-
-theorem PureK0_psubst_eq : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (c : Co s1 n) → c.okRoots ok = true → PureK0 (c.psubst σ) = PureK0 c
-  | _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, .typ _ _ _, _
-  | _, _, _, _, _, _, .boxDown _ _ _, _ | _, _, _, _, _, _, .cvar _, _ | _, _, _, _, _, _, .fix _, _ => rfl
-  | _, _, _, _, _, h, .seq c d, hok | _, _, _, _, _, h, .pair c d, hok | _, _, _, _, _, h, .case c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, PureK, PureK0_psubst_eq h c hok.1, PureK0_psubst_eq h d hok.2]
-  | _, _, _, _, σ, h, .all c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, PureK, PureK0_psubst_eq h c hok.1]
-      have hd : PureK (liftCoerced (fun _ => true)) (d.psubst σ.lift) = PureK (liftCoerced (fun _ => true)) d :=
-        PureK_psubst_eq_gen (b1 := liftCoerced (fun _ => true)) (b2 := liftCoerced (fun _ => true))
-          h.lift (fun x y hx1 hxy => by
-          cases x with
-          | here => cases hxy; rfl
-          | there z =>
-              obtain ⟨y', hy'⟩ := h z hx1
-              have h' : (σ.var z).weaken = .var y := hxy
-              rw [hy'] at h'; cases h'; rfl) d hok.2
-      rw [hd]
-  | _, _, _, _, _, h, .andL c, hok | _, _, _, _, _, h, .andR c, hok
-  | _, _, _, _, _, h, .inl c, hok | _, _, _, _, _, h, .inr c, hok | _, _, _, _, _, h, .fld _ c, hok =>
-      PureK0_psubst_eq h c hok
-  | _, _, _, _, σ, h, .mu c, hok =>
-      PureK_psubst_eq_gen (b1 := liftCoerced (fun _ => true)) (b2 := liftCoerced (fun _ => true))
-        h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; rfl) c hok
-  | _, _, _, _, _, h, .up P _, hok | _, _, _, _, _, h, .down P _, hok
-  | _, _, _, _, _, h, .convSel _ P _ _ _, hok | _, _, _, _, _, h, .convSngl _ P _ _, hok =>
-      PurePath0_psubst_eq h P hok
-
-theorem PurePath0_psubst_eq : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (P : PathCo s1 n) → P.okRoots ok = true → PurePath0 (P.psubst σ) = PurePath0 P
-  | _, _, _, _, _, h, .var x, hok => by
-      obtain ⟨y, hy⟩ := h x hok; simp only [PathCo.psubst, hy, PathCo.ofPath, PurePath]
-  | _, _, _, _, _, h, .sel P _, hok | _, _, _, _, _, h, .fldI _ _ P, hok => PurePath0_psubst_eq h P hok
-  | _, _, _, _, _, h, .selS P _ _, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok; exact PurePath0_psubst_eq h P hok.1
-  | _, _, _, _, _, h, .sngl P Q, hok | _, _, _, _, _, h, .both P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PurePath, PurePath0_psubst_eq h P hok.1, PurePath0_psubst_eq h Q hok.2]
-  | _, _, _, _, _, h, .cast P c, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PurePath, PurePath0_psubst_eq h P hok.1, PureK0_psubst_eq h c hok.2]
-
-theorem PureK_psubst_eq_gen : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
-    (c : Co s1 n) → c.okRoots ok = true → PureK b2 (c.psubst σ) = PureK b1 c
-  | _, _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, _, .fold, _
-  | _, _, _, _, _, _, _, _, _, .typ _ _ _, _ | _, _, _, _, _, _, _, _, _, .boxDown _ _ _, _
-  | _, _, _, _, _, _, _, _, _, .cvar _, _ | _, _, _, _, _, _, _, _, _, .fix _, _ => rfl
-  | _, _, _, _, _, _, _, h, hb, .seq c d, hok | _, _, _, _, _, _, _, h, hb, .pair c d, hok
-  | _, _, _, _, _, _, _, h, hb, .case c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, PureK, PureK_psubst_eq_gen h hb c hok.1, PureK_psubst_eq_gen h hb d hok.2]
-  | _, _, _, _, b1, b2, σ, h, hb, .all c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, PureK, PureK_psubst_eq_gen h hb c hok.1]
-      rw [PureK_psubst_eq_gen (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') d hok.2]
-  | _, _, _, _, _, _, _, h, hb, .andL c, hok | _, _, _, _, _, _, _, h, hb, .andR c, hok
-  | _, _, _, _, _, _, _, h, hb, .inl c, hok | _, _, _, _, _, _, _, h, hb, .inr c, hok
-  | _, _, _, _, _, _, _, h, hb, .fld _ c, hok => PureK_psubst_eq_gen h hb c hok
-  | _, _, _, _, b1, b2, σ, h, hb, .mu c, hok =>
-      PureK_psubst_eq_gen (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') c hok
-  | _, _, _, _, _, _, _, h, hb, .up P _, hok | _, _, _, _, _, _, _, h, hb, .down P _, hok
-  | _, _, _, _, _, _, _, h, hb, .convSel _ P _ _ _, hok
-  | _, _, _, _, _, _, _, h, hb, .convSngl _ P _ _, hok => PurePath_psubst_eq_gen h hb P hok
-
-theorem PurePath_psubst_eq_gen : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
-    (P : PathCo s1 n) → P.okRoots ok = true → PurePath b2 (P.psubst σ) = PurePath b1 P
-  | _, _, _, _, _, _, _, h, hb, .var x, hok => by
-      obtain ⟨y, hy⟩ := h x hok
-      simp only [PathCo.psubst, hy, PathCo.ofPath, PurePath]; exact hb x y hok hy
-  | _, _, _, _, _, _, _, h, hb, .sel P _, hok | _, _, _, _, _, _, _, h, hb, .fldI _ _ P, hok =>
-      PurePath_psubst_eq_gen h hb P hok
-  | _, _, _, _, _, _, _, h, hb, .selS P _ _, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok; exact PurePath_psubst_eq_gen h hb P hok.1
-  | _, _, _, _, _, _, _, h, hb, .sngl P Q, hok | _, _, _, _, _, _, _, h, hb, .both P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PurePath, PurePath_psubst_eq_gen h hb P hok.1, PurePath_psubst_eq_gen h hb Q hok.2]
-  | _, _, _, _, _, _, _, h, hb, .cast P c, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PurePath, PurePath_psubst_eq_gen h hb P hok.1, PureK_psubst_eq_gen h hb c hok.2]
-
-end
-
-mutual
-
-theorem ProdSpine_psubst_eq : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
-    (c : Co s1 n) → c.okRoots ok = true → ProdSpine b2 (c.psubst σ) = ProdSpine b1 c
-  | _, _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, _, .fold, _
-  | _, _, _, _, _, _, _, _, _, .cvar _, _ | _, _, _, _, _, _, _, _, _, .andL _, _
-  | _, _, _, _, _, _, _, _, _, .andR _, _ | _, _, _, _, _, _, _, _, _, .case _ _, _
-  | _, _, _, _, _, _, _, _, _, .typ _ _ _, _ | _, _, _, _, _, _, _, _, _, .up _ _, _ => rfl
-  | _, _, _, _, _, _, _, h, hb, .seq c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdSpine, ProdSpine_psubst_eq h hb c hok.1, ProdSpine_psubst_eq h hb d hok.2]
-  | _, _, _, _, _, _, _, h, hb, .pair c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdSpine, ProdPair_psubst_eq h hb c hok.1, ProdPair_psubst_eq h hb d hok.2]
-  | _, _, _, _, _, _, _, h, hb, .inl c, hok | _, _, _, _, _, _, _, h, hb, .inr c, hok
-  | _, _, _, _, _, _, _, h, hb, .fld _ c, hok => ProdPair_psubst_eq h hb c hok
-  | _, _, _, _, b1, b2, σ, h, hb, .all c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdSpine, ProdValid_psubst_eq h hb c hok.1]
-      rw [ProdValid_psubst_eq (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') d hok.2]
-  | _, _, _, _, b1, b2, σ, h, hb, .mu c, hok =>
-      ProdSpine_psubst_eq (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') c hok
-  | _, _, _, _, _, _, _, h, hb, .down P _, hok | _, _, _, _, _, _, _, h, hb, .convSel _ P _ _ _, hok
-  | _, _, _, _, _, _, _, h, hb, .convSngl _ P _ _, hok => PurePath_psubst_eq_gen h hb P hok
-  | _, _, _, _, _, _, _, h, hb, .boxDown P _ c, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdSpine, PurePath_psubst_eq_gen h hb P hok.1, ProdPair_psubst_eq h hb c hok.2]
-  | _, _, _, _, _, _, _, h, hb, .fix c, hok => ProdSpine_psubst_eq h hb c hok
-
-theorem ProdPair_psubst_eq : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
-    (c : Co s1 n) → c.okRoots ok = true → ProdPair b2 (c.psubst σ) = ProdPair b1 c
-  | _, _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, _, .fold, _
-  | _, _, _, _, _, _, _, _, _, .cvar _, _ | _, _, _, _, _, _, _, _, _, .andL _, _
-  | _, _, _, _, _, _, _, _, _, .andR _, _ | _, _, _, _, _, _, _, _, _, .case _ _, _
-  | _, _, _, _, _, _, _, _, _, .typ _ _ _, _ | _, _, _, _, _, _, _, _, _, .up _ _, _ => rfl
-  | _, _, _, _, _, _, _, h, hb, .seq c d, hok | _, _, _, _, _, _, _, h, hb, .pair c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdPair, ProdPair_psubst_eq h hb c hok.1, ProdPair_psubst_eq h hb d hok.2]
-  | _, _, _, _, _, _, _, h, hb, .inl c, hok | _, _, _, _, _, _, _, h, hb, .inr c, hok
-  | _, _, _, _, _, _, _, h, hb, .fld _ c, hok => ProdPair_psubst_eq h hb c hok
-  | _, _, _, _, b1, b2, σ, h, hb, .all c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdPair, ProdValid_psubst_eq h hb c hok.1]
-      rw [ProdValid_psubst_eq (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') d hok.2]
-  | _, _, _, _, b1, b2, σ, h, hb, .mu c, hok =>
-      ProdPair_psubst_eq (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') c hok
-  | _, _, _, _, _, _, _, h, hb, .down P _, hok | _, _, _, _, _, _, _, h, hb, .convSel _ P _ _ _, hok
-  | _, _, _, _, _, _, _, h, hb, .convSngl _ P _ _, hok => PurePath_psubst_eq_gen h hb P hok
-  | _, _, _, _, _, _, _, h, hb, .boxDown P _ c, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdPair, PurePath_psubst_eq_gen h hb P hok.1, ProdPair_psubst_eq h hb c hok.2]
-  | _, _, _, _, _, _, _, h, hb, .fix c, hok => ProdSpine_psubst_eq h hb c hok
-
-theorem ProdValid_psubst_eq : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
-    (c : Co s1 n) → c.okRoots ok = true → ProdValid b2 (c.psubst σ) = ProdValid b1 c
-  | _, _, _, _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, _, _, _, .fold, _
-  | _, _, _, _, _, _, _, _, _, .cvar _, _ => rfl
-  | _, _, _, _, _, _, _, h, hb, .seq c d, hok | _, _, _, _, _, _, _, h, hb, .pair c d, hok
-  | _, _, _, _, _, _, _, h, hb, .case c d, hok | _, _, _, _, _, _, _, h, hb, .typ _ c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdValid, ProdValid_psubst_eq h hb c hok.1, ProdValid_psubst_eq h hb d hok.2]
-  | _, _, _, _, b1, b2, σ, h, hb, .all c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdValid, ProdValid_psubst_eq h hb c hok.1]
-      rw [ProdValid_psubst_eq (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') d hok.2]
-  | _, _, _, _, _, _, _, h, hb, .andL c, hok | _, _, _, _, _, _, _, h, hb, .andR c, hok
-  | _, _, _, _, _, _, _, h, hb, .inl c, hok | _, _, _, _, _, _, _, h, hb, .inr c, hok
-  | _, _, _, _, _, _, _, h, hb, .fld _ c, hok => ProdValid_psubst_eq h hb c hok
-  | _, _, _, _, b1, b2, σ, h, hb, .mu c, hok =>
-      ProdValid_psubst_eq (b1 := liftCoerced b1) (b2 := liftCoerced b2) h.lift (fun x y hx1 hxy => by
-        cases x with
-        | here => cases hxy; rfl
-        | there z =>
-            obtain ⟨y', hy'⟩ := h z hx1
-            have h' : (σ.var z).weaken = .var y := hxy
-            rw [hy'] at h'; cases h'; exact hb z y' hx1 hy') c hok
-  | _, _, _, _, _, _, _, h, hb, .up P _, hok | _, _, _, _, _, _, _, h, hb, .down P _, hok
-  | _, _, _, _, _, _, _, h, hb, .convSel _ P _ _ _, hok
-  | _, _, _, _, _, _, _, h, hb, .convSngl _ P _ _, hok => ProdValidPath_psubst_eq h hb P hok
-  | _, _, _, _, _, _, _, h, hb, .boxDown P _ c, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ProdValid, ProdValidPath_psubst_eq h hb P hok.1, ProdValid_psubst_eq h hb c hok.2]
-  | _, _, _, _, _, _, _, h, hb, .fix c, hok => ProdSpine_psubst_eq h hb c hok
-
-theorem ProdValidPath_psubst_eq : ∀ {s1 s2 n} {ok b1 : BVar s1 .var → Bool} {b2 : BVar s2 .var → Bool}
-    {σ : PathSubst s1 s2}, VarOnly ok σ → (∀ x y, ok x = true → σ.var x = .var y → b2 y = b1 x) →
-    (P : PathCo s1 n) → P.okRoots ok = true → ProdValidPath b2 (P.psubst σ) = ProdValidPath b1 P
-  | _, _, _, _, _, _, _, h, _, .var x, hok => by
-      obtain ⟨y, hy⟩ := h x hok; simp only [PathCo.psubst, hy, PathCo.ofPath, ProdValidPath]
-  | _, _, _, _, _, _, _, h, hb, .sel P _, hok | _, _, _, _, _, _, _, h, hb, .fldI _ _ P, hok =>
-      ProdValidPath_psubst_eq h hb P hok
-  | _, _, _, _, _, _, _, h, hb, .selS P _ _, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok; exact ProdValidPath_psubst_eq h hb P hok.1
-  | _, _, _, _, _, _, _, h, hb, .sngl P Q, hok | _, _, _, _, _, _, _, h, hb, .both P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, ProdValidPath, ProdValidPath_psubst_eq h hb P hok.1, ProdValidPath_psubst_eq h hb Q hok.2]
-  | _, _, _, _, _, _, _, h, hb, .cast P c, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, ProdValidPath, ProdValidPath_psubst_eq h hb P hok.1, ProdValid_psubst_eq h hb c hok.2]
-
-end
-
-theorem UnderPair_psubst_eq {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+theorem Co.elimShift_psubst {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
     (h : VarOnly ok σ) (c : Co s1 n) (hok : c.okRoots ok = true) :
-    UnderPair (c.psubst σ) = UnderPair c :=
-  ProdPair_psubst_eq h (fun _ _ _ _ => rfl) c hok
+    (c.psubst σ).elimShift = c.elimShift := congrArg CoMSkel.elimShift (Co.mskel_psubst h c hok)
 
-mutual
+theorem Co.typShift_psubst {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (c : Co s1 n) (hok : c.okRoots ok = true) :
+    (c.psubst σ).typShift = c.typShift := congrArg CoMSkel.typShift (Co.mskel_psubst h c hok)
 
-theorem ElimCo_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (c : Co s1 n) → c.okRoots ok = true → ElimCo (c.psubst σ) = ElimCo c
-  | _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, .cvar _, _
-  | _, _, _, _, _, _, .all _ _, _ | _, _, _, _, _, _, .fix _, _ => rfl
-  | _, _, _, _, _, h, .seq c d, hok | _, _, _, _, _, h, .pair c d, hok
-  | _, _, _, _, _, h, .case c d, hok | _, _, _, _, _, h, .typ _ c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ElimCo, ElimCo_psubst h c hok.1, ElimCo_psubst h d hok.2]
-  | _, _, _, _, _, h, .andL c, hok | _, _, _, _, _, h, .andR c, hok
-  | _, _, _, _, _, h, .inl c, hok | _, _, _, _, _, h, .inr c, hok => by
-      simp only [Co.psubst, ElimCo, ElimCo_psubst h c hok]
-  | _, _, _, _, _, h, .fld _ c, hok => by
-      simp only [Co.psubst, ElimCo, UnderPair_psubst_eq h c hok, ElimCo_psubst h c hok]
-  | _, _, _, _, _, h, .mu c, hok => ElimCo_psubst h.lift c hok
-  | _, _, _, _, _, h, .up P _, hok | _, _, _, _, _, h, .down P _, hok
-  | _, _, _, _, _, h, .convSel _ P _ _ _, hok | _, _, _, _, _, h, .convSngl _ P _ _, hok => by
-      simp only [Co.psubst, ElimCo, PurePath0_psubst_eq h P hok, ElimPath_psubst h P hok]
-  | _, _, _, _, _, h, .boxDown P _ c, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, ElimCo, PurePath0_psubst_eq h P hok.1, ElimPath_psubst h P hok.1, ElimCo_psubst h c hok.2]
+theorem EPolyCo_psubst {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (c : Co s1 n) (hok : c.okRoots ok = true) :
+    EPolyCo (c.psubst σ) = EPolyCo c := congrArg CoMSkel.epoly (Co.mskel_psubst h c hok)
 
-theorem ElimPath_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (P : PathCo s1 n) → P.okRoots ok = true → ElimPath (P.psubst σ) = ElimPath P
-  | _, _, _, _, _, h, .var x, hok => by
-      obtain ⟨y, hy⟩ := h x hok; simp only [PathCo.psubst, hy, PathCo.ofPath, ElimPath]
-  | _, _, _, _, _, h, .sel P _, hok | _, _, _, _, _, h, .fldI _ _ P, hok => ElimPath_psubst h P hok
-  | _, _, _, _, _, h, .selS P _ _, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok; exact ElimPath_psubst h P hok.1
-  | _, _, _, _, _, h, .sngl P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, ElimPath, PurePath0_psubst_eq h P hok.1, ElimPath_psubst h P hok.1, ElimPath_psubst h Q hok.2]
-  | _, _, _, _, _, h, .both P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, ElimPath, ElimPath_psubst h P hok.1, ElimPath_psubst h Q hok.2]
-  | _, _, _, _, _, h, .cast P c, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, ElimPath, ElimPath_psubst h P hok.1, ElimCo_psubst h c hok.2]
+theorem PolyCo_psubst {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (c : Co s1 n) (hok : c.okRoots ok = true) :
+    PolyCo (c.psubst σ) = PolyCo c := congrArg CoMSkel.poly (Co.mskel_psubst h c hok)
 
-end
+theorem Co.pend_psubst {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2}
+    (h : VarOnly ok σ) (c : Co s1 n) (hok : c.okRoots ok = true) :
+    (c.psubst σ).pend = c.pend := congrArg CoMSkel.pend (Co.mskel_psubst h c hok)
 
-mutual
+/-! ### `ProdPair` measure bounds (`elimShift = 0`, `typShift = 0`, `EPolyCo = []`, `PolyBound 2`) -/
 
-theorem PolyCo_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (c : Co s1 n) → c.okRoots ok = true → PolyCo (c.psubst σ) = PolyCo c
-  | _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, .cvar _, _
-  | _, _, _, _, _, _, .pair _ _, _ | _, _, _, _, _, _, .inl _, _ | _, _, _, _, _, _, .inr _, _
-  | _, _, _, _, _, _, .case _ _, _ | _, _, _, _, _, _, .typ _ _ _, _ | _, _, _, _, _, _, .all _ _, _ => rfl
-  | _, _, _, _, _, h, .seq c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, PolyCo, PolyCo_psubst h c hok.1, PolyCo_psubst h d hok.2]
-  | _, _, _, _, _, h, .andL c, hok | _, _, _, _, _, h, .andR c, hok => PolyCo_psubst h c hok
-  | _, _, _, _, _, h, .mu c, hok => PolyCo_psubst h.lift c hok
-  | _, _, _, _, _, h, .fld _ c, hok => by simp only [Co.psubst, PolyCo, UnderPair_psubst_eq h c hok]
-  | _, _, _, _, _, h, .up P _, hok | _, _, _, _, _, h, .down P _, hok
-  | _, _, _, _, _, h, .convSel _ P _ _ _, hok | _, _, _, _, _, h, .convSngl _ P _ _, hok => by
-      simp only [Co.psubst, PolyCo, PurePath0_psubst_eq h P hok, PolyPath_psubst h P hok]
-  | _, _, _, _, _, h, .boxDown P _ _, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, PolyCo, PurePath0_psubst_eq h P hok.1, PolyPath_psubst h P hok.1]
-  | _, _, _, _, _, h, .fix c, hok => by simp only [Co.psubst, PolyCo, PolyCo_psubst h c hok]
-
-theorem PolyPath_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (P : PathCo s1 n) → P.okRoots ok = true → PolyPath (P.psubst σ) = PolyPath P
-  | _, _, _, _, _, h, .var x, hok => by
-      obtain ⟨y, hy⟩ := h x hok; simp only [PathCo.psubst, hy, PathCo.ofPath, PolyPath]
-  | _, _, _, _, _, h, .sel P _, hok => by simp only [PathCo.psubst, PolyPath, PolyPath_psubst h P hok]
-  | _, _, _, _, _, h, .fldI _ _ P, hok => PolyPath_psubst h P hok
-  | _, _, _, _, _, h, .selS P _ _, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok; exact PolyPath_psubst h P hok.1
-  | _, _, _, _, _, h, .sngl P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PolyPath, PurePath0_psubst_eq h P hok.1, PolyPath_psubst h P hok.1, PolyPath_psubst h Q hok.2]
-  | _, _, _, _, _, h, .both P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PolyPath, PolyPath_psubst h P hok.1, PolyPath_psubst h Q hok.2]
-  | _, _, _, _, _, h, .cast P c, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PolyPath, PolyPath_psubst h P hok.1, PolyCo_psubst h c hok.2]
-
-end
-
-mutual
-
-theorem Co.pend_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (c : Co s1 n) → c.okRoots ok = true → (c.psubst σ).pend = c.pend
-  | _, _, _, _, _, _, .id, _ | _, _, _, _, _, _, .top, _ | _, _, _, _, _, _, .bot, _
-  | _, _, _, _, _, _, .unfold, _ | _, _, _, _, _, _, .fold, _ | _, _, _, _, _, _, .cvar _, _
-  | _, _, _, _, _, _, .fix _, _ | _, _, _, _, _, _, .all _ _, _ => rfl
-  | _, _, _, _, _, h, .seq c d, hok | _, _, _, _, _, h, .pair c d, hok
-  | _, _, _, _, _, h, .case c d, hok | _, _, _, _, _, h, .typ _ c d, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, Co.pend, Co.pend_psubst h c hok.1, Co.pend_psubst h d hok.2]
-  | _, _, _, _, _, h, .andL c, hok | _, _, _, _, _, h, .andR c, hok
-  | _, _, _, _, _, h, .inl c, hok | _, _, _, _, _, h, .inr c, hok | _, _, _, _, _, h, .fld _ c, hok => by
-      simp only [Co.psubst, Co.pend, Co.pend_psubst h c hok]
-  | _, _, _, _, _, h, .mu c, hok => by simp only [Co.psubst, Co.pend, Co.pend_psubst h.lift c hok]
-  | _, _, _, _, _, h, .up P _, hok | _, _, _, _, _, h, .down P _, hok
-  | _, _, _, _, _, h, .convSel _ P _ _ _, hok | _, _, _, _, _, h, .convSngl _ P _ _, hok => by
-      simp only [Co.psubst, Co.pend, PathCo.pend_psubst h P hok]
-  | _, _, _, _, _, h, .boxDown P _ c, hok => by
-      simp only [Co.okRoots, Bool.and_eq_true] at hok
-      simp only [Co.psubst, Co.pend, PathCo.pend_psubst h P hok.1, Co.pend_psubst h c hok.2]
-
-theorem PathCo.pend_psubst : ∀ {s1 s2 n} {ok : BVar s1 .var → Bool} {σ : PathSubst s1 s2},
-    VarOnly ok σ → (P : PathCo s1 n) → P.okRoots ok = true → (P.psubst σ).pend = P.pend
-  | _, _, _, _, _, h, .var x, hok => by
-      obtain ⟨y, hy⟩ := h x hok; simp only [PathCo.psubst, hy, PathCo.ofPath, PathCo.pend]
-  | _, _, _, _, _, h, .sel P _, hok | _, _, _, _, _, h, .fldI _ _ P, hok => by
-      simp only [PathCo.psubst, PathCo.pend, PathCo.pend_psubst h P hok]
-  | _, _, _, _, _, h, .selS P _ _, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PathCo.pend, PathCo.pend_psubst h P hok.1]
-  | _, _, _, _, _, h, .sngl P Q, hok | _, _, _, _, _, h, .both P Q, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PathCo.pend, PathCo.pend_psubst h P hok.1, PathCo.pend_psubst h Q hok.2]
-  | _, _, _, _, _, h, .cast P c, hok => by
-      simp only [PathCo.okRoots, Bool.and_eq_true] at hok
-      simp only [PathCo.psubst, PathCo.pend, PathCo.pend_psubst h P hok.1, Co.pend_psubst h c hok.2]
-
-end
-
-/-! ### `ElimCo_of_UnderPair`, `PolyBound2_of_UnderPair`, `PolyCo_csubstCo_SpineSafe` -/
-
-theorem ElimCo_of_ProdPair : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n),
-    ProdPair b c = true → ElimCo c = 0
-  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _ | _, _, _, .fold, _
-  | _, _, _, .cvar _, _ | _, _, _, .all _ _, _ | _, _, _, .fix _, _ => rfl
-  | _, _, b, .seq c d, h | _, _, b, .pair c d, h => by
+theorem elimShift_typShift_EPoly_of_ProdPair : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n),
+    ProdPair b c = true → c.elimShift = 0 ∧ c.typShift = 0 ∧ EPolyCo c = []
+  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _
+  | _, _, _, .unfoldFree, _ | _, _, _, .fold, _ | _, _, _, .cvar _, _
+  | _, _, _, .all _ _, _ | _, _, _, .fix _, _ => ⟨rfl, rfl, rfl⟩
+  | _, _, b, .seq c d, h => by
       simp only [ProdPair, Bool.and_eq_true] at h
-      simp only [ElimCo, ElimCo_of_ProdPair b c h.1, ElimCo_of_ProdPair b d h.2]
-  | _, _, b, .inl c, h | _, _, b, .inr c, h => ElimCo_of_ProdPair b c h
+      obtain ⟨he1, ht1, hp1⟩ := elimShift_typShift_EPoly_of_ProdPair b c h.1
+      obtain ⟨he2, ht2, hp2⟩ := elimShift_typShift_EPoly_of_ProdPair b d h.2
+      change c.elimShift + d.elimShift = 0 ∧ c.typShift + d.typShift = 0 ∧
+        Poly.add (Poly.shift d.elimShift (EPolyCo c)) (Poly.shift c.typShift (EPolyCo d)) = []
+      rw [he1, he2, ht1, ht2, hp1, hp2]; exact ⟨rfl, rfl, rfl⟩
+  | _, _, b, .pair c d, h => by
+      simp only [ProdPair, Bool.and_eq_true] at h
+      obtain ⟨he1, ht1, hp1⟩ := elimShift_typShift_EPoly_of_ProdPair b c h.1
+      obtain ⟨he2, ht2, hp2⟩ := elimShift_typShift_EPoly_of_ProdPair b d h.2
+      change max c.elimShift d.elimShift = 0 ∧ max c.typShift d.typShift = 0 ∧
+        Poly.add (EPolyCo c) (EPolyCo d) = []
+      rw [he1, he2, ht1, ht2, hp1, hp2]; exact ⟨rfl, rfl, rfl⟩
+  | _, _, b, .inl c, h | _, _, b, .inr c, h => elimShift_typShift_EPoly_of_ProdPair b c h
   | _, _, b, .fld _ c, h => by
       simp only [ProdPair] at h
       have hu : UnderPair c = true := ProdPair_mono (fun _ _ => rfl) c h
-      simp only [ElimCo, hu, ↓reduceIte]
-  | _, _, b, .mu c, h => ElimCo_of_ProdPair (liftCoerced b) c h
+      change (if UnderPair c then 0 else c.elimShift) = 0 ∧
+        (if UnderPair c then 0 else c.typShift) = 0 ∧
+        (if UnderPair c then [] else Poly.add [1] (EPolyCo c)) = []
+      rw [hu]; exact ⟨rfl, rfl, rfl⟩
+  | _, _, b, .mu c, h => elimShift_typShift_EPoly_of_ProdPair (liftCoerced b) c h
   | _, _, b, .down P _, h | _, _, b, .convSel _ P _ _ _, h | _, _, b, .convSngl _ P _ _, h => by
       simp only [ProdPair] at h
       have hp : PurePath0 P = true := PurePath_mono (fun _ _ => rfl) P h
-      simp only [ElimCo, hp, ↓reduceIte]
+      simp [Co.elimShift, Co.typShift, EPolyCo, Co.mskel, CoMSkel.elimShift, CoMSkel.typShift, CoMSkel.epoly, hp]
   | _, _, b, .boxDown P _ c, h => by
       simp only [ProdPair, Bool.and_eq_true] at h
       have hp : PurePath0 P = true := PurePath_mono (fun _ _ => rfl) P h.1
-      simp only [ElimCo, hp, ElimCo_of_ProdPair b c h.2, ↓reduceIte]
-  | _, _, _, .andL _, h | _, _, _, .andR _, h | _, _, _, .case _ _, h
-  | _, _, _, .typ _ _ _, h | _, _, _, .up _ _, h => by
-      simp [ProdPair] at h
+      obtain ⟨he, ht, hpe⟩ := elimShift_typShift_EPoly_of_ProdPair b c h.2
+      change c.elimShift + (if PurePath0 P then 0 else P.typShift) = 0 ∧
+        c.typShift + (if PurePath0 P then 0 else P.typShift) = 0 ∧
+        Poly.add (Poly.shift (if PurePath0 P then 0 else P.typShift) (EPolyCo c))
+          (if PurePath0 P then [] else Poly.shift c.typShift (EPolyPath P)) = []
+      rw [hp, he, ht, hpe]; exact ⟨rfl, rfl, rfl⟩
+  | _, _, _, .andL _, h | _, _, _, .andR _, h | _, _, _, .case _ _, h | _, _, _, .distL, h
+  | _, _, _, .typ _ _ _, h | _, _, _, .up _ _, h => by simp [ProdPair] at h
 
-theorem ElimCo_of_UnderPair (c : Co s n) (h : UnderPair c = true) : ElimCo c = 0 :=
-  ElimCo_of_ProdPair _ c h
+theorem Co.elimShift_of_UnderPair (c : Co s n) (h : UnderPair c = true) : c.elimShift = 0 :=
+  (elimShift_typShift_EPoly_of_ProdPair _ c h).1
 
-theorem ElimCo_of_SpineSafe {c : Co s n} (h : SpineSafe c = true) : ElimCo c = 0 :=
-  ElimCo_of_UnderPair c (SpineSafe_imp_UnderPair c h)
+theorem Co.typShift_of_UnderPair (c : Co s n) (h : UnderPair c = true) : c.typShift = 0 :=
+  (elimShift_typShift_EPoly_of_ProdPair _ c h).2.1
+
+theorem EPolyCo_of_UnderPair (c : Co s n) (h : UnderPair c = true) : EPolyCo c = [] :=
+  (elimShift_typShift_EPoly_of_ProdPair _ c h).2.2
+
+theorem Co.elimShift_of_SpineSafe {c : Co s n} (h : SpineSafe c = true) : c.elimShift = 0 :=
+  Co.elimShift_of_UnderPair c (SpineSafe_imp_UnderPair c h)
+
+theorem Co.typShift_of_SpineSafe {c : Co s n} (h : SpineSafe c = true) : c.typShift = 0 :=
+  Co.typShift_of_UnderPair c (SpineSafe_imp_UnderPair c h)
+
+theorem EPolyCo_of_SpineSafe {c : Co s n} (h : SpineSafe c = true) : EPolyCo c = [] :=
+  EPolyCo_of_UnderPair c (SpineSafe_imp_UnderPair c h)
 
 theorem PolyBound2_add {p q : List Nat} (hp : PolyBound 2 p) (hq : PolyBound 2 q) :
     PolyBound 2 (Poly.add p q) := fun j hj => by
@@ -954,33 +1041,32 @@ theorem PolyBound2_add {p q : List Nat} (hp : PolyBound 2 p) (hq : PolyBound 2 q
 
 theorem PolyBound2_of_ProdPair : ∀ {s n} (b : BVar s .var → Bool) (c : Co s n),
     ProdPair b c = true → PolyBound 2 (PolyCo c)
-  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _ | _, _, _, .fold, _
-  | _, _, _, .cvar _, _ | _, _, _, .pair _ _, _ | _, _, _, .inl _, _ | _, _, _, .inr _, _
-  | _, _, _, .all _ _, _ => fun _ _ => rfl
+  | _, _, _, .id, _ | _, _, _, .top, _ | _, _, _, .bot, _ | _, _, _, .unfold, _
+  | _, _, _, .unfoldFree, _ | _, _, _, .fold, _ | _, _, _, .cvar _, _ | _, _, _, .pair _ _, _
+  | _, _, _, .inl _, _ | _, _, _, .inr _, _ | _, _, _, .all _ _, _ => fun _ _ => rfl
   | _, _, b, .seq c d, h => by
       simp only [ProdPair, Bool.and_eq_true] at h
       exact PolyBound2_add (PolyBound2_of_ProdPair b c h.1) (PolyBound2_of_ProdPair b d h.2)
   | _, _, b, .fld _ c, h => by
       simp only [ProdPair] at h
       have hu : UnderPair c = true := ProdPair_mono (fun _ _ => rfl) c h
-      simp only [PolyCo, hu, ↓reduceIte]
+      simp only [PolyCo, Co.mskel, CoMSkel.poly, hu, ↓reduceIte]
       intro j hj; exact list_getD_eq_zero_of_ge [1] (by simp; omega)
   | _, _, b, .mu c, h => PolyBound2_of_ProdPair (liftCoerced b) c h
   | _, _, b, .down P _, h | _, _, b, .convSel _ P _ _ _, h | _, _, b, .convSngl _ P _ _, h => by
       simp only [ProdPair] at h
       have hp : PurePath0 P = true := PurePath_mono (fun _ _ => rfl) P h
-      simp only [PolyCo, hp, ↓reduceIte]; intro _ _; rfl
+      simp only [PolyCo, Co.mskel, CoMSkel.poly, hp, ↓reduceIte]; intro _ _; rfl
   | _, _, b, .boxDown P _ _, h => by
       simp only [ProdPair, Bool.and_eq_true] at h
       have hp : PurePath0 P = true := PurePath_mono (fun _ _ => rfl) P h.1
-      simp only [PolyCo, hp, ↓reduceIte]; intro _ _; rfl
+      simp only [PolyCo, Co.mskel, CoMSkel.poly, hp, ↓reduceIte]; intro _ _; rfl
   | _, _, b, .fix c, h => by
       simp only [ProdPair] at h
       refine PolyBound2_add (fun j hj => list_getD_eq_zero_of_ge [0, 1] hj)
         (PolyBound2_of_ProdPair b c (ProdSpine_imp_ProdPair b c h))
-  | _, _, _, .andL _, h | _, _, _, .andR _, h | _, _, _, .case _ _, h
-  | _, _, _, .typ _ _ _, h | _, _, _, .up _ _, h => by
-      simp [ProdPair] at h
+  | _, _, _, .andL _, h | _, _, _, .andR _, h | _, _, _, .case _ _, h | _, _, _, .distL, h
+  | _, _, _, .typ _ _ _, h | _, _, _, .up _ _, h => by simp [ProdPair] at h
 
 theorem PolyBound2_of_UnderPair (c : Co s n) (h : UnderPair c = true) : PolyBound 2 (PolyCo c) :=
   PolyBound2_of_ProdPair _ c h
@@ -988,17 +1074,18 @@ theorem PolyBound2_of_UnderPair (c : Co s n) (h : UnderPair c = true) : PolyBoun
 theorem PolyCo_csubstCo_ProdSpine : ∀ {s n1 n2} (b : BVar s .var → Bool) (c : Co s n1) (f : Fin n1 → Co s n2),
     ProdSpine b c = true → (∀ i, UnderPair (f i) = true) → PolyCo (c.csubstCo f) = PolyCo c
   | _, _, _, _, .id, _, _, _ | _, _, _, _, .top, _, _, _ | _, _, _, _, .bot, _, _, _
-  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .fold, _, _, _ | _, _, _, _, .pair _ _, _, _, _
-  | _, _, _, _, .inl _, _, _, _ | _, _, _, _, .inr _, _, _, _ | _, _, _, _, .all _ _, _, _, _ => rfl
+  | _, _, _, _, .unfold, _, _, _ | _, _, _, _, .unfoldFree, _, _, _ | _, _, _, _, .fold, _, _, _
+  | _, _, _, _, .pair _ _, _, _, _ | _, _, _, _, .inl _, _, _, _ | _, _, _, _, .inr _, _, _, _
+  | _, _, _, _, .all _ _, _, _, _ => rfl
   | _, _, _, b, .seq c d, f, h, hf => by
       simp only [ProdSpine, Bool.and_eq_true] at h
-      simp only [Co.csubstCo, PolyCo, PolyCo_csubstCo_ProdSpine b c f h.1 hf,
-        PolyCo_csubstCo_ProdSpine b d f h.2 hf]
+      simp only [Co.csubstCo, PolyCo, Co.mskel, CoMSkel.poly,
+        PolyCo_csubstCo_ProdSpine b c f h.1 hf, PolyCo_csubstCo_ProdSpine b d f h.2 hf]
   | _, _, _, b, .fld _ c, f, h, hf => by
       simp only [ProdSpine] at h
       have hu : UnderPair c = true := ProdPair_mono (fun _ _ => rfl) c h
       have hu' : UnderPair (c.csubstCo f) = true := ProdPair_csubstCo _ c f hu hf
-      simp only [Co.csubstCo, PolyCo, hu, hu', ↓reduceIte]
+      simp only [Co.csubstCo, PolyCo, Co.mskel, CoMSkel.poly, hu, hu', ↓reduceIte]
   | _, _, _, b, .mu c, f, h, hf =>
       PolyCo_csubstCo_ProdSpine (liftCoerced b) c _ h
         (fun i => ProdPair_rename (fun _ _ => rfl) (f i) (hf i))
@@ -1007,14 +1094,14 @@ theorem PolyCo_csubstCo_ProdSpine : ∀ {s n1 n2} (b : BVar s .var → Bool) (c 
       simp only [ProdSpine] at h
       have hp : PurePath0 P = true := PurePath_mono (fun _ _ => rfl) P h
       have hp' : PurePath0 (P.csubstCo f) = true := PurePath_csubstCo _ P f hp
-      simp only [Co.csubstCo, PolyCo, hp, hp', ↓reduceIte]
+      simp only [Co.csubstCo, PolyCo, Co.mskel, CoMSkel.poly, hp, hp', ↓reduceIte]
   | _, _, _, b, .boxDown P _ _, f, h, _ => by
       simp only [ProdSpine, Bool.and_eq_true] at h
       have hp : PurePath0 P = true := PurePath_mono (fun _ _ => rfl) P h.1
       have hp' : PurePath0 (P.csubstCo f) = true := PurePath_csubstCo _ P f hp
-      simp only [Co.csubstCo, PolyCo, hp, hp', ↓reduceIte]
+      simp only [Co.csubstCo, PolyCo, Co.mskel, CoMSkel.poly, hp, hp', ↓reduceIte]
   | _, _, _, b, .fix c, f, h, hf => by
-      simp only [Co.csubstCo, PolyCo]
+      change Poly.add [0, 1] (PolyCo (c.csubstCo (liftCoSub f))) = Poly.add [0, 1] (PolyCo c)
       rw [PolyCo_csubstCo_ProdSpine b c (liftCoSub f) h (fun i => by
         cases i using Fin.cases with
         | zero => rfl
@@ -1022,8 +1109,8 @@ theorem PolyCo_csubstCo_ProdSpine : ∀ {s n1 n2} (b : BVar s .var → Bool) (c 
             show ProdPair (fun _ => true) ((f j).crename Fin.succ) = true
             rw [ProdPair_crename]; exact hf j)]
   | _, _, _, _, .cvar _, _, h, _ | _, _, _, _, .andL _, _, h, _ | _, _, _, _, .andR _, _, h, _
-  | _, _, _, _, .case _ _, _, h, _ | _, _, _, _, .typ _ _ _, _, h, _ | _, _, _, _, .up _ _, _, h, _ => by
-      simp [ProdSpine] at h
+  | _, _, _, _, .case _ _, _, h, _ | _, _, _, _, .distL, _, h, _
+  | _, _, _, _, .typ _ _ _, _, h, _ | _, _, _, _, .up _ _, _, h, _ => by simp [ProdSpine] at h
 
 theorem PureEv_step {O : StoreOracle s} {e e' : Ev s} (st : Step O e e') :
     PureEv e = true → PureEv e' = true := by
@@ -1034,7 +1121,7 @@ theorem PureEv_step {O : StoreOracle s} {e e' : Ev s} (st : Step O e e') :
       intro h; simp only [PureEv, Bool.and_eq_true] at h ⊢; exact ⟨ih h.1, h.2⟩
   | bothR _ ih | upEv _ ih | downEv _ ih | convEv _ ih =>
       intro h; simp only [PureEv, Bool.and_eq_true] at h ⊢; exact ⟨h.1, ih h.2⟩
-  | id | unfold | fold => intro h; simp only [PureEv, Bool.and_eq_true] at h; exact h.1
+  | id | unfold | unfoldFree | fold => intro h; simp only [PureEv, Bool.and_eq_true] at h; exact h.1
   | top => intro _; rfl
   | seq =>
       intro h; simp only [PureEv, PureK, Bool.and_eq_true] at h ⊢; exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩
@@ -1074,14 +1161,14 @@ theorem PureEv_step {O : StoreOracle s} {e e' : Ev s} (st : Step O e e') :
   | projObj _ | selSDone => intro _; rfl
   | snglDone => intro h; simp only [PureEv, Bool.and_eq_true] at h; exact h.2
   | bothDone => intro h; exact h
-  | typ => intro h; simp [PureEv, PureK] at h
+  | typ | distLPair | distLBoth | fix _ | boxStart => intro h; simp [PureEv, PureK] at h
   | upStart | downStart | convSelStart | convSnglStart =>
       intro h; simp only [PureEv, PureK, Bool.and_eq_true] at h ⊢
       exact ⟨h.1, by rw [PureEv_toEv]; exact h.2⟩
   | upObj _ _ | downObj _ | convDone => intro h; simp only [PureEv, Bool.and_eq_true] at h; exact h.1
   | upTyp | downTyp | upSeal _ => intro h; simp [PureEv, PureView, PureWrap] at h
-  | fix _ | boxStart => intro h; simp [PureEv, PureK] at h
-  | boxSubj _ _ | boxEv _ _ | boxObj _ | boxTyp => intro h; simp [PureEv] at h
+  | distLCtx _ _ | distLInl | distLInr | boxSubj _ _ | boxEv _ _ | boxObj _ | boxTyp =>
+      intro h; simp [PureEv] at h
 
 theorem Step.pend_lt_of_pure {O : StoreOracle s} {e e' : Ev s} (st : Step O e e')
     (hp : PureEv e = true) : PendEv e' < PendEv e := by
@@ -1095,40 +1182,94 @@ theorem Step.pend_lt_of_pure {O : StoreOracle s} {e e' : Ev s} (st : Step O e e'
   | bothR _ ih | upEv _ ih | downEv _ ih | convEv _ ih =>
       simp only [PureEv, Bool.and_eq_true] at hp; simp only [PendEv]; have := ih hp.2; omega
   | mu hok =>
-      simp only [PendEv, Co.pend, Co.pend_psubst (VarOnly.one _) _ hok]; omega
+      simp only [PendEv, Co.pend, Co.mskel, CoMSkel.pend, Co.pend_psubst (VarOnly.one _) _ hok]; omega
   | upStart | downStart | convSelStart | convSnglStart =>
-      simp only [PendEv, Co.pend, PendEv_toEv]; omega
-  | typ | upTyp | downTyp | fix _ | upSeal _ | boxStart | boxObj _ | boxTyp =>
+      simp only [PendEv, Co.pend, Co.mskel, CoMSkel.pend, PendEv_toEv, PathCo.pend]; omega
+  | typ | distLPair | distLBoth | upTyp | downTyp | fix _ | upSeal _ | boxStart | boxObj _ | boxTyp =>
       simp [PureEv, PureK, PureView, PureWrap] at hp
-  | boxSubj _ _ | boxEv _ _ => simp [PureEv] at hp
-  | _ => simp only [PendEv, Co.pend, PendView, Wrap.stored] at *; omega
+  | distLCtx _ _ | distLInl | distLInr | boxSubj _ _ | boxEv _ _ => simp [PureEv] at hp
+  | _ => simp only [PendEv, Co.pend, Co.mskel, CoMSkel.pend, PendView, Wrap.stored] at *; omega
 
-abbrev LexEv : (Nat × List Nat × Nat) → (Nat × List Nat × Nat) → Prop :=
-  Prod.Lex (· < ·) (Prod.Lex PolyLt (· < ·))
+theorem Step.typShift_le {O : StoreOracle s} {e e' : Ev s} (st : Step O e e') :
+    e'.typShift ≤ e.typShift := by
+  induction st with
+  | appCtx _ ih | upSubj _ ih | downSubj _ ih | boxSubj _ ih =>
+      simp only [Ev.typShift]; omega
+  | projCtx _ ih | fldICtx _ ih | selSCtx _ ih | convSubj _ ih =>
+      simp only [Ev.typShift]; exact ih
+  | snglL _ _ | convEv _ _ => exact Nat.le_refl _
+  | bothL _ ih | bothR _ ih | distLCtx _ ih =>
+      simp only [Ev.typShift]; omega
+  | @upEv ev ev' _ _ st' ih | @downEv ev ev' _ _ st' ih | @boxEv ev ev' _ _ _ st' ih =>
+      simp only [Ev.typShift]
+      by_cases hp : PureEv ev = true
+      · have hp' := PureEv_step st' hp; simp only [hp, hp', ↓reduceIte]; exact Nat.le_refl _
+      · by_cases hp' : PureEv ev' = true
+        · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; omega
+        · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; omega
+  | @mu w c hok =>
+      simp only [Ev.typShift, Co.typShift, Co.mskel, CoMSkel.typShift]
+      have := Co.typShift_psubst (VarOnly.one w.loc) c hok
+      simp only [Co.typShift] at this; omega
+  | projFld =>
+      simp only [Ev.typShift, View.typShift, Wrap.typShift]
+      cases hu : UnderPair _ with
+      | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact Nat.le_refl _
+      | true => simp only [↓reduceIte, Co.typShift_of_UnderPair _ hu]; omega
+  | upStart | downStart | boxStart =>
+      simp only [Ev.typShift, Co.typShift, Co.mskel, CoMSkel.typShift, PureEv_toEv, Ev.typShift_toEv, PathCo.typShift]; omega
+  | upTyp | downTyp | boxTyp =>
+      simp only [Ev.typShift, View.typShift, Wrap.typShift, PureEv, PureView, PureWrap,
+        Bool.false_and, Bool.false_eq_true, ↓reduceIte, Co.typShift, Co.mskel, CoMSkel.typShift]
+      split <;> omega
+  | fix hs =>
+      simp only [Ev.typShift, Co.typShift, Co.mskel, CoMSkel.typShift]
+      have h0 := Co.typShift_of_SpineSafe (SpineSafe_subst0 hs)
+      simp only [Co.typShift] at h0; omega
+  | _ =>
+      simp only [Ev.typShift, View.typShift, Wrap.typShift, Co.elimShift, Co.typShift, Co.mskel, CoMSkel.typShift,
+        PureEv, PureView, ↓reduceIte]
+      omega
 
-def Ev.nlex (e : Ev s) : Nat × List Nat × Nat := (ElimEv e, Poly.norm (PolyEv e), PendEv e)
+/-! ### Constructive `< ω^ω × ω^ω × ω` lexicographic measure (`EPolyEv`, `PolyEv`, `PendEv`) -/
+
+abbrev LexEv : (List Nat × List Nat × Nat) → (List Nat × List Nat × Nat) → Prop :=
+  Prod.Lex PolyLt (Prod.Lex PolyLt (· < ·))
+
+def Ev.nlex (e : Ev s) : List Nat × List Nat × Nat :=
+  (Poly.norm (EPolyEv e), Poly.norm (PolyEv e), PendEv e)
 
 theorem lexEv_wf : WellFounded LexEv :=
-  (Prod.lex Nat.lt_wfRel (Prod.lex ⟨PolyLt, polyLt_wf⟩ Nat.lt_wfRel)).wf
+  (Prod.lex ⟨PolyLt, polyLt_wf⟩ (Prod.lex ⟨PolyLt, polyLt_wf⟩ Nat.lt_wfRel)).wf
 
-theorem lexEv_left {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat} (h : a1 < a2) :
-    LexEv (a1, b1, c1) (a2, b2, c2) := Prod.Lex.left _ _ h
+theorem lexEv_left_norm {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat} (h : PolyLt a1 a2) :
+    LexEv (Poly.norm a1, b1, c1) (Poly.norm a2, b2, c2) :=
+  Prod.Lex.left _ _
+    (h.congr (fun i => (Poly.getD_norm a1 i).symm) (fun i => (Poly.getD_norm a2 i).symm))
 
-theorem lexEv_mid_norm {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat}
-    (h1 : a1 = a2) (h2 : PolyLt b1 b2) :
-    LexEv (a1, Poly.norm b1, c1) (a2, Poly.norm b2, c2) := by
-  subst h1
+theorem lexEv_mid_norm {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat}
+    (h1 : PolyEq a1 a2) (h2 : PolyLt b1 b2) :
+    LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2) := by
+  rw [Poly.norm_eq_of_eq h1]
   exact Prod.Lex.right _ (Prod.Lex.left _ _
     (h2.congr (fun i => (Poly.getD_norm b1 i).symm) (fun i => (Poly.getD_norm b2 i).symm)))
 
-theorem lexEv_right_eq {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat}
-    (h1 : a1 = a2) (h2 : PolyEq b1 b2) (h3 : c1 < c2) :
-    LexEv (a1, Poly.norm b1, c1) (a2, Poly.norm b2, c2) := by
-  subst h1; rw [Poly.norm_eq_of_eq h2]; exact Prod.Lex.right _ (Prod.Lex.right _ h3)
+theorem lexEv_right_eq {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat}
+    (h1 : PolyEq a1 a2) (h2 : PolyEq b1 b2) (h3 : c1 < c2) :
+    LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2) := by
+  rw [Poly.norm_eq_of_eq h1, Poly.norm_eq_of_eq h2]
+  exact Prod.Lex.right _ (Prod.Lex.right _ h3)
 
-private theorem lexEv_cases_raw {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat}
+theorem lexEv_le_right {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat}
+    (h1 : PolyLe a1 a2) (h2 : PolyEq b1 b2) (h3 : c1 < c2) :
+    LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2) := by
+  rcases h1 with hlt | heq
+  · exact lexEv_left_norm hlt
+  · exact lexEv_right_eq heq h2 h3
+
+private theorem lexEv_cases_raw {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat}
     (h : LexEv (a1, b1, c1) (a2, b2, c2)) :
-    a1 < a2 ∨ (a1 = a2 ∧ PolyLt b1 b2) ∨ (a1 = a2 ∧ b1 = b2 ∧ c1 < c2) := by
+    PolyLt a1 a2 ∨ (a1 = a2 ∧ PolyLt b1 b2) ∨ (a1 = a2 ∧ b1 = b2 ∧ c1 < c2) := by
   cases h with
   | left _ _ hlt => exact .inl hlt
   | right _ h2 =>
@@ -1136,129 +1277,161 @@ private theorem lexEv_cases_raw {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat}
       | left _ _ hlt => exact .inr (.inl ⟨rfl, hlt⟩)
       | right _ hlt => exact .inr (.inr ⟨rfl, rfl, hlt⟩)
 
-private theorem lexEv_cases_norm {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat}
-    (h : LexEv (a1, Poly.norm b1, c1) (a2, Poly.norm b2, c2)) :
-    a1 < a2 ∨ (a1 = a2 ∧ PolyLt b1 b2) ∨ (a1 = a2 ∧ PolyEq b1 b2 ∧ c1 < c2) := by
+private theorem lexEv_cases_norm {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat}
+    (h : LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2)) :
+    PolyLt a1 a2 ∨ (PolyEq a1 a2 ∧ PolyLt b1 b2) ∨ (PolyEq a1 a2 ∧ PolyEq b1 b2 ∧ c1 < c2) := by
   rcases lexEv_cases_raw h with h1 | ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
-  · exact .inl h1
-  · exact .inr (.inl ⟨h1, h2.congr (Poly.getD_norm b1) (Poly.getD_norm b2)⟩)
-  · exact .inr (.inr ⟨h1, fun i => by rw [← Poly.getD_norm b1 i, ← Poly.getD_norm b2 i, h2], h3⟩)
+  · exact .inl (h1.congr (Poly.getD_norm a1) (Poly.getD_norm a2))
+  · exact .inr (.inl ⟨fun i => by rw [← Poly.getD_norm a1 i, ← Poly.getD_norm a2 i, h1],
+      h2.congr (Poly.getD_norm b1) (Poly.getD_norm b2)⟩)
+  · exact .inr (.inr ⟨fun i => by rw [← Poly.getD_norm a1 i, ← Poly.getD_norm a2 i, h1],
+      fun i => by rw [← Poly.getD_norm b1 i, ← Poly.getD_norm b2 i, h2], h3⟩)
 
-private theorem lexEv_add_right {a1 a2 c1 c2 da dc : Nat} {b1 b2 db : List Nat}
-    (h : LexEv (a1, Poly.norm b1, c1) (a2, Poly.norm b2, c2)) :
-    LexEv (a1 + da, Poly.norm (Poly.add b1 db), c1 + dc)
-          (a2 + da, Poly.norm (Poly.add b2 db), c2 + dc) := by
+private theorem lexEv_shift_add_right {a1 a2 b1 b2 db da1 da2 : List Nat} {c1 c2 dc k : Nat}
+    (h : LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2))
+    (hda : PolyLe da1 da2) :
+    LexEv (Poly.norm (Poly.add (Poly.shift k a1) da1), Poly.norm (Poly.add b1 db), c1 + dc)
+          (Poly.norm (Poly.add (Poly.shift k a2) da2), Poly.norm (Poly.add b2 db), c2 + dc) := by
   rcases lexEv_cases_norm h with h1 | ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
-  · exact lexEv_left (by omega)
-  · exact lexEv_mid_norm (by omega) (h2.add_right db)
-  · exact lexEv_right_eq (by omega) (fun i => by rw [Poly.getD_add, Poly.getD_add, h2 i]) (by omega)
+  · exact lexEv_left_norm ((h1.shift k).add_lt_le hda)
+  · rcases hda with hlt | heq
+    · exact lexEv_left_norm ((PolyLe.of_eq h1.shift).add_le_lt hlt)
+    · exact lexEv_mid_norm (PolyEq.add_congr h1.shift heq) (h2.add_right db)
+  · rcases hda with hlt | heq
+    · exact lexEv_left_norm ((PolyLe.of_eq h1.shift).add_le_lt hlt)
+    · exact lexEv_right_eq (PolyEq.add_congr h1.shift heq) (PolyEq.add_congr h2 (PolyEq.refl db)) (by omega)
 
-private theorem lexEv_add_left {a1 a2 c1 c2 da dc : Nat} {b1 b2 db : List Nat}
-    (h : LexEv (a1, Poly.norm b1, c1) (a2, Poly.norm b2, c2)) :
-    LexEv (da + a1, Poly.norm (Poly.add db b1), dc + c1)
-          (da + a2, Poly.norm (Poly.add db b2), dc + c2) := by
+private theorem lexEv_shift_add_left {a1 a2 b1 b2 db da1 da2 : List Nat} {c1 c2 dc k : Nat}
+    (h : LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2))
+    (hda : PolyLe da1 da2) :
+    LexEv (Poly.norm (Poly.add da1 (Poly.shift k a1)), Poly.norm (Poly.add db b1), dc + c1)
+          (Poly.norm (Poly.add da2 (Poly.shift k a2)), Poly.norm (Poly.add db b2), dc + c2) := by
   rcases lexEv_cases_norm h with h1 | ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
-  · exact lexEv_left (by omega)
-  · exact lexEv_mid_norm (by omega) (h2.add_left db)
-  · exact lexEv_right_eq (by omega) (fun i => by rw [Poly.getD_add, Poly.getD_add, h2 i]) (by omega)
+  · exact lexEv_left_norm (hda.add_le_lt (h1.shift k))
+  · rcases hda with hlt | heq
+    · exact lexEv_left_norm (hlt.add_lt_le (PolyLe.of_eq h1.shift))
+    · exact lexEv_mid_norm (PolyEq.add_congr heq h1.shift) (h2.add_left db)
+  · rcases hda with hlt | heq
+    · exact lexEv_left_norm (hlt.add_lt_le (PolyLe.of_eq h1.shift))
+    · exact lexEv_right_eq (PolyEq.add_congr heq h1.shift) (PolyEq.add_congr (PolyEq.refl db) h2) (by omega)
 
-private theorem lexEv_projCtx {a1 a2 c1 c2 : Nat} {b1 b2 : List Nat}
-    (h : LexEv (a1, Poly.norm b1, c1) (a2, Poly.norm b2, c2)) :
-    LexEv (a1, Poly.norm (Poly.shift2 b1), c1 + 1)
-          (a2, Poly.norm (Poly.shift2 b2), c2 + 1) := by
+private theorem lexEv_projCtx {a1 a2 b1 b2 : List Nat} {c1 c2 : Nat}
+    (h : LexEv (Poly.norm a1, Poly.norm b1, c1) (Poly.norm a2, Poly.norm b2, c2)) :
+    LexEv (Poly.norm a1, Poly.norm (Poly.shift2 b1), c1 + 1)
+          (Poly.norm a2, Poly.norm (Poly.shift2 b2), c2 + 1) := by
   rcases lexEv_cases_norm h with h1 | ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
-  · exact lexEv_left h1
+  · exact lexEv_left_norm h1
   · exact lexEv_mid_norm h1 h2.shift2
   · exact lexEv_right_eq h1 (fun i => by
       cases i with | zero => rfl | succ i1 => cases i1 with | zero => rfl | succ i2 => exact h2 i2) (by omega)
 
 private theorem lexEv_ev_gen {O : StoreOracle s} {ev ev' : Ev s}
-    (a p q : Nat) (b : List Nat) (st' : Step O ev ev') (ih : LexEv ev'.nlex ev.nlex) :
-    LexEv (a + (if PureEv ev' then 0 else ElimEv ev'),
+    (a1 a2 : List Nat) (ha : PolyLe a1 a2) (k : Nat) (b : List Nat) (p q : Nat)
+    (st' : Step O ev ev') (ih : LexEv ev'.nlex ev.nlex) :
+    LexEv (Poly.norm (Poly.add a1 (if PureEv ev' then [] else Poly.shift k (EPolyEv ev'))),
            Poly.norm (Poly.add b (if PureEv ev' then [] else PolyEv ev')),
            p + PendEv ev' + q)
-          (a + (if PureEv ev then 0 else ElimEv ev),
+          (Poly.norm (Poly.add a2 (if PureEv ev then [] else Poly.shift k (EPolyEv ev))),
            Poly.norm (Poly.add b (if PureEv ev then [] else PolyEv ev)),
            p + PendEv ev + q) := by
   by_cases hp : PureEv ev = true
   · have hp' := PureEv_step st' hp
     have hlt := Step.pend_lt_of_pure st' hp
     simp only [hp, hp', ↓reduceIte]
-    exact lexEv_right_eq rfl (PolyEq.refl _) (by omega)
+    exact lexEv_le_right (ha.add_right []) (PolyEq.refl _) (by omega)
   · by_cases hp' : PureEv ev' = true
     · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]
-      rcases Nat.eq_zero_or_pos (ElimEv ev) with hE | hE
-      · cases hz : Poly.isZero (PolyEv ev) with
+      rcases ha with hlt | heq
+      · exact lexEv_left_norm (hlt.add_lt_le (PolyLe.zero_le _))
+      · cases hzE : Poly.isZero (EPolyEv ev) with
         | false =>
-            exact lexEv_mid_norm (by omega) ((Poly.lt_of_isZero_false _ hz).add_left b)
+            exact lexEv_left_norm ((PolyLe.of_eq heq).add_le_lt ((Poly.lt_of_isZero_false _ hzE).shift k |>.congr (PolyEq.shift_nil k) (PolyEq.refl _)))
         | true =>
-            have h0 : PolyEq (PolyEv ev) [] := (Poly.isZero_iff _).mp hz
-            have hc := lexEv_cases_norm
-              (show LexEv (ElimEv ev', Poly.norm (PolyEv ev'), PendEv ev')
-                          (ElimEv ev, Poly.norm (PolyEv ev), PendEv ev) from ih)
-            rcases hc with h | ⟨_, h⟩ | ⟨_, _, h⟩
-            · exact absurd h (by omega)
-            · exact absurd h (PolyLt.not_lt_zero h0)
-            · exact lexEv_right_eq (by omega)
-                (fun i => by rw [Poly.getD_add, Poly.getD_add, h0 i]) (by omega)
-      · exact lexEv_left (by omega)
+            have hE0 : PolyEq (EPolyEv ev) [] := (Poly.isZero_iff _).mp hzE
+            have hAeq : PolyEq (Poly.add a1 []) (Poly.add a2 (Poly.shift k (EPolyEv ev))) :=
+              PolyEq.add_congr heq (PolyEq.symm (hE0.shift.trans (PolyEq.shift_nil k)))
+            cases hzP : Poly.isZero (PolyEv ev) with
+            | false =>
+                exact lexEv_mid_norm hAeq ((Poly.lt_of_isZero_false _ hzP).add_left b)
+            | true =>
+                have hP0 : PolyEq (PolyEv ev) [] := (Poly.isZero_iff _).mp hzP
+                have hc := lexEv_cases_norm
+                  (show LexEv (Poly.norm (EPolyEv ev'), Poly.norm (PolyEv ev'), PendEv ev')
+                              (Poly.norm (EPolyEv ev), Poly.norm (PolyEv ev), PendEv ev) from ih)
+                rcases hc with h | ⟨_, h⟩ | ⟨_, _, h⟩
+                · exact absurd h (PolyLt.not_lt_zero hE0)
+                · exact absurd h (PolyLt.not_lt_zero hP0)
+                · exact lexEv_right_eq hAeq
+                    (PolyEq.add_congr (PolyEq.refl b) hP0.symm) (by omega)
     · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]
-      have hc := lexEv_cases_norm
-        (show LexEv (ElimEv ev', Poly.norm (PolyEv ev'), PendEv ev')
-                    (ElimEv ev, Poly.norm (PolyEv ev), PendEv ev) from ih)
-      rcases hc with h | ⟨h1, h⟩ | ⟨h1, h2, h⟩
-      · exact lexEv_left (by omega)
-      · exact lexEv_mid_norm (by omega) (h.add_left b)
-      · exact lexEv_right_eq (by omega)
-          (fun i => by rw [Poly.getD_add, Poly.getD_add, h2 i]) (by omega)
+      have h := lexEv_shift_add_left (da1 := a1) (da2 := a2) (db := b) (dc := p) (k := k) ih ha
+      rcases lexEv_cases_norm h with h1 | ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
+      · exact lexEv_left_norm h1
+      · exact lexEv_mid_norm h1 h2
+      · exact lexEv_right_eq h1 h2 (by omega)
 
 private theorem lexEv_snglL {O : StoreOracle s} {e1 e1' e2 : Ev s}
     (st' : Step O e1 e1') (ih : LexEv e1'.nlex e1.nlex) :
     LexEv (Ev.sngl e1' e2).nlex (Ev.sngl e1 e2).nlex := by
-  have h := lexEv_ev_gen (ElimEv e2) (PendEv e2) 1 (PolyEv e2) st' ih
-  have ha1 : (if PureEv e1' = true then 0 else ElimEv e1') + ElimEv e2 =
-      ElimEv e2 + (if PureEv e1' = true then 0 else ElimEv e1') := Nat.add_comm _ _
-  have ha2 : (if PureEv e1 = true then 0 else ElimEv e1) + ElimEv e2 =
-      ElimEv e2 + (if PureEv e1 = true then 0 else ElimEv e1) := Nat.add_comm _ _
-  have hb1 : Poly.norm (Poly.add (if PureEv e1' = true then [] else PolyEv e1') (PolyEv e2)) =
+  have h := lexEv_ev_gen (EPolyEv e2) (EPolyEv e2) (PolyLe.refl _) 0 (PolyEv e2) (PendEv e2) 1 st' ih
+  simp only [Poly.shift] at h
+  simp only [Ev.nlex, EPolyEv, PolyEv, PendEv]
+  have h1 : Poly.norm (Poly.add (if PureEv e1' = true then [] else EPolyEv e1') (EPolyEv e2)) =
+      Poly.norm (Poly.add (EPolyEv e2) (if PureEv e1' = true then [] else EPolyEv e1')) :=
+    Poly.norm_eq_of_eq (PolyEq.add_comm _ _)
+  have h2 : Poly.norm (Poly.add (if PureEv e1 = true then [] else EPolyEv e1) (EPolyEv e2)) =
+      Poly.norm (Poly.add (EPolyEv e2) (if PureEv e1 = true then [] else EPolyEv e1)) :=
+    Poly.norm_eq_of_eq (PolyEq.add_comm _ _)
+  have h3 : Poly.norm (Poly.add (if PureEv e1' = true then [] else PolyEv e1') (PolyEv e2)) =
       Poly.norm (Poly.add (PolyEv e2) (if PureEv e1' = true then [] else PolyEv e1')) :=
-    Poly.norm_eq_of_eq (fun i => by rw [Poly.getD_add, Poly.getD_add]; exact Nat.add_comm _ _)
-  have hb2 : Poly.norm (Poly.add (if PureEv e1 = true then [] else PolyEv e1) (PolyEv e2)) =
+    Poly.norm_eq_of_eq (PolyEq.add_comm _ _)
+  have h4 : Poly.norm (Poly.add (if PureEv e1 = true then [] else PolyEv e1) (PolyEv e2)) =
       Poly.norm (Poly.add (PolyEv e2) (if PureEv e1 = true then [] else PolyEv e1)) :=
-    Poly.norm_eq_of_eq (fun i => by rw [Poly.getD_add, Poly.getD_add]; exact Nat.add_comm _ _)
-  have hc1 : PendEv e1' + PendEv e2 + 1 = PendEv e2 + PendEv e1' + 1 := by omega
-  have hc2 : PendEv e1 + PendEv e2 + 1 = PendEv e2 + PendEv e1 + 1 := by omega
-  simp only [Ev.nlex, ElimEv, PolyEv, PendEv]
-  rw [ha1, ha2, hb1, hb2, hc1, hc2]
+    Poly.norm_eq_of_eq (PolyEq.add_comm _ _)
+  rw [h1, h2, h3, h4, show PendEv e1' + PendEv e2 + 1 = PendEv e2 + PendEv e1' + 1 by omega,
+    show PendEv e1 + PendEv e2 + 1 = PendEv e2 + PendEv e1 + 1 by omega]
   exact h
 
 private theorem lexEv_top (w : View s) :
     LexEv (Ev.ret (.bare w.loc)).nlex (Ev.app (.ret w) .top).nlex := by
-  simp only [Ev.nlex, ElimEv, ElimCo, ElimView, PolyEv, PolyCo, PolyView, PendEv, Co.pend,
-    PendView, Nat.add_zero]
-  rcases Nat.eq_zero_or_pos (ElimView w) with hE | hE
-  · cases hz : Poly.isZero (PolyView w) with
-    | false =>
-        refine lexEv_mid_norm (by omega) ?_
-        exact (Poly.lt_of_isZero_false _ hz).congr (PolyEq.refl _)
-          (fun i => by rw [Poly.getD_add]; simp)
-    | true =>
-        have h0 : PolyEq (PolyView w) [] := (Poly.isZero_iff _).mp hz
-        exact lexEv_right_eq (by omega) (fun i => by rw [Poly.getD_add, h0 i]; rfl) (by omega)
-  · exact lexEv_left (by omega)
+  simp only [Ev.nlex, EPolyEv, EPolyView, Co.elimShift, EPolyCo, PolyCo, Co.pend, Co.mskel,
+    CoMSkel.elimShift, CoMSkel.epoly, PolyEv, PolyView, CoMSkel.poly, PendEv, PendView, CoMSkel.pend, Poly.shift]
+  cases hzE : Poly.isZero (EPolyView w) with
+  | false =>
+      have heq : PolyEq (Poly.add (EPolyView w) (Poly.shift (Ev.typShift (.ret w)) [])) (EPolyView w) :=
+        (PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _)
+      exact lexEv_left_norm ((Poly.lt_of_isZero_false _ hzE).congr (PolyEq.refl _) heq.symm)
+  | true =>
+      have hz0 : PolyEq [] (EPolyView w) := fun i => ((Poly.isZero_iff _).mp hzE i).symm
+      have heq : PolyEq (Poly.add (EPolyView w) (Poly.shift (Ev.typShift (.ret w)) [])) (EPolyView w) :=
+        (PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _)
+      have hE0 : PolyEq [] (Poly.add (EPolyView w) (Poly.shift (Ev.typShift (.ret w)) [])) :=
+        hz0.trans heq.symm
+      cases hzP : Poly.isZero (PolyView w) with
+      | false =>
+          exact lexEv_mid_norm hE0 ((Poly.lt_of_isZero_false _ hzP).congr (PolyEq.refl _) (PolyEq.add_nil_right _).symm)
+      | true =>
+          have hP0 : PolyEq [] (Poly.add (PolyView w) []) :=
+            PolyEq.trans (fun i => ((Poly.isZero_iff _).mp hzP i).symm) (PolyEq.add_nil_right _).symm
+          exact lexEv_right_eq hE0 hP0 (by omega)
 
 private theorem lexEv_projFld (a : Label) (c : Co s 0) (w : View s) :
     LexEv (Ev.app (.proj (.ret w) a) c).nlex
           (Ev.proj (.ret (.wrap (.fld a c) w)) a).nlex := by
-  simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, PolyEv, PolyView, PolyWrap, PendEv,
+  simp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, PolyEv, PolyView, PolyWrap, PendEv,
     PendView, Wrap.stored]
   cases hu : UnderPair c with
   | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
-      exact lexEv_left (by omega)
+      refine lexEv_left_norm ?_
+      have h1 : PolyLt [] [1] := PolyLt.zero_lt_one
+      exact (h1.add_left (Poly.shift w.typShift (EPolyCo c))).add_left (Poly.shift c.elimShift (EPolyView w))
+        |>.congr (PolyEq.add_congr (PolyEq.refl _) (PolyEq.add_nil_right _)) (PolyEq.refl _)
   | true =>
-      simp only [↓reduceIte, ElimCo_of_UnderPair c hu, Nat.zero_add, Nat.add_zero]
-      refine lexEv_mid_norm rfl ?_
+      simp only [↓reduceIte, Co.elimShift_of_UnderPair c hu, EPolyCo_of_UnderPair c hu, Poly.shift]
+      have hE : PolyEq (Poly.add (EPolyView w) (Poly.shift w.typShift [])) (EPolyView w) :=
+        (PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _)
+      refine lexEv_mid_norm hE ?_
       have h1 : PolyLt (PolyCo c) [0, 0, 1] := PolyLt.of_bound2 (PolyBound2_of_UnderPair c hu)
       have h2 := h1.add_left (Poly.shift2 (PolyView w))
       refine h2.congr (PolyEq.refl _) (fun i => ?_)
@@ -1282,135 +1455,588 @@ private theorem lexEv_projFld (a : Label) (c : Co s 0) (w : View s) :
 
 private theorem lexEv_projFldI (p : Path s) (a : Label) (w : View s) :
     LexEv (Ev.ret w).nlex (Ev.proj (.ret (.fldI p a w)) a).nlex := by
-  simp only [Ev.nlex, ElimEv, ElimView, PolyEv, PolyView, PendEv, PendView]
+  simp only [Ev.nlex, EPolyEv, EPolyView, PolyEv, PolyView, PendEv, PendView]
   cases hz : Poly.isZero (PolyView w) with
-  | false => exact lexEv_mid_norm rfl (Poly.lt_shift2_of_isZero_false _ hz)
+  | false => exact lexEv_mid_norm (PolyEq.refl _) (Poly.lt_shift2_of_isZero_false _ hz)
   | true =>
       have h0 : ∀ i, (PolyView w).getD i 0 = 0 := (Poly.isZero_iff _).mp hz
-      refine lexEv_right_eq rfl (fun i => ?_) (by omega)
+      refine lexEv_right_eq (PolyEq.refl _) (fun i => ?_) (by omega)
       rw [h0 i, Poly.getD_shift2]
       cases i with | zero => rfl | succ i1 => cases i1 with | zero => rfl | succ i2 => exact (h0 i2).symm
 
-/-- **Every `Step` strictly decreases `(ElimEv, Poly.norm PolyEv, PendEv)` — with NO typing assumption!** -/
+private theorem lexEv_distLPair (c1 c2 : Co s 0) (w : View s) :
+    LexEv (Ev.distL (.app (.ret w) c1) (.app (.ret w) c2)).nlex
+          (Ev.app (.ret (.wrap (.pair c1 c2) w)) .distL).nlex := by
+  dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift]
+  refine lexEv_left_norm ?_
+  have hw : PolyLe (Poly.add (Poly.shift c1.elimShift (EPolyView w)) (Poly.shift c2.elimShift (EPolyView w)))
+      (Poly.shift 1 (Poly.shift (max c1.elimShift c2.elimShift) (EPolyView w))) := by
+    rw [Poly.shift_add_exp, Nat.add_comm 1]
+    exact Poly.add_shift_le_shift_succ c1.elimShift c2.elimShift (EPolyView w)
+  have hc : PolyLe (Poly.add (Poly.shift w.typShift (EPolyCo c1)) (Poly.shift w.typShift (EPolyCo c2)))
+      (Poly.shift 1 (Poly.shift w.typShift (Poly.add (EPolyCo c1) (EPolyCo c2)))) :=
+    (PolyLe.of_eq (PolyEq.shift_add w.typShift (EPolyCo c1) (EPolyCo c2)).symm).trans (Poly.le_shift1 _)
+  have h12 : PolyLt [1] (Poly.shift (w.typShift + max c1.typShift c2.typShift) [2]) :=
+    PolyLt.one_lt_two.lt_of_lt_of_le (Poly.shift_mono_exp (Nat.zero_le _) [2])
+  have hsum := h12.add_lt_le (PolyLe.add_add hw hc)
+  refine hsum.congr ?_ ?_
+  · intro i; simp only [Poly.getD_add]; omega
+  · intro i
+    change (Poly.add (Poly.shift (w.typShift + max c1.typShift c2.typShift) [2])
+      (Poly.add (Poly.shift 1 (Poly.shift (max c1.elimShift c2.elimShift) (EPolyView w)))
+        (Poly.shift 1 (Poly.shift w.typShift (Poly.add (EPolyCo c1) (EPolyCo c2)))))).getD i 0 =
+      (Poly.add (Poly.shift 1 (Poly.add (Poly.shift (max c1.elimShift c2.elimShift) (EPolyView w))
+        (Poly.shift w.typShift (Poly.add (EPolyCo c1) (EPolyCo c2)))))
+        (Poly.shift (w.typShift + max c1.typShift c2.typShift) [2])).getD i 0
+    simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+
+private theorem lexEv_upTyp (w w' : View s) (A : Label) (c d : Co s 0) :
+    LexEv (Ev.app (.up (.ret w) A (.ret w')) d).nlex
+          (Ev.up (.ret w) A (.ret (.wrap (.typ A c d) w'))).nlex := by
+  simp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift,
+    PureEv, PureView, PureWrap, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  refine lexEv_left_norm ?_
+  let p := if PureView w' = true then 0 else w'.typShift
+  have hp_le : p ≤ w'.typShift := by dsimp only [p]; split <;> omega
+  have hEw : PolyLe (Poly.shift d.elimShift (Poly.shift p (EPolyView w)))
+      (Poly.shift (w'.typShift + (c.elimShift + d.elimShift + c.typShift + d.typShift)) (EPolyView w)) := by
+    rw [Poly.shift_add_exp]
+    exact Poly.shift_mono_exp (by omega) _
+  have h1 : PolyLe (Poly.shift d.elimShift [1])
+      (Poly.shift w.typShift (Poly.shift (d.elimShift + c.typShift) [1])) := by
+    rw [Poly.shift_add_exp]
+    exact Poly.shift_mono_exp (by omega) _
+  have hEw' : PolyLe (Poly.shift d.elimShift (if PureView w' = true then [] else Poly.shift w.typShift (EPolyView w')))
+      (Poly.shift w.typShift (Poly.shift (d.elimShift + c.typShift) (EPolyView w'))) := by
+    cases PureView w' with
+    | true =>
+        simp only [↓reduceIte]
+        exact (PolyLe.of_eq (PolyEq.shift_nil _)).trans (PolyLe.zero_le _)
+    | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Poly.shift_add_exp]
+        exact Poly.shift_mono_exp (by omega) _
+  have hEd : PolyLe (Poly.shift (w.typShift + p) (EPolyCo d))
+      (Poly.shift w.typShift (Poly.shift w'.typShift (Poly.add (EPolyCo c) (EPolyCo d)))) := by
+    rw [Poly.shift_add_exp]
+    exact (Poly.shift_mono_exp (by omega) _).trans
+      ((PolyLe.le_add_left (EPolyCo c) (EPolyCo d)).shift _)
+  have hlt : PolyLt [] (Poly.add [1] (Poly.shift w.typShift [1])) :=
+    PolyLt.zero_lt_one.lt_of_lt_of_le (PolyLe.le_add_right _ _)
+  have hcomb := (PolyLe.add_add hEw (PolyLe.add_add h1 (PolyLe.add_add hEw' hEd))).add_le_lt hlt
+  refine hcomb.congr ?_ ?_
+  · intro i; dsimp only [p]; simp only [Poly.getD_add, Poly.getD_shift_add, List.getD_nil]; omega
+  · intro i; simp only [Poly.getD_add, Poly.getD_shift_add, Poly.shift_add_exp]; omega
+
+private theorem lexEv_downTyp (w w' : View s) (A : Label) (c d : Co s 0) :
+    LexEv (Ev.down (.app (.ret w) c) A (.ret w')).nlex
+          (Ev.down (.ret w) A (.ret (.wrap (.typ A c d) w'))).nlex := by
+  simp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift,
+    PureEv, PureView, PureWrap, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  refine lexEv_left_norm ?_
+  let p := if PureView w' = true then 0 else w'.typShift
+  have hp_le : p ≤ w'.typShift := by dsimp only [p]; split <;> omega
+  have hEw : PolyLe (Poly.shift p (Poly.shift c.elimShift (EPolyView w)))
+      (Poly.shift (w'.typShift + (c.elimShift + d.elimShift + c.typShift + d.typShift)) (EPolyView w)) := by
+    rw [Poly.shift_add_exp]; exact Poly.shift_mono_exp (by omega) _
+  have hEc : PolyLe (Poly.shift p (Poly.shift w.typShift (EPolyCo c)))
+      (Poly.shift w.typShift (Poly.shift w'.typShift (Poly.add (EPolyCo c) (EPolyCo d)))) := by
+    rw [Poly.shift_add_exp, Poly.shift_add_exp]
+    exact (Poly.shift_mono_exp (by omega) _).trans
+      ((PolyLe.le_add_right (EPolyCo c) (EPolyCo d)).shift _)
+  have hEw' : PolyLe (if PureView w' = true then [] else Poly.shift (w.typShift + c.typShift) (EPolyView w'))
+      (Poly.shift w.typShift (Poly.shift (d.elimShift + c.typShift) (EPolyView w'))) := by
+    cases PureView w' with
+    | true => simp only [↓reduceIte]; exact PolyLe.zero_le _
+    | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Poly.shift_add_exp]
+        exact Poly.shift_mono_exp (by omega) _
+  have hlt : PolyLt [] (Poly.add (Poly.shift w.typShift (Poly.shift (d.elimShift + c.typShift) [1]))
+      (Poly.shift w.typShift [1])) :=
+    (PolyLt.zero_lt_shift_one _).lt_of_lt_of_le (PolyLe.le_add_left _ _)
+  have hcomb := (PolyLe.add_add hEw (PolyLe.add_add hEc hEw')).add_le_lt hlt
+  refine hcomb.congr ?_ ?_
+  · intro i; dsimp only [p]; simp only [Poly.getD_add, Poly.getD_shift_add, List.getD_nil]; omega
+  · intro i; simp only [Poly.getD_add, Poly.getD_shift_add, Poly.shift_add_exp]; omega
+
+private theorem lexEv_boxTyp (w w' : View s) (A : Label) (c c' d' : Co s 0) :
+    LexEv (Ev.box (.ret w) A (.seq c c') (.ret w')).nlex
+          (Ev.box (.ret w) A c (.ret (.wrap (.typ A c' d') w'))).nlex := by
+  simp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift,
+    PureEv, PureView, PureWrap, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  refine lexEv_left_norm ?_
+  let p := if PureView w' = true then 0 else w'.typShift
+  have hp_le : p ≤ w'.typShift := by dsimp only [p]; split <;> omega
+  have hEw : PolyLe (Poly.shift (c.elimShift + c'.elimShift + p) (EPolyView w))
+      (Poly.shift (c.elimShift + (w'.typShift + (c'.elimShift + d'.elimShift + c'.typShift + d'.typShift))) (EPolyView w)) :=
+    Poly.shift_mono_exp (by omega) _
+  have hEc : PolyLe (Poly.shift (w.typShift + p) (Poly.shift c'.elimShift (EPolyCo c)))
+      (Poly.shift (w.typShift + (w'.typShift + (c'.elimShift + d'.elimShift + c'.typShift + d'.typShift))) (EPolyCo c)) := by
+    rw [Poly.shift_add_exp]; exact Poly.shift_mono_exp (by omega) _
+  have hEc' : PolyLe (Poly.shift (w.typShift + p) (Poly.shift c.typShift (EPolyCo c')))
+      (Poly.shift (w.typShift + c.typShift) (Poly.shift w'.typShift (Poly.add (EPolyCo c') (EPolyCo d')))) := by
+    rw [Poly.shift_add_exp, Poly.shift_add_exp]
+    exact (Poly.shift_mono_exp (by omega) _).trans
+      ((PolyLe.le_add_right (EPolyCo c') (EPolyCo d')).shift _)
+  have hEw' : PolyLe (if PureView w' = true then [] else Poly.shift (w.typShift + (c.typShift + c'.typShift)) (EPolyView w'))
+      (Poly.shift (w.typShift + c.typShift) (Poly.shift (d'.elimShift + c'.typShift) (EPolyView w'))) := by
+    cases PureView w' with
+    | true => simp only [↓reduceIte]; exact PolyLe.zero_le _
+    | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Poly.shift_add_exp]
+        exact Poly.shift_mono_exp (by omega) _
+  have hlt : PolyLt [] (Poly.add (Poly.shift (w.typShift + c.typShift) (Poly.shift (d'.elimShift + c'.typShift) [1]))
+      (Poly.shift (w.typShift + c.typShift) [1])) :=
+    (PolyLt.zero_lt_shift_one _).lt_of_lt_of_le (PolyLe.le_add_left _ _)
+  have hcomb := (PolyLe.add_add hEw (PolyLe.add_add hEc (PolyLe.add_add hEc' hEw'))).add_le_lt hlt
+  refine hcomb.congr ?_ ?_
+  · intro i
+    change _ = (Poly.add (Poly.shift (c.elimShift + c'.elimShift + p) (EPolyView w))
+      (Poly.add (Poly.shift (w.typShift + p) (Poly.add (Poly.shift c'.elimShift (EPolyCo c)) (Poly.shift c.typShift (EPolyCo c'))))
+        (if PureView w' = true then [] else Poly.shift (w.typShift + (c.typShift + c'.typShift)) (EPolyView w')))).getD i 0
+    simp only [Poly.getD_add, Poly.getD_shift_add, List.getD_nil]; omega
+  · intro i; simp only [Poly.getD_add, Poly.getD_shift_add, Poly.shift_add_exp]; omega
+
+/-- **Every `Step` strictly decreases `(EPolyEv, PolyEv, PendEv)` (ordinal `< ω^ω × ω^ω × ω`) — with NO typing assumption!** -/
 theorem Step.lex_lt {O : StoreOracle s} {e e' : Ev s} (st : Step O e e') :
     LexEv e'.nlex e.nlex := by
   induction st with
-  | appCtx _ ih => exact lexEv_add_right ih
+  | @appCtx _ _ c st' ih =>
+      exact lexEv_shift_add_right ih (Poly.shift_mono_exp st'.typShift_le (EPolyCo c))
   | projCtx _ ih => exact lexEv_projCtx ih
   | fldICtx _ ih | selSCtx _ ih =>
-      have h := lexEv_add_right (da := 0) (db := []) (dc := 1) ih
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, Nat.add_zero] at h ⊢
+      have h := lexEv_shift_add_right (da1 := []) (da2 := []) (db := []) (dc := 1) (k := 0) ih (PolyLe.refl _)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Poly.shift] at h ⊢
       have heq1 : ∀ l : List Nat, Poly.norm (Poly.add l []) = Poly.norm l := fun l =>
-        Poly.norm_eq_of_eq (fun i => by rw [Poly.getD_add]; simp)
-      rw [heq1, heq1] at h; exact h
+        Poly.norm_eq_of_eq (PolyEq.add_nil_right l)
+      rw [heq1, heq1, heq1, heq1] at h; exact h
   | snglL st' ih => exact lexEv_snglL st' ih
   | @bothL _ _ e2 _ ih =>
-      have h := lexEv_add_right (da := ElimEv e2) (db := PolyEv e2) (dc := PendEv e2 + 1) ih
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
+      have h := lexEv_shift_add_right (da1 := EPolyEv e2) (da2 := EPolyEv e2)
+        (db := PolyEv e2) (dc := PendEv e2 + 1) (k := 0) ih (PolyLe.refl _)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Poly.shift, Nat.add_assoc] at h ⊢; exact h
   | @bothR _ _ w1 _ ih =>
-      have h := lexEv_add_left (da := ElimEv (.ret w1)) (db := PolyEv (.ret w1)) (dc := PendEv (.ret w1)) ih
-      have h' := lexEv_add_right (da := 0) (db := []) (dc := 1) h
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, Nat.add_zero] at h' ⊢
+      have h := lexEv_shift_add_left (da1 := EPolyEv (.ret w1)) (da2 := EPolyEv (.ret w1))
+        (db := PolyEv (.ret w1)) (dc := PendEv (.ret w1)) (k := 0) ih (PolyLe.refl _)
+      have h' := lexEv_shift_add_right (da1 := []) (da2 := []) (db := []) (dc := 1) (k := 0) h (PolyLe.refl _)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Poly.shift] at h' ⊢
       have heq1 : ∀ l : List Nat, Poly.norm (Poly.add l []) = Poly.norm l := fun l =>
-        Poly.norm_eq_of_eq (fun i => by rw [Poly.getD_add]; simp)
+        Poly.norm_eq_of_eq (PolyEq.add_nil_right l)
+      rw [heq1, heq1, heq1, heq1] at h'; exact h'
+  | @distLCtx _ _ e2 _ ih =>
+      have h := lexEv_shift_add_right (da1 := EPolyEv e2) (da2 := EPolyEv e2)
+        (db := PolyEv e2) (dc := PendEv e2 + 1) (k := 0) ih (PolyLe.refl _)
+      have h' := lexEv_shift_add_left (da1 := [1]) (da2 := [1]) (db := []) (dc := 0) (k := 0) h (PolyLe.refl _)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Poly.shift, Nat.zero_add, Nat.add_assoc] at h' ⊢
+      have heq1 : ∀ l : List Nat, Poly.norm (Poly.add [] l) = Poly.norm l := fun l =>
+        Poly.norm_eq_of_eq (PolyEq.add_nil_left l)
       rw [heq1, heq1] at h'; exact h'
-  | @upSubj _ _ _ ev _ ih =>
-      have h := lexEv_add_right (da := 1 + (if PureEv ev then 0 else ElimEv ev))
-        (db := if PureEv ev then [] else PolyEv ev) (dc := PendEv ev + 1) ih
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
-  | @downSubj _ _ _ ev _ ih | @convSubj _ _ ev _ ih =>
-      have h := lexEv_add_right (da := if PureEv ev then 0 else ElimEv ev)
-        (db := if PureEv ev then [] else PolyEv ev) (dc := PendEv ev + 1) ih
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
-  | @boxSubj _ _ _ c ev _ ih =>
-      have h := lexEv_add_right (da := ElimCo c + (if PureEv ev then 0 else ElimEv ev))
-        (db := if PureEv ev then [] else PolyEv ev) (dc := PendEv ev + (c.pend + 1)) ih
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
-  | @upEv _ _ w _ st' ih =>
-      exact lexEv_ev_gen (ElimEv (.ret w) + 1) (PendEv (.ret w)) 1 (PolyEv (.ret w)) st' ih
-  | @downEv _ _ w _ st' ih | @convEv _ _ w st' ih =>
-      exact lexEv_ev_gen (ElimEv (.ret w)) (PendEv (.ret w)) 1 (PolyEv (.ret w)) st' ih
-  | @boxEv _ _ w _ c st' ih =>
-      exact lexEv_ev_gen (ElimEv (.ret w) + ElimCo c) (PendEv (.ret w)) (c.pend + 1) (PolyEv (.ret w)) st' ih
-  | id | unfold | fold =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo, PendEv, Co.pend, Nat.add_zero]
-      exact lexEv_right_eq rfl (fun i => by rw [Poly.getD_add]; simp) (by omega)
+  | @upSubj e e' _ ev st' ih =>
+      have hda : PolyLe (Poly.add [1] (if PureEv ev then [] else Poly.shift e'.typShift (EPolyEv ev)))
+          (Poly.add [1] (if PureEv ev then [] else Poly.shift e.typShift (EPolyEv ev))) := by
+        cases PureEv ev with
+        | true => exact PolyLe.refl _
+        | false => exact (Poly.shift_mono_exp st'.typShift_le (EPolyEv ev)).add_left [1]
+      have h := lexEv_shift_add_right (db := if PureEv ev then [] else PolyEv ev)
+        (dc := PendEv ev + 1) (k := if PureEv ev then 0 else ev.typShift) ih hda
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
+  | @downSubj e e' _ ev st' ih =>
+      have hda : PolyLe (if PureEv ev then [] else Poly.shift e'.typShift (EPolyEv ev))
+          (if PureEv ev then [] else Poly.shift e.typShift (EPolyEv ev)) := by
+        cases PureEv ev with
+        | true => exact PolyLe.refl _
+        | false => exact Poly.shift_mono_exp st'.typShift_le (EPolyEv ev)
+      have h := lexEv_shift_add_right (db := if PureEv ev then [] else PolyEv ev)
+        (dc := PendEv ev + 1) (k := if PureEv ev then 0 else ev.typShift) ih hda
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
+  | @convSubj _ _ ev _ ih =>
+      have h := lexEv_shift_add_right (da1 := if PureEv ev then [] else EPolyEv ev)
+        (da2 := if PureEv ev then [] else EPolyEv ev)
+        (db := if PureEv ev then [] else PolyEv ev)
+        (dc := PendEv ev + 1) (k := 0) ih (PolyLe.refl _)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Poly.shift, Nat.add_assoc] at h ⊢; exact h
+  | @boxSubj e e' _ c ev st' ih =>
+      have h1 : PolyLe (Poly.shift (e'.typShift + if PureEv ev then 0 else ev.typShift) (EPolyCo c))
+          (Poly.shift (e.typShift + if PureEv ev then 0 else ev.typShift) (EPolyCo c)) :=
+        Poly.shift_mono_exp (Nat.add_le_add_right st'.typShift_le _) (EPolyCo c)
+      have h2 : PolyLe (if PureEv ev then [] else Poly.shift (e'.typShift + c.typShift) (EPolyEv ev))
+          (if PureEv ev then [] else Poly.shift (e.typShift + c.typShift) (EPolyEv ev)) := by
+        cases PureEv ev with
+        | true => exact PolyLe.refl _
+        | false => exact Poly.shift_mono_exp (Nat.add_le_add_right st'.typShift_le _) (EPolyEv ev)
+      have h := lexEv_shift_add_right (db := if PureEv ev then [] else PolyEv ev)
+        (dc := PendEv ev + (c.pend + 1)) (k := c.elimShift + if PureEv ev then 0 else ev.typShift)
+        ih (PolyLe.add_add h1 h2)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Nat.add_assoc] at h ⊢; exact h
+  | @upEv ev ev' w _ st' ih =>
+      have ha : PolyLe (Poly.add (Poly.shift (if PureEv ev' then 0 else ev'.typShift) (EPolyView w)) [1])
+          (Poly.add (Poly.shift (if PureEv ev then 0 else ev.typShift) (EPolyView w)) [1]) := by
+        refine PolyLe.add_right [1] (Poly.shift_mono_exp ?_ (EPolyView w))
+        by_cases hp : PureEv ev = true
+        · have hp' := PureEv_step st' hp; simp only [hp, hp', ↓reduceIte]; exact Nat.le_refl _
+        · by_cases hp' : PureEv ev' = true
+          · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; exact Nat.zero_le _
+          · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; exact st'.typShift_le
+      have h := lexEv_ev_gen _ _ ha w.typShift (PolyView w) (PendView w) 1 st' ih
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Ev.typShift] at h ⊢
+      have heq : ∀ a b c : List Nat, Poly.norm (Poly.add a (Poly.add b c)) = Poly.norm (Poly.add (Poly.add a b) c) :=
+        fun a b c => Poly.norm_eq_of_eq (PolyEq.add_assoc a b c).symm
+      rw [heq, heq]; exact h
+  | @downEv ev ev' w _ st' ih =>
+      have ha : PolyLe (Poly.shift (if PureEv ev' then 0 else ev'.typShift) (EPolyView w))
+          (Poly.shift (if PureEv ev then 0 else ev.typShift) (EPolyView w)) := by
+        refine Poly.shift_mono_exp ?_ (EPolyView w)
+        by_cases hp : PureEv ev = true
+        · have hp' := PureEv_step st' hp; simp only [hp, hp', ↓reduceIte]; exact Nat.le_refl _
+        · by_cases hp' : PureEv ev' = true
+          · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; exact Nat.zero_le _
+          · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; exact st'.typShift_le
+      exact lexEv_ev_gen _ _ ha w.typShift (PolyView w) (PendView w) 1 st' ih
+  | @convEv _ _ w st' ih =>
+      have h := lexEv_ev_gen (EPolyView w) (EPolyView w) (PolyLe.refl _) 0 (PolyView w) (PendView w) 1 st' ih
+      simp only [Poly.shift] at h; exact h
+  | @boxEv ev ev' w _ c st' ih =>
+      have hts : (if PureEv ev' = true then 0 else ev'.typShift) ≤ (if PureEv ev = true then 0 else ev.typShift) := by
+        by_cases hp : PureEv ev = true
+        · have hp' := PureEv_step st' hp; simp only [hp, hp', ↓reduceIte]; exact Nat.le_refl _
+        · by_cases hp' : PureEv ev' = true
+          · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; exact Nat.zero_le _
+          · simp only [hp, hp', Bool.false_eq_true, ↓reduceIte]; exact st'.typShift_le
+      have ha := PolyLe.add_add
+        (Poly.shift_mono_exp (Nat.add_le_add_left hts c.elimShift) (EPolyView w))
+        (Poly.shift_mono_exp (Nat.add_le_add_left hts w.typShift) (EPolyCo c))
+      have h := lexEv_ev_gen _ _ ha (w.typShift + c.typShift) (PolyView w) (PendView w) (c.pend + 1) st' ih
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, Ev.typShift] at h ⊢
+      have heq : ∀ a b c : List Nat, Poly.norm (Poly.add a (Poly.add b c)) = Poly.norm (Poly.add (Poly.add a b) c) :=
+        fun a b c => Poly.norm_eq_of_eq (PolyEq.add_assoc a b c).symm
+      rw [heq, heq]; exact h
+  | id | unfold | unfoldFree | fold =>
+      simp only [Ev.nlex, EPolyEv, Co.elimShift, EPolyCo, PolyCo, Co.pend, Co.mskel, CoMSkel.elimShift, CoMSkel.epoly,
+        PolyEv, CoMSkel.poly, PendEv, CoMSkel.pend, Poly.shift]
+      exact lexEv_right_eq
+        ((PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _)).symm
+        (PolyEq.add_nil_right _).symm (by omega)
   | top => exact lexEv_top _
-  | seq =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo, PendEv, Co.pend]
-      exact lexEv_right_eq (by omega) (fun i => by simp only [Poly.getD_add]; omega) (by omega)
-  | andLPair => exact lexEv_left (by simp only [ElimEv, ElimView, ElimWrap, ElimCo]; omega)
-  | andLBoth => exact lexEv_left (by simp only [ElimEv, ElimView, ElimCo]; omega)
-  | andLOther _ => exact lexEv_left (by simp only [ElimEv, ElimCo]; omega)
-  | andRPair => exact lexEv_left (by simp only [ElimEv, ElimView, ElimWrap, ElimCo]; omega)
-  | andRBoth => exact lexEv_left (by simp only [ElimEv, ElimView, ElimCo]; omega)
-  | andROther _ => exact lexEv_left (by simp only [ElimEv, ElimCo]; omega)
-  | caseInl | caseInr => exact lexEv_left (by simp only [ElimEv, ElimView, ElimWrap, ElimCo]; omega)
-  | pair | inl | inr | typ | all =>
-      simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, ElimCo, PolyEv, PolyView, PolyWrap, PolyCo,
-        PendEv, PendView, Wrap.stored, Co.pend]
-      exact lexEv_right_eq (by omega) (fun i => by simp only [Poly.getD_add]; omega) (by omega)
-  | fld =>
-      simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, ElimCo, PolyEv, PolyView, PolyWrap, PolyCo,
-        PendEv, PendView, Wrap.stored, Co.pend]
-      exact lexEv_right_eq (Nat.add_comm _ _) (fun i => by simp only [Poly.getD_add]; exact Nat.add_comm _ _) (by omega)
-  | mu hok =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo, PendEv, Co.pend,
-        ElimCo_psubst (VarOnly.one _) _ hok, PolyCo_psubst (VarOnly.one _) _ hok,
-        Co.pend_psubst (VarOnly.one _) _ hok]
-      exact lexEv_right_eq (by omega) (fun i => by simp only [Poly.getD_add]; simp) (by omega)
+  | @seq w c d =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv, PendEv]
+      refine lexEv_right_eq ?_
+        (fun i => by simp only [PolyCo, Co.mskel, CoMSkel.poly, Poly.getD_add]; omega)
+        (by simp only [Co.pend, Co.mskel, CoMSkel.pend]; omega)
+      intro i
+      change (Poly.add (Poly.shift d.elimShift (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c))))
+        (Poly.shift (w.typShift + c.typShift) (EPolyCo d))).getD i 0 =
+        (Poly.add (Poly.shift (c.elimShift + d.elimShift) (EPolyView w))
+          (Poly.shift w.typShift (Poly.add (Poly.shift d.elimShift (EPolyCo c)) (Poly.shift c.typShift (EPolyCo d))))).getD i 0
+      simp only [Poly.getD_add, Poly.getD_shift_add, Poly.shift_add_exp,
+        Nat.add_comm d.elimShift c.elimShift, Nat.add_comm d.elimShift w.typShift]
+      omega
+  | @andLPair c1 c2 w c =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLe (Poly.shift c.elimShift (Poly.shift c1.elimShift (EPolyView w)))
+          (Poly.shift c.elimShift (Poly.shift (max c1.elimShift c2.elimShift) (EPolyView w))) :=
+        (Poly.shift_mono_exp (Nat.le_max_left c1.elimShift c2.elimShift) _).shift _
+      have h2 : PolyLe (Poly.shift c.elimShift (Poly.shift w.typShift (EPolyCo c1)))
+          (Poly.shift c.elimShift (Poly.shift w.typShift (Poly.add (EPolyCo c1) (EPolyCo c2)))) :=
+        ((PolyLe.le_add_right (EPolyCo c1) (EPolyCo c2)).shift _).shift _
+      have h3 : PolyLe (Poly.shift (w.typShift + c1.typShift) (EPolyCo c))
+          (Poly.shift (w.typShift + max c1.typShift c2.typShift) (EPolyCo c)) :=
+        Poly.shift_mono_exp (Nat.add_le_add_left (Nat.le_max_left _ _) _) _
+      have h4 : PolyLt [] (Poly.shift (w.typShift + max c1.typShift c2.typShift) [1]) :=
+        PolyLt.zero_lt_shift_one _
+      refine ((PolyLe.add_add h1 (PolyLe.add_add h2 h3)).add_le_lt h4).congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, Poly.getD_shift_add, List.getD_nil]; omega
+      · intro i
+        rw [show c.andL.elimShift = c.elimShift from rfl, show EPolyCo c.andL = Poly.add [1] (EPolyCo c) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @andRPair c1 c2 w c =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLe (Poly.shift c.elimShift (Poly.shift c2.elimShift (EPolyView w)))
+          (Poly.shift c.elimShift (Poly.shift (max c1.elimShift c2.elimShift) (EPolyView w))) :=
+        (Poly.shift_mono_exp (Nat.le_max_right c1.elimShift c2.elimShift) _).shift _
+      have h2 : PolyLe (Poly.shift c.elimShift (Poly.shift w.typShift (EPolyCo c2)))
+          (Poly.shift c.elimShift (Poly.shift w.typShift (Poly.add (EPolyCo c1) (EPolyCo c2)))) :=
+        ((PolyLe.le_add_left (EPolyCo c1) (EPolyCo c2)).shift _).shift _
+      have h3 : PolyLe (Poly.shift (w.typShift + c2.typShift) (EPolyCo c))
+          (Poly.shift (w.typShift + max c1.typShift c2.typShift) (EPolyCo c)) :=
+        Poly.shift_mono_exp (Nat.add_le_add_left (Nat.le_max_right _ _) _) _
+      have h4 : PolyLt [] (Poly.shift (w.typShift + max c1.typShift c2.typShift) [1]) :=
+        PolyLt.zero_lt_shift_one _
+      refine ((PolyLe.add_add h1 (PolyLe.add_add h2 h3)).add_le_lt h4).congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, Poly.getD_shift_add, List.getD_nil]; omega
+      · intro i
+        rw [show c.andR.elimShift = c.elimShift from rfl, show EPolyCo c.andR = Poly.add [1] (EPolyCo c) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @andLBoth w1 w2 c =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLe (Poly.shift c.elimShift (EPolyView w1))
+          (Poly.shift c.elimShift (Poly.add (EPolyView w1) (EPolyView w2))) :=
+        (PolyLe.le_add_right _ _).shift _
+      have h2 : PolyLe (Poly.shift w1.typShift (EPolyCo c))
+          (Poly.shift (max w1.typShift w2.typShift) (EPolyCo c)) :=
+        Poly.shift_mono_exp (Nat.le_max_left _ _) _
+      have h3 : PolyLt [] (Poly.shift (max w1.typShift w2.typShift) [1]) := PolyLt.zero_lt_shift_one _
+      refine ((PolyLe.add_add h1 h2).add_le_lt h3).congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+      · intro i
+        rw [show c.andL.elimShift = c.elimShift from rfl, show EPolyCo c.andL = Poly.add [1] (EPolyCo c) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @andRBoth w1 w2 c =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLe (Poly.shift c.elimShift (EPolyView w2))
+          (Poly.shift c.elimShift (Poly.add (EPolyView w1) (EPolyView w2))) :=
+        (PolyLe.le_add_left _ _).shift _
+      have h2 : PolyLe (Poly.shift w2.typShift (EPolyCo c))
+          (Poly.shift (max w1.typShift w2.typShift) (EPolyCo c)) :=
+        Poly.shift_mono_exp (Nat.le_max_right _ _) _
+      have h3 : PolyLt [] (Poly.shift (max w1.typShift w2.typShift) [1]) := PolyLt.zero_lt_shift_one _
+      refine ((PolyLe.add_add h1 h2).add_le_lt h3).congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+      · intro i
+        rw [show c.andR.elimShift = c.elimShift from rfl, show EPolyCo c.andR = Poly.add [1] (EPolyCo c) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @andLOther w c _ =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift]
+      refine lexEv_left_norm ?_
+      have hlt := (PolyLt.zero_lt_shift_one w.typShift).add_left
+        (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c)))
+      refine hlt.congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+      · intro i
+        rw [show c.andL.elimShift = c.elimShift from rfl, show EPolyCo c.andL = Poly.add [1] (EPolyCo c) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @andROther w c _ =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift]
+      refine lexEv_left_norm ?_
+      have hlt := (PolyLt.zero_lt_shift_one w.typShift).add_left
+        (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c)))
+      refine hlt.congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+      · intro i
+        rw [show c.andR.elimShift = c.elimShift from rfl, show EPolyCo c.andR = Poly.add [1] (EPolyCo c) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @caseInl c w c1 c2 =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLe (Poly.shift c1.elimShift (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c))))
+          (Poly.shift (max c1.elimShift c2.elimShift) (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c)))) :=
+        Poly.shift_mono_exp (Nat.le_max_left _ _) _
+      have h2 : PolyLe (Poly.shift (w.typShift + c.typShift) (EPolyCo c1))
+          (Poly.shift (w.typShift + c.typShift) (Poly.add (EPolyCo c1) (EPolyCo c2))) :=
+        (PolyLe.le_add_right _ _).shift _
+      have h3 : PolyLt [] (Poly.shift (w.typShift + c.typShift) [1]) := PolyLt.zero_lt_shift_one _
+      refine ((PolyLe.add_add h1 h2).add_le_lt h3).congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+      · intro i
+        rw [show (c1.case c2).elimShift = max c1.elimShift c2.elimShift from rfl,
+          show EPolyCo (c1.case c2) = Poly.add [1] (Poly.add (EPolyCo c1) (EPolyCo c2)) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | @caseInr c w c1 c2 =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift, Wrap.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLe (Poly.shift c2.elimShift (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c))))
+          (Poly.shift (max c1.elimShift c2.elimShift) (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c)))) :=
+        Poly.shift_mono_exp (Nat.le_max_right _ _) _
+      have h2 : PolyLe (Poly.shift (w.typShift + c.typShift) (EPolyCo c2))
+          (Poly.shift (w.typShift + c.typShift) (Poly.add (EPolyCo c1) (EPolyCo c2))) :=
+        (PolyLe.le_add_left _ _).shift _
+      have h3 : PolyLt [] (Poly.shift (w.typShift + c.typShift) [1]) := PolyLt.zero_lt_shift_one _
+      refine ((PolyLe.add_add h1 h2).add_le_lt h3).congr ?_ ?_
+      · intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+      · intro i
+        rw [show (c1.case c2).elimShift = max c1.elimShift c2.elimShift from rfl,
+          show EPolyCo (c1.case c2) = Poly.add [1] (Poly.add (EPolyCo c1) (EPolyCo c2)) from rfl]
+        simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+  | distLPair => exact lexEv_distLPair _ _ _
+  | @distLBoth w1 w2 =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, View.typShift]
+      refine lexEv_left_norm ?_
+      have h1 : PolyLt [1] (Poly.shift (max w1.typShift w2.typShift) [2]) :=
+        PolyLt.one_lt_two.lt_of_lt_of_le (Poly.shift_mono_exp (Nat.zero_le _) [2])
+      have h2 : PolyLe (Poly.add (EPolyView w1) (EPolyView w2))
+          (Poly.shift 1 (Poly.add (EPolyView w1) (EPolyView w2))) := Poly.le_shift1 _
+      exact (h1.add_lt_le h2).congr (PolyEq.refl _) (PolyEq.add_comm _ _)
+  | @distLInl c w1 e2 | @distLInr c w1 e2 =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, Poly.shift]
+      refine lexEv_left_norm ?_
+      have hlt := PolyLt.zero_lt_one.add_right (Poly.add
+        (Poly.add (Poly.shift c.elimShift (EPolyView w1)) (Poly.shift w1.typShift (EPolyCo c)))
+        (EPolyEv e2))
+      refine hlt.congr ?_ (PolyEq.refl _)
+      intro i
+      change (Poly.add [] _).getD i 0 =
+        (Poly.add (Poly.add (Poly.add (Poly.shift c.elimShift (EPolyView w1)) (Poly.shift w1.typShift (EPolyCo c))) (EPolyEv e2))
+          (Poly.shift (max (w1.typShift + c.typShift) e2.typShift) [])).getD i 0
+      simp only [Poly.getD_add, Poly.getD_shift_nil, List.getD_nil]; omega
+  | pair | inl | inr =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, PolyEv, PolyView, PolyWrap,
+        PendEv, PendView, Wrap.stored]
+      exact lexEv_right_eq (PolyEq.refl _)
+        (fun i => by simp only [PolyCo, Co.mskel, CoMSkel.poly, Poly.getD_add]; omega)
+        (by simp only [Co.pend, Co.mskel, CoMSkel.pend]; omega)
+  | all =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, PolyEv, PolyView, PolyWrap,
+        PendEv, PendView, Wrap.stored, Poly.shift]
+      exact lexEv_right_eq
+        ((PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _)).symm
+        (fun i => by simp only [PolyCo, Co.mskel, CoMSkel.poly, Poly.getD_add]; omega)
+        (by simp only [Co.pend, Co.mskel, CoMSkel.pend]; omega)
+  | @typ w A c d =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, PolyEv, PolyView, PolyWrap,
+        PendEv, PendView, Wrap.stored]
+      have hle : PolyLe
+          (Poly.add (Poly.shift (d.elimShift + c.typShift) (Poly.add [1] (EPolyView w)))
+            (Poly.add (Poly.shift w.typShift (Poly.add (EPolyCo c) (EPolyCo d))) [1]))
+          (Poly.add (Poly.shift (d.elimShift + c.typShift) (EPolyView w))
+            (Poly.shift w.typShift (Poly.add (Poly.shift (d.elimShift + c.typShift) [1])
+              (Poly.add (Poly.add (EPolyCo c) (EPolyCo d)) [1])))) := by
+        have h1 : PolyLe (Poly.shift (d.elimShift + c.typShift) [1])
+            (Poly.shift w.typShift (Poly.shift (d.elimShift + c.typShift) [1])) := by
+          rw [Poly.shift_add_exp]; exact Poly.shift_mono_exp (by omega) _
+        have h2 : PolyLe [1] (Poly.shift w.typShift [1]) := Poly.shift_mono_exp (Nat.zero_le _) _
+        refine (PolyLe.add_add (PolyLe.refl (Poly.shift (d.elimShift + c.typShift) (EPolyView w)))
+          (PolyLe.add_add h1 (PolyLe.add_add (PolyLe.refl (Poly.shift w.typShift (Poly.add (EPolyCo c) (EPolyCo d)))) h2))).congr ?_ ?_
+        · intro i; simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+        · intro i; simp only [Poly.getD_add, Poly.getD_shift_add]
+      exact lexEv_le_right hle
+        (fun i => by simp only [PolyCo, Co.mskel, CoMSkel.poly, Poly.getD_add]; omega)
+        (by simp only [Co.pend, Co.mskel, CoMSkel.pend]; omega)
+  | @fld w a c =>
+      dsimp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, PolyEv, PolyView, PolyWrap,
+        PendEv, PendView, Wrap.stored]
+      change LexEv (Poly.norm (if UnderPair c then EPolyView w else
+                      Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.add (Poly.shift w.typShift (EPolyCo c)) [1])),
+                    Poly.norm (Poly.add (if UnderPair c then [1] else []) (PolyView w)), c.pend + 1 + PendView w)
+                   (Poly.norm (Poly.add (Poly.shift (if UnderPair c then 0 else c.elimShift) (EPolyView w))
+                      (Poly.shift w.typShift (if UnderPair c then [] else Poly.add [1] (EPolyCo c)))),
+                    Poly.norm (Poly.add (PolyView w) (if UnderPair c then [1] else [])), PendView w + (c.pend + 2))
+      cases UnderPair c with
+      | true =>
+          simp only [↓reduceIte, Poly.shift]
+          exact lexEv_right_eq
+            ((PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _)).symm
+            (PolyEq.add_comm _ _) (by omega)
+      | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          have h1 : PolyLe [1] (Poly.shift w.typShift [1]) := Poly.shift_mono_exp (Nat.zero_le _) _
+          have hle : PolyLe (Poly.add (Poly.shift c.elimShift (EPolyView w))
+                (Poly.add (Poly.shift w.typShift (EPolyCo c)) [1]))
+              (Poly.add (Poly.shift c.elimShift (EPolyView w))
+                (Poly.shift w.typShift (Poly.add [1] (EPolyCo c)))) := by
+            refine (PolyLe.add_add (PolyLe.refl _) (PolyLe.add_add (PolyLe.refl _) h1)).congr (PolyEq.refl _) ?_
+            intro i; simp only [Poly.getD_add, Poly.getD_shift_add]; omega
+          exact lexEv_le_right hle (PolyEq.add_comm _ _) (by omega)
+  | @mu w c hok =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv, PendEv]
+      change LexEv (Poly.norm (Poly.add (Poly.shift 0 (Poly.add (Poly.shift (c.psubst (PathSubst.one w.loc)).elimShift (EPolyView w))
+                      (Poly.shift w.typShift (EPolyCo (c.psubst (PathSubst.one w.loc)))))) (Poly.shift _ [])),
+                    Poly.norm (Poly.add (Poly.add (PolyView w) (PolyCo (c.psubst (PathSubst.one w.loc)))) []),
+                    PendView w + (c.psubst (PathSubst.one w.loc)).pend + 1)
+                   (Poly.norm (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c))),
+                    Poly.norm (Poly.add (PolyView w) (PolyCo c)),
+                    PendView w + (c.pend + 2))
+      rw [Co.elimShift_psubst (VarOnly.one _) _ hok, EPolyCo_psubst (VarOnly.one _) _ hok,
+        PolyCo_psubst (VarOnly.one _) _ hok, Co.pend_psubst (VarOnly.one _) _ hok]
+      simp only [Poly.shift]
+      exact lexEv_right_eq
+        ((PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _)).trans (PolyEq.add_nil_right _))
+        (PolyEq.add_nil_right _) (by omega)
   | projFld => exact lexEv_projFld _ _ _
   | projFldI => exact lexEv_projFldI _ _ _
   | projObj _ =>
-      simp only [Ev.nlex, ElimEv, ElimView, PolyEv, PolyView, PendEv, PendView]
-      exact lexEv_right_eq rfl (fun i => by cases i with | zero => rfl | succ i1 => cases i1 <;> rfl) (by omega)
+      simp only [Ev.nlex, EPolyEv, EPolyView, PolyEv, PolyView, PendEv, PendView]
+      exact lexEv_right_eq (PolyEq.refl _)
+        (fun i => by cases i with | zero => rfl | succ i1 => cases i1 <;> rfl) (by omega)
   | fldIDone | selSDone | bothDone =>
-      simp only [Ev.nlex, ElimEv, ElimView, PolyEv, PolyView, PendEv, PendView]
-      exact lexEv_right_eq rfl (PolyEq.refl _) (by omega)
+      simp only [Ev.nlex, EPolyEv, EPolyView, PolyEv, PolyView, PendEv, PendView]
+      exact lexEv_right_eq (PolyEq.refl _) (PolyEq.refl _) (by omega)
   | snglDone =>
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, PendView, PureEv, PureView, ↓reduceIte]
-      exact lexEv_right_eq (by omega) (fun i => by rw [Poly.getD_add]; simp) (by omega)
-  | upStart =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo, PendEv, Co.pend,
-        PureEv_toEv, ElimEv_toEv, PolyEv_toEv, PendEv_toEv]
-      exact lexEv_right_eq (Nat.add_assoc _ _ _) (PolyEq.refl _) (by omega)
-  | downStart | convSelStart | convSnglStart =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo, PendEv, Co.pend,
-        PureEv_toEv, ElimEv_toEv, PolyEv_toEv, PendEv_toEv]
-      exact lexEv_right_eq rfl (PolyEq.refl _) (by omega)
-  | boxStart =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo, PendEv, Co.pend,
-        PureEv_toEv, ElimEv_toEv, PolyEv_toEv, PendEv_toEv]
-      exact lexEv_right_eq (Nat.add_assoc _ _ _) (PolyEq.refl _) (by omega)
-  | upSeal _ =>
-      simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, PureEv, PureView, ↓reduceIte]
-      exact lexEv_left (by omega)
-  | upObj _ _ =>
-      simp only [Ev.nlex, ElimEv, PureEv, PureView, ↓reduceIte]
-      exact lexEv_left (by omega)
-  | upTyp | downTyp =>
-      simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, PureEv, PureView, PureWrap,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      split <;> exact lexEv_left (by omega)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, PendView, PureEv, PureView, ↓reduceIte]
+      exact lexEv_right_eq (PolyEq.add_nil_left _).symm (PolyEq.add_nil_left _).symm (by omega)
+  | @upStart w P A =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv, PendEv]
+      rw [PureEv_toEv, Ev.typShift_toEv, EPolyEv_toEv, PolyEv_toEv, PendEv_toEv]
+      have h1 : PolyLe [1] (Poly.shift w.typShift [1]) := Poly.shift_mono_exp (Nat.zero_le _) _
+      have hle : PolyLe
+          (Poly.add (Poly.shift (if PurePath0 P = true then 0 else P.typShift) (EPolyView w))
+            (Poly.add [1] (if PurePath0 P = true then [] else Poly.shift w.typShift (EPolyPath P))))
+          (Poly.add (Poly.shift (if PurePath0 P = true then 0 else P.typShift) (EPolyView w))
+            (Poly.shift w.typShift (Poly.add [1] (if PurePath0 P = true then [] else EPolyPath P)))) := by
+        refine (PolyLe.add_add (PolyLe.refl _) (PolyLe.add_add h1 (PolyLe.refl _))).congr (PolyEq.refl _) ?_
+        intro i
+        cases PurePath0 P with
+        | true => simp only [↓reduceIte, Poly.getD_add, Poly.getD_shift_add, Poly.getD_shift_nil, List.getD_nil]
+        | false => simp only [Bool.false_eq_true, ↓reduceIte, Poly.getD_add, Poly.getD_shift_add]
+      exact lexEv_le_right hle (PolyEq.refl _) (by simp only [Co.pend, PathCo.pend, Co.mskel, CoMSkel.pend]; omega)
+  | @downStart w P A =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv, PendEv]
+      rw [PureEv_toEv, Ev.typShift_toEv, EPolyEv_toEv, PolyEv_toEv, PendEv_toEv]
+      refine lexEv_right_eq ?_ (PolyEq.refl _) (by simp only [Co.pend, PathCo.pend, Co.mskel, CoMSkel.pend]; omega)
+      change PolyEq (Poly.add (Poly.shift (if PurePath0 P = true then 0 else P.typShift) (EPolyView w))
+          (if PurePath0 P = true then [] else Poly.shift w.typShift (EPolyPath P)))
+        (Poly.add (Poly.shift (if PurePath0 P = true then 0 else P.typShift) (EPolyView w))
+          (Poly.shift w.typShift (if PurePath0 P = true then [] else EPolyPath P)))
+      cases PurePath0 P with
+      | true =>
+          simp only [↓reduceIte]
+          exact PolyEq.add_congr (PolyEq.refl _) (PolyEq.shift_nil _).symm
+      | false => exact PolyEq.refl _
+  | @boxStart w P A c =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv, PendEv]
+      rw [PureEv_toEv, Ev.typShift_toEv, EPolyEv_toEv, PolyEv_toEv, PendEv_toEv]
+      refine lexEv_right_eq ?_ (PolyEq.refl _) (by simp only [Co.pend, PathCo.pend, Co.mskel, CoMSkel.pend]; omega)
+      intro i
+      change (Poly.add (Poly.shift (c.elimShift + if PurePath0 P = true then 0 else P.typShift) (EPolyView w))
+        (Poly.add (Poly.shift (w.typShift + if PurePath0 P = true then 0 else P.typShift) (EPolyCo c))
+          (if PurePath0 P = true then [] else Poly.shift (w.typShift + c.typShift) (EPolyPath P)))).getD i 0 =
+        (Poly.add (Poly.shift (c.elimShift + if PurePath0 P = true then 0 else P.typShift) (EPolyView w))
+          (Poly.shift w.typShift (Poly.add (Poly.shift (if PurePath0 P = true then 0 else P.typShift) (EPolyCo c))
+            (if PurePath0 P = true then [] else Poly.shift c.typShift (EPolyPath P))))).getD i 0
+      cases PurePath0 P with
+      | true => simp only [↓reduceIte, Poly.getD_add, Poly.getD_shift_add, Poly.getD_shift_nil, Poly.shift_add_exp, List.getD_nil]
+      | false => simp only [Bool.false_eq_true, ↓reduceIte, Poly.getD_add, Poly.getD_shift_add, Poly.shift_add_exp]
+  | @convSelStart w _ P _ _ _ | @convSnglStart w _ P _ _ =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv, PendEv, Poly.shift]
+      rw [PureEv_toEv, EPolyEv_toEv, PolyEv_toEv, PendEv_toEv]
+      have hle : PolyLe (Poly.add (EPolyView w) (if PurePath0 P = true then [] else EPolyPath P))
+          (Poly.add (EPolyView w) (Poly.shift w.typShift (if PurePath0 P = true then [] else EPolyPath P))) :=
+        (Poly.shift_mono_exp (Nat.zero_le w.typShift) _).add_left _
+      exact lexEv_le_right hle (PolyEq.refl _) (by simp only [Co.pend, PathCo.pend, Co.mskel, CoMSkel.pend]; omega)
+  | @upSeal y A c w _ =>
+      simp only [Ev.nlex, EPolyEv, EPolyView, PureEv, PureView, ↓reduceIte, Poly.shift]
+      refine lexEv_left_norm ?_
+      have hlt := PolyLt.zero_lt_one.add_left
+        (Poly.add (Poly.shift c.elimShift (EPolyView w)) (Poly.shift w.typShift (EPolyCo c)))
+      refine hlt.congr (PolyEq.add_nil_right _) ?_
+      intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+  | @upObj _ _ w _ _ =>
+      simp only [Ev.nlex, EPolyEv, PureEv, PureView, ↓reduceIte, Poly.shift]
+      refine lexEv_left_norm ?_
+      have hlt := PolyLt.zero_lt_one.add_left (EPolyView w)
+      refine hlt.congr (PolyEq.add_nil_right _) ?_
+      intro i; simp only [Poly.getD_add, List.getD_nil]; omega
+  | upTyp => exact lexEv_upTyp _ _ _ _ _
+  | downTyp => exact lexEv_downTyp _ _ _ _ _
+  | boxTyp => exact lexEv_boxTyp _ _ _ _ _ _
   | downObj _ | convDone =>
-      simp only [Ev.nlex, ElimEv, PolyEv, PendEv, PendView, PureEv, PureView, ↓reduceIte]
-      exact lexEv_right_eq (by omega) (fun i => by rw [Poly.getD_add]; simp) (by omega)
+      simp only [Ev.nlex, EPolyEv, PolyEv, PendEv, PendView, PureEv, PureView, ↓reduceIte, Poly.shift]
+      exact lexEv_right_eq (PolyEq.add_nil_right _).symm (PolyEq.add_nil_right _).symm (by omega)
   | boxObj _ =>
-      simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, PolyEv, PolyView, PolyWrap, PendEv,
-        PendView, Wrap.stored, PureEv, PureView, ↓reduceIte]
-      exact lexEv_right_eq (by omega) (fun i => by simp only [Poly.getD_add]; simp) (by omega)
-  | boxTyp =>
-      simp only [Ev.nlex, ElimEv, ElimView, ElimWrap, ElimCo, PureEv, PureView, PureWrap,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      split <;> exact lexEv_left (by omega)
-  | fix hs =>
-      simp only [Ev.nlex, ElimEv, ElimCo, PolyEv, PolyCo]
-      rw [ElimCo_of_SpineSafe (SpineSafe_subst0 hs), Co.subst0,
-        PolyCo_csubstCo_ProdSpine _ _ _ hs (fun i => by
+      simp only [Ev.nlex, EPolyEv, EPolyView, Ev.typShift, PolyEv, PolyView, PolyWrap,
+        PendEv, PendView, Wrap.stored, PureEv, PureView, ↓reduceIte, Nat.add_zero]
+      exact lexEv_right_eq
+        (PolyEq.add_congr (PolyEq.refl _) (PolyEq.add_nil_right _)).symm
+        (fun i => by simp only [Poly.getD_add]; simp) (by omega)
+  | @fix w c hs =>
+      dsimp only [Ev.nlex, EPolyEv, Ev.typShift, PolyEv]
+      rw [Co.elimShift_of_SpineSafe (SpineSafe_subst0 hs), EPolyCo_of_SpineSafe (SpineSafe_subst0 hs),
+        Co.subst0, PolyCo_csubstCo_ProdSpine _ _ _ hs (fun i => by
           cases i using Fin.cases with | zero => exact hs | succ _ => rfl)]
-      exact lexEv_mid_norm rfl ((PolyLt.omega_add _).add_left _)
+      exact lexEv_mid_norm (PolyEq.refl _) ((PolyLt.omega_add _).add_left _)
 
-/-- **Unconditional constructive termination of `CoPDotFix.Step` (ordinal `< ω^ω`) — ZERO `Classical.choice`!** -/
+/-- **Unconditional constructive termination of `CoPDotFix.Step` (ordinal `< ω^ω × ω^ω × ω`) — ZERO `Classical.choice`!** -/
 theorem Step.wf (O : StoreOracle s) : WellFounded (fun e' e => Step O e e') :=
   Subrelation.wf (fun st => Step.lex_lt st) (InvImage.wf Ev.nlex lexEv_wf)
 
@@ -2204,6 +2830,38 @@ theorem VTy.canon_or {Γ : Ctx s} (wf : Γ.WF) {w : View s} {S T : Ty s}
   | fldI _ _ hrs => cases ResStar.normal hrs (fun _ r => by cases r)
   | top hrs => cases ResStar.normal hrs (fun _ r => by cases r)
 
+theorem VTy.canon_and_or {Γ : Ctx s} (wf : Γ.WF) {w : View s} {S1 S2 U : Ty s}
+    (h : VTy Γ w (.and (.or S1 S2) U)) :
+    (∃ c1 c2 w' p0 S0 T1 T2, w = .wrap (.pair c1 c2) w' ∧ VTy Γ w' S0 ∧
+      CoTy Γ CoEnv.empty (some p0) c1 S0 T1 ∧ CoTy Γ CoEnv.empty (some p0) c2 S0 T2 ∧
+      AliasEq Γ p0 w'.loc ∧ TyEq Γ T1 (.or S1 S2) ∧ TyEq Γ T2 U) ∨
+    (∃ w1 w2 T1 T2, w = .both w1 w2 ∧ VTy Γ w1 T1 ∧ VTy Γ w2 T2 ∧
+      AliasEq Γ w1.loc w2.loc ∧ TyEq Γ T1 (.or S1 S2) ∧ TyEq Γ T2 U) := by
+  cases h with
+  | self hn hrs =>
+      cases ResStar.normal hrs (fun _ r => by cases r)
+      rcases wf _ _ hn with ⟨_, h0, _, _⟩ | ⟨_, _, h0⟩ <;> cases h0
+  | comp hn hc hrs =>
+      cases ResStar.normal hrs (fun _ r => by cases r) with
+      | and h1 _ =>
+          rcases wf _ _ hn with ⟨_, h0, hr, _⟩ | ⟨_, _, h0⟩
+          · cases h0
+            cases hc.record (hr.subst _) with
+            | and hr1 _ _ => cases h1; cases hr1
+          · cases h0
+  | sngl _ hrs => cases ResStar.normal hrs (fun _ r => by cases r)
+  | wrap hv hw hrs =>
+      cases ResStar.normal hrs (fun _ r => by cases r) with
+      | and h1 h2 =>
+          cases hw with
+          | pair hc1 hc2 hap => exact .inl ⟨_, _, _, _, _, _, _, rfl, hv, hc1, hc2, hap, h1.symm, h2.symm⟩
+  | sealed _ _ _ _ _ _ hrs => cases ResStar.normal hrs (fun _ r => by cases r)
+  | both hv1 hv2 ha hrs =>
+      cases ResStar.normal hrs (fun _ r => by cases r) with
+      | and h1 h2 => exact .inr ⟨_, _, _, _, rfl, hv1, hv2, ha, h1.symm, h2.symm⟩
+  | fldI _ _ hrs => cases ResStar.normal hrs (fun _ r => by cases r)
+  | top hrs => cases ResStar.normal hrs (fun _ r => by cases r)
+
 /-! ### `EvTy`, `EvTy.preservation`, `EvTy.progress`, and total constructive `EvTy.eval` -/
 
 def OracleOk (Γ : Ctx s) (O : StoreOracle s) : Prop :=
@@ -2222,6 +2880,8 @@ inductive EvTy (Γ : Ctx s) : Ev s → Path s → Ty s → Prop where
       AliasEq Γ (.sel p a) p' → TyEq Γ (.sngl (.sel q a)) T → EvTy Γ (.selS e a) p' T
   | both : EvTy Γ e1 p T1 → EvTy Γ e2 p T2 →
       TyEq Γ (.and T1 T2) T → EvTy Γ (.both e1 e2) p T
+  | distL : EvTy Γ e1 p (.or S1 S2) → EvTy Γ e2 p U →
+      TyEq Γ (.or (.and S1 U) (.and S2 U)) T → EvTy Γ (.distL e1 e2) p T
   | up : EvTy Γ e p (.sel y A) → EvTy Γ ev y (.rcd (.typ A S T')) →
       TyEq Γ T' T → EvTy Γ (.up e A ev) p T
   | down : EvTy Γ e p S → EvTy Γ ev y (.rcd (.typ A S' U)) →
@@ -2242,6 +2902,7 @@ theorem EvTy.conv_ty {Γ : Ctx s} {e : Ev s} {p : Path s} {S T : Ty s}
   | sngl h1 _ _ ih2 => exact .sngl h1 (ih2 hty)
   | selS he ha hT => exact .selS he ha (hT.trans hty)
   | both h1 h2 hT => exact .both h1 h2 (hT.trans hty)
+  | distL h1 h2 hT => exact .distL h1 h2 (hT.trans hty)
   | up h1 hev hT => exact .up h1 hev (hT.trans hty)
   | down h1 hev hS hT => exact .down h1 hev hS (hT.trans hty)
   | box h1 hcs hev hT => exact .box h1 hcs hev (hT.trans hty)
@@ -2257,6 +2918,7 @@ theorem EvTy.repath {Γ : Ctx s} {e : Ev s} {p1 p2 : Path s} {T : Ty s}
   | sngl _ h2 ih1 _ => exact .sngl (ih1 hp) h2
   | selS he ha hT => exact .selS he (ha.trans hp) hT
   | both _ _ hT ih1 ih2 => exact .both (ih1 hp) (ih2 hp) hT
+  | distL _ _ hT ih1 ih2 => exact .distL (ih1 hp) (ih2 hp) hT
   | up _ hev hT ih _ => exact .up (ih hp) hev hT
   | down _ hev hS hT ih _ => exact .down (ih hp) hev hS hT
   | box _ hcs hev hT ih _ => exact .box (ih hp) (hcs.repath hp) hev hT
@@ -2317,6 +2979,8 @@ theorem EvTy.preservation {Γ : Ctx s} {O : StoreOracle s}
       cases ht with | conv h1 hev hf => exact .conv (ih h1) hev hf
   | convEv _ ih =>
       cases ht with | conv h1 hev hf => exact .conv h1 (ih hev) hf
+  | distLCtx _ ih =>
+      cases ht with | distL h1 h2 hT => exact .distL (ih h1) h2 hT
   | id =>
       cases ht with
       | app h1 hcs =>
@@ -2341,6 +3005,18 @@ theorem EvTy.preservation {Γ : Ctx s} {O : StoreOracle s}
                       have hv' := VTy.fwd wf (hv.conv hS) .mu (fun _ _ _ _ _ _ h => by cases h)
                       have hsub := TyEq.substPath_right T0 (ha.trans hap.symm)
                       exact .ret (hv'.conv (hsub.trans hT)) ha
+  | unfoldFree =>
+      cases ht with
+      | app h1 hcs =>
+          cases hcs with
+          | single hc _ hS hT =>
+              cases h1 with
+              | ret hv ha =>
+                  cases hc with
+                  | @unfoldFree _ _ _ _ T0 =>
+                      have hv' := VTy.fwd wf (hv.conv hS) .mu (fun _ _ _ _ _ _ h => by cases h)
+                      rw [Ty.weaken_substPath] at hv'
+                      exact .ret (hv'.conv hT) ha
   | fold =>
       cases ht with
       | app h1 hcs =>
@@ -2507,6 +3183,60 @@ theorem EvTy.preservation {Γ : Ctx s} {O : StoreOracle s}
                       · cases h0
                         exact .app (.app (.ret hv0 ha) (.single hc0 (hap0.trans ha) (TyEq.refl _) hR))
                           (.single hc2 hap (TyEq.refl _) hT)
+  | distLPair =>
+      cases ht with
+      | app h1 hcs =>
+          cases hcs with
+          | single hc _ hS hT =>
+              cases h1 with
+              | ret hv ha =>
+                  cases hc with
+                  | distL =>
+                      rcases VTy.canon_and_or wf (hv.conv hS) with
+                        ⟨_, _, _, p0, _, _, _, h0, hv0, hc1, hc2, hap0, hT1, hT2⟩ | ⟨_, _, _, _, h0, _, _, _, _, _⟩
+                      · cases h0
+                        exact .distL
+                          (.app (.ret hv0 ha) (.single hc1 (hap0.trans ha) (TyEq.refl _) hT1))
+                          (.app (.ret hv0 ha) (.single hc2 (hap0.trans ha) (TyEq.refl _) hT2)) hT
+                      · cases h0
+  | distLBoth =>
+      cases ht with
+      | app h1 hcs =>
+          cases hcs with
+          | single hc _ hS hT =>
+              cases h1 with
+              | ret hv ha =>
+                  cases hc with
+                  | distL =>
+                      rcases VTy.canon_and_or wf (hv.conv hS) with
+                        ⟨_, _, _, _, _, _, _, h0, _, _, _, _, _, _⟩ | ⟨_, _, _, _, h0, hv1, hv2, ha12, hT1, hT2⟩
+                      · cases h0
+                      · cases h0
+                        exact .distL (.ret (hv1.conv hT1) ha) (.ret (hv2.conv hT2) (ha12.symm.trans ha)) hT
+  | distLInl =>
+      cases ht with
+      | distL h1 h2 hT =>
+          cases h1 with
+          | ret hv ha =>
+              rcases VTy.canon_or wf hv with
+                ⟨_, _, p0, _, _, h0, hv0, hc0, hap0, hL⟩ | ⟨_, _, _, _, _, h0, _, _, _, _⟩
+              · cases h0
+                exact .app
+                  (.both (.app (.ret hv0 ha) (.single hc0 (hap0.trans ha) (TyEq.refl _) hL)) h2 (TyEq.refl _))
+                  (.single (.inl .id) .refl (TyEq.refl _) hT)
+              · cases h0
+  | distLInr =>
+      cases ht with
+      | distL h1 h2 hT =>
+          cases h1 with
+          | ret hv ha =>
+              rcases VTy.canon_or wf hv with
+                ⟨_, _, _, _, _, h0, _, _, _, _⟩ | ⟨_, _, p0, _, _, h0, hv0, hc0, hap0, hR⟩
+              · cases h0
+              · cases h0
+                exact .app
+                  (.both (.app (.ret hv0 ha) (.single hc0 (hap0.trans ha) (TyEq.refl _) hR)) h2 (TyEq.refl _))
+                  (.single (.inr .id) .refl (TyEq.refl _) hT)
   | fld =>
       cases ht with
       | app h1 hcs =>
@@ -2799,6 +3529,7 @@ theorem EvTy.progress {Γ : Ctx s} {O : StoreOracle s}
                 | ret hv _ => exact absurd (hv.conv hS) (VTy.no_bot wf)
             | seq => exact .inr ⟨_, .seq⟩
             | unfold => exact .inr ⟨_, .unfold⟩
+            | unfoldFree => exact .inr ⟨_, .unfoldFree⟩
             | fold => exact .inr ⟨_, .fold⟩
             | andL =>
                 cases w with
@@ -2826,6 +3557,13 @@ theorem EvTy.progress {Γ : Ctx s} {O : StoreOracle s}
                       ⟨_, _, _, _, _, rfl, _, _, _, _⟩ | ⟨_, _, _, _, _, rfl, _, _, _, _⟩
                     · exact .inr ⟨_, .caseInl⟩
                     · exact .inr ⟨_, .caseInr⟩
+            | distL =>
+                cases ‹EvTy Γ (.ret w) _ _› with
+                | ret hv _ =>
+                    rcases VTy.canon_and_or wf (hv.conv hS) with
+                      ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, _, _⟩ | ⟨_, _, _, _, rfl, _, _, _, _, _⟩
+                    · exact .inr ⟨_, .distLPair⟩
+                    · exact .inr ⟨_, .distLBoth⟩
             | fld => exact .inr ⟨_, .fld⟩
             | typ => exact .inr ⟨_, .typ⟩
             | all => exact .inr ⟨_, .all⟩
@@ -2872,6 +3610,15 @@ theorem EvTy.progress {Γ : Ctx s} {O : StoreOracle s}
         · exact .inr ⟨_, .bothDone⟩
         · exact .inr ⟨_, .bothR st2⟩
       · exact .inr ⟨_, .bothL st1⟩
+  | distL h1 _ _ ih1 _ =>
+      rcases ih1 with ⟨w1, rfl⟩ | ⟨e1', st1⟩
+      · cases h1 with
+        | ret hv _ =>
+            rcases VTy.canon_or wf hv with
+              ⟨_, _, _, _, _, rfl, _, _, _, _⟩ | ⟨_, _, _, _, _, rfl, _, _, _, _⟩
+            · exact .inr ⟨_, .distLInl⟩
+            · exact .inr ⟨_, .distLInr⟩
+      · exact .inr ⟨_, .distLCtx st1⟩
   | @up _ _ _ A _ _ _ _ _ hev _ ih1 ih2 =>
       rcases ih1 with ⟨w, rfl⟩ | ⟨e', st⟩
       · rcases ih2 with ⟨wev, rfl⟩ | ⟨ev', stev⟩
@@ -3185,8 +3932,8 @@ theorem Live.steps_live {Γ : Ctx s}
 mutual
 
 def AllFldILiveCo : {s : Sig} → {n : Nat} → Ctx s → Co s n → Prop
-  | _, _, _, .id | _, _, _, .top | _, _, _, .bot | _, _, _, .unfold | _, _, _, .fold
-  | _, _, _, .all _ _ | _, _, _, .cvar _ => True
+  | _, _, _, .id | _, _, _, .top | _, _, _, .bot | _, _, _, .unfold | _, _, _, .unfoldFree
+  | _, _, _, .fold | _, _, _, .distL | _, _, _, .all _ _ | _, _, _, .cvar _ => True
   | _, _, Γ, .seq c d | _, _, Γ, .pair c d | _, _, Γ, .case c d | _, _, Γ, .typ _ c d =>
       AllFldILiveCo Γ c ∧ AllFldILiveCo Γ d
   | _, _, Γ, .andL c | _, _, Γ, .andR c | _, _, Γ, .inl c | _, _, Γ, .inr c
@@ -3226,7 +3973,7 @@ def AllFldILiveEv (Γ : Ctx s) : Ev s → Prop
   | .app e c => AllFldILiveEv Γ e ∧ AllFldILiveCo Γ c
   | .proj e _ | .selS e _ => AllFldILiveEv Γ e
   | .fldI p a e => FieldOk Γ p a ∧ AllFldILiveEv Γ e
-  | .sngl e1 e2 | .both e1 e2 | .up e1 _ e2 | .down e1 _ e2 | .conv e1 e2 =>
+  | .sngl e1 e2 | .both e1 e2 | .distL e1 e2 | .up e1 _ e2 | .down e1 _ e2 | .conv e1 e2 =>
       AllFldILiveEv Γ e1 ∧ AllFldILiveEv Γ e2
   | .box e _ c ev => AllFldILiveEv Γ e ∧ AllFldILiveCo Γ c ∧ AllFldILiveEv Γ ev
 
@@ -3261,7 +4008,8 @@ mutual
 theorem AllFldILiveCo_crename {Γ : Ctx s} : ∀ {n1 n2} (c : Co s n1) (f : Fin n1 → Fin n2),
     AllFldILiveCo Γ c → AllFldILiveCo Γ (c.crename f)
   | _, _, .id, _, _ | _, _, .top, _, _ | _, _, .bot, _, _ | _, _, .unfold, _, _
-  | _, _, .fold, _, _ | _, _, .all _ _, _, _ | _, _, .cvar _, _, _ => trivial
+  | _, _, .unfoldFree, _, _ | _, _, .fold, _, _ | _, _, .distL, _, _
+  | _, _, .all _ _, _, _ | _, _, .cvar _, _, _ => trivial
   | _, _, .seq c d, f, h | _, _, .pair c d, f, h | _, _, .case c d, f, h | _, _, .typ _ c d, f, h =>
       ⟨AllFldILiveCo_crename c f h.1, AllFldILiveCo_crename d f h.2⟩
   | _, _, .andL c, f, h | _, _, .andR c, f, h | _, _, .inl c, f, h | _, _, .inr c, f, h
@@ -3311,8 +4059,8 @@ mutual
 theorem AllFldILiveCo_rename {Γ1 : Ctx s1} {Γ2 : Ctx s2} {ρ : Rename s1 s2} :
     ∀ {n} (c : Co s1 n), (∀ p a, FieldOk Γ1 p a → FieldOk Γ2 (p.rename ρ) a) →
     AllFldILiveCo Γ1 c → AllFldILiveCo Γ2 (c.rename ρ)
-  | _, .id, _, _ | _, .top, _, _ | _, .bot, _, _ | _, .unfold, _, _
-  | _, .fold, _, _ | _, .all _ _, _, _ | _, .cvar _, _, _ => trivial
+  | _, .id, _, _ | _, .top, _, _ | _, .bot, _, _ | _, .unfold, _, _ | _, .unfoldFree, _, _
+  | _, .fold, _, _ | _, .distL, _, _ | _, .all _ _, _, _ | _, .cvar _, _, _ => trivial
   | _, .seq c d, hr, h | _, .pair c d, hr, h | _, .case c d, hr, h | _, .typ _ c d, hr, h =>
       ⟨AllFldILiveCo_rename c hr h.1, AllFldILiveCo_rename d hr h.2⟩
   | _, .andL c, hr, h | _, .andR c, hr, h | _, .inl c, hr, h | _, .inr c, hr, h
@@ -3341,7 +4089,8 @@ mutual
 theorem AllFldILiveCo_csubstCo {Γ : Ctx s} : ∀ {n1 n2} (c : Co s n1) (f : Fin n1 → Co s n2),
     AllFldILiveCo Γ c → (∀ i, AllFldILiveCo Γ (f i)) → AllFldILiveCo Γ (c.csubstCo f)
   | _, _, .id, _, _, _ | _, _, .top, _, _, _ | _, _, .bot, _, _, _ | _, _, .unfold, _, _, _
-  | _, _, .fold, _, _, _ | _, _, .all _ _, _, _, _ => trivial
+  | _, _, .unfoldFree, _, _, _ | _, _, .fold, _, _, _ | _, _, .distL, _, _, _
+  | _, _, .all _ _, _, _, _ => trivial
   | _, _, .cvar i, _, _, hf => hf i
   | _, _, .seq c d, f, h, hf | _, _, .pair c d, f, h, hf | _, _, .case c d, f, h, hf | _, _, .typ _ c d, f, h, hf =>
       ⟨AllFldILiveCo_csubstCo c f h.1 hf, AllFldILiveCo_csubstCo d f h.2 hf⟩
@@ -3397,7 +4146,8 @@ theorem AllFldILiveCo_psubst {Γ1 : Ctx s1} {Γ2 : Ctx s2} {ok : BVar s1 .var �
     (∀ p a, p.rootOk ok = true → FieldOk Γ1 p a → FieldOk Γ2 (p.subst σ) a) →
     c.okRoots ok = true → AllFldILiveCo Γ1 c → AllFldILiveCo Γ2 (c.psubst σ)
   | _, .id, _, _, _, _ | _, .top, _, _, _, _ | _, .bot, _, _, _, _ | _, .unfold, _, _, _, _
-  | _, .fold, _, _, _, _ | _, .all _ _, _, _, _, _ | _, .cvar _, _, _, _, _ => trivial
+  | _, .unfoldFree, _, _, _, _ | _, .fold, _, _, _, _ | _, .distL, _, _, _, _
+  | _, .all _ _, _, _, _, _ | _, .cvar _, _, _, _, _ => trivial
   | _, .seq c d, hv, hr, hok, h | _, .pair c d, hv, hr, hok, h
   | _, .case c d, hv, hr, hok, h | _, .typ _ c d, hv, hr, hok, h => by
       simp only [Co.okRoots, Bool.and_eq_true] at hok
@@ -3444,11 +4194,11 @@ theorem Step.allFldILive {Γ : Ctx s} {O : StoreOracle s} {e e' : Ev s} (st : St
   | appCtx _ ih => exact ⟨ih h.1, h.2⟩
   | projCtx _ ih | selSCtx _ ih => exact ih h
   | fldICtx _ ih => exact ⟨h.1, ih h.2⟩
-  | snglL _ ih | bothL _ ih | upSubj _ ih | downSubj _ ih | convSubj _ ih => exact ⟨ih h.1, h.2⟩
+  | snglL _ ih | bothL _ ih | distLCtx _ ih | upSubj _ ih | downSubj _ ih | convSubj _ ih => exact ⟨ih h.1, h.2⟩
   | bothR _ ih | upEv _ ih | downEv _ ih | convEv _ ih => exact ⟨h.1, ih h.2⟩
   | boxSubj _ ih => exact ⟨ih h.1, h.2.1, h.2.2⟩
   | boxEv _ ih => exact ⟨h.1, h.2.1, ih h.2.2⟩
-  | id | unfold | fold => exact h.1
+  | id | unfold | unfoldFree | fold => exact h.1
   | top | projObj _ | selSDone => trivial
   | seq => exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩
   | andLPair => exact ⟨⟨h.1.2, h.1.1.1⟩, h.2⟩
@@ -3459,6 +4209,9 @@ theorem Step.allFldILive {Γ : Ctx s} {O : StoreOracle s} {e e' : Ev s} (st : St
   | pair | inl | inr | fld | typ => exact ⟨h.2, h.1⟩
   | caseInl => exact ⟨⟨h.1.2, h.1.1⟩, h.2.1⟩
   | caseInr => exact ⟨⟨h.1.2, h.1.1⟩, h.2.2⟩
+  | distLPair => exact ⟨⟨h.1.2, h.1.1.1⟩, ⟨h.1.2, h.1.1.2⟩⟩
+  | distLBoth => exact ⟨h.1.1, h.1.2⟩
+  | distLInl | distLInr => exact ⟨⟨⟨h.1.2, h.1.1⟩, h.2⟩, trivial⟩
   | all => exact ⟨trivial, h.1⟩
   | @mu w c hok =>
       refine ⟨⟨h.1, ?_⟩, trivial⟩
@@ -3524,6 +4277,7 @@ theorem PureK_dropEnv {Γ : Ctx s} {Φ : CoEnv s n} {o} {c : Co s n} {S T : Ty s
       simp only [PureK, Bool.and_eq_true] at hp
       exact .seq (PureK_dropEnv h1 hp.1) (PureK_dropEnv h2 hp.2)
   | .unfold, _ => .unfold
+  | .unfoldFree, _ => .unfoldFree
   | .fold, _ => .fold
   | .andL h1, hp => .andL (PureK_dropEnv h1 hp)
   | .andR h1, hp => .andR (PureK_dropEnv h1 hp)
@@ -3565,7 +4319,7 @@ theorem PureK_dropEnv {Γ : Ctx s} {Φ : CoEnv s n} {o} {c : Co s n} {S T : Ty s
   | .convSnglB (P := P) hP, hp => by
       have hP' := PurePath_dropEnv hP hp
       dsimp only [Co.csubstCo]; rw [← PathCo.path_csubstCo P (fun _ : Fin n => .id)]; exact .convSnglB hP'
-  | .typ _ _, hp | .boxDown _ _, hp | .cvar _ _, hp | .fix _ _ _, hp => by simp [PureK] at hp
+  | .distL, hp | .typ _ _, hp | .boxDown _ _, hp | .cvar _ _, hp | .fix _ _ _, hp => by simp [PureK] at hp
 
 theorem PurePath_dropEnv {Γ : Ctx s} {Φ : CoEnv s n} {P : PathCo s n} {T : Ty s} :
     PathCoTy Γ Φ P T → PurePath (fun _ => true) P = true →
@@ -3653,7 +4407,7 @@ theorem AllFldILivePath_of_csubstCo_pure {Γ : Ctx s} : ∀ {n1 n2} (P : PathCo 
 theorem AllFldILiveCo_of_csubstCo_pure {Γ : Ctx s} : ∀ {n1 n2} (c : Co s n1) (f : Fin n1 → Co s n2),
     PureK (fun _ => true) c = true → AllFldILiveCo Γ (c.csubstCo f) → AllFldILiveCo Γ c
   | _, _, .id, _, _, _ | _, _, .top, _, _, _ | _, _, .bot, _, _, _ | _, _, .unfold, _, _, _
-  | _, _, .fold, _, _, _ | _, _, .all _ _, _, _, _ => trivial
+  | _, _, .unfoldFree, _, _, _ | _, _, .fold, _, _, _ | _, _, .all _ _, _, _, _ => trivial
   | _, _, .seq c d, f, hp, h | _, _, .pair c d, f, hp, h | _, _, .case c d, f, hp, h => by
       simp only [PureK, Bool.and_eq_true] at hp
       exact ⟨AllFldILiveCo_of_csubstCo_pure c f hp.1 h.1, AllFldILiveCo_of_csubstCo_pure d f hp.2 h.2⟩
@@ -3664,7 +4418,7 @@ theorem AllFldILiveCo_of_csubstCo_pure {Γ : Ctx s} : ∀ {n1 n2} (c : Co s n1) 
       AllFldILiveCo_of_csubstCo_pure c (fun i => (f i).weaken) (PureK_mono (fun _ _ => rfl) _ hp) h
   | _, _, .up P _, f, hp, h | _, _, .down P _, f, hp, h | _, _, .convSel _ P _ _ _, f, hp, h
   | _, _, .convSngl _ P _ _, f, hp, h => AllFldILivePath_of_csubstCo_pure P f hp h
-  | _, _, .typ _ _ _, _, hp, _ | _, _, .boxDown _ _ _, _, hp, _
+  | _, _, .distL, _, hp, _ | _, _, .typ _ _ _, _, hp, _ | _, _, .boxDown _ _ _, _, hp, _
   | _, _, .cvar _, _, hp, _ | _, _, .fix _, _, hp, _ => by simp [PureK] at hp
 
 end
@@ -3672,7 +4426,8 @@ end
 mutual
 
 def coNodeSize : {s : Sig} → {n : Nat} → Co s n → Nat
-  | _, _, .id | _, _, .top | _, _, .bot | _, _, .unfold | _, _, .fold | _, _, .cvar _ => 1
+  | _, _, .id | _, _, .top | _, _, .bot | _, _, .unfold | _, _, .unfoldFree
+  | _, _, .fold | _, _, .distL | _, _, .cvar _ => 1
   | _, _, .seq c d | _, _, .pair c d | _, _, .case c d | _, _, .typ _ c d | _, _, .all c d => 1 + coNodeSize c + coNodeSize d
   | _, _, .andL c | _, _, .andR c | _, _, .inl c | _, _, .inr c | _, _, .fld _ c | _, _, .mu c | _, _, .fix c => 1 + coNodeSize c
   | _, _, .up P _ | _, _, .down P _ | _, _, .convSel _ P _ _ _ | _, _, .convSngl _ P _ _ => 1 + pathNodeSize P
@@ -3691,7 +4446,7 @@ mutual
 theorem coNodeSize_csubstCo_pure : ∀ {s : Sig} {n1 n2 : Nat} (c : Co s n1) (f : Fin n1 → Co s n2),
     PureK (fun _ => true) c = true → coNodeSize (c.csubstCo f) = coNodeSize c
   | _, _, _, .id, _, _ | _, _, _, .top, _, _ | _, _, _, .bot, _, _
-  | _, _, _, .unfold, _, _ | _, _, _, .fold, _, _ => rfl
+  | _, _, _, .unfold, _, _ | _, _, _, .unfoldFree, _, _ | _, _, _, .fold, _, _ => rfl
   | _, _, _, .seq c d, f, hp | _, _, _, .pair c d, f, hp | _, _, _, .case c d, f, hp | _, _, _, .all c d, f, hp => by
       simp only [PureK, Bool.and_eq_true] at hp
       simp only [Co.csubstCo, coNodeSize, coNodeSize_csubstCo_pure c f hp.1]
@@ -3707,7 +4462,7 @@ theorem coNodeSize_csubstCo_pure : ∀ {s : Sig} {n1 n2 : Nat} (c : Co s n1) (f 
   | _, _, _, .up P _, f, hp | _, _, _, .down P _, f, hp
   | _, _, _, .convSel _ P _ _ _, f, hp | _, _, _, .convSngl _ P _ _, f, hp => by
       simp only [Co.csubstCo, coNodeSize, pathNodeSize_csubstCo_pure P f hp]
-  | _, _, _, .typ _ _ _, _, hp | _, _, _, .boxDown _ _ _, _, hp
+  | _, _, _, .distL, _, hp | _, _, _, .typ _ _ _, _, hp | _, _, _, .boxDown _ _ _, _, hp
   | _, _, _, .cvar _, _, hp | _, _, _, .fix _, _, hp => by simp [PureK] at hp
 
 theorem pathNodeSize_csubstCo_pure : ∀ {s : Sig} {n1 n2 : Nat} (P : PathCo s n1) (f : Fin n1 → Co s n2),
@@ -3734,7 +4489,7 @@ mutual
 
 theorem CoTy.allFldI_closed {Γ : Ctx s} (wf : Γ.WF) (hvar : Γ.VarOk)
     {o} {c : Co s 0} {S T : Ty s} : CoTy Γ CoEnv.empty o c S T → AllFldILiveCo Γ c
-  | .id | .top | .bot | .unfold | .fold | .all _ _ => trivial
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .all _ _ => trivial
   | .cvar _ _ => Fin.elim0 ‹Fin 0›
   | .seq h1 h2 | .pair h1 h2 | .case h1 h2 | .typ h1 h2 => ⟨h1.allFldI_closed wf hvar, h2.allFldI_closed wf hvar⟩
   | .andL h1 | .andR h1 | .inl h1 | .inr h1 | .fld h1 => h1.allFldI_closed wf hvar
@@ -3754,7 +4509,7 @@ decreasing_by all_goals (simp only [coNodeSize]; first | exact nat_lt_one_add _ 
 theorem CoTy.allFldI_prodPair {Γ : Ctx s} (wf : Γ.WF) (hvar : Γ.VarOk)
     {n} {Φ : CoEnv s n} {o} {c : Co s n} {S T : Ty s} :
     CoTy Γ Φ o c S T → ProdPair (fun _ => true) c = true → AllFldILiveCo Γ c
-  | .id, _ | .top, _ | .bot, _ | .unfold, _ | .fold, _ | .all _ _, _ | .cvar _ _, _ => trivial
+  | .id, _ | .top, _ | .bot, _ | .unfold, _ | .unfoldFree, _ | .fold, _ | .all _ _, _ | .cvar _ _, _ => trivial
   | .seq h1 h2, hp | .pair h1 h2, hp => by
       simp only [ProdPair, Bool.and_eq_true] at hp
       exact ⟨CoTy.allFldI_prodPair wf hvar h1 hp.1, CoTy.allFldI_prodPair wf hvar h2 hp.2⟩
@@ -3775,7 +4530,7 @@ theorem CoTy.allFldI_prodPair {Γ : Ctx s} (wf : Γ.WF) (hvar : Γ.VarOk)
   | .fix hs hbody _, _ => by
       dsimp only [AllFldILiveCo]
       exact CoTy.allFldI_prodPair wf hvar hbody (ProdSpine_imp_ProdPair _ _ (ProdSpine_mono (fun _ _ => rfl) _ hs))
-  | .andL _, hp | .andR _, hp | .case _ _, hp | .typ _ _, hp | .up _, hp => by simp [ProdPair] at hp
+  | .andL _, hp | .andR _, hp | .case _ _, hp | .distL, hp | .typ _ _, hp | .up _, hp => by simp [ProdPair] at hp
 termination_by coNodeSize c
 decreasing_by
   all_goals

@@ -415,6 +415,7 @@ def Ev.coOkRoots (ok : BVar s .var → Bool) : Ev s → Bool
   | .sngl e1 e2 => e1.coOkRoots ok && e2.coOkRoots ok
   | .selS e _ => e.coOkRoots ok
   | .both e1 e2 => e1.coOkRoots ok && e2.coOkRoots ok
+  | .distL e1 e2 => e1.coOkRoots ok && e2.coOkRoots ok
   | .up e _ ev => e.coOkRoots ok && ev.coOkRoots ok
   | .down e _ ev => e.coOkRoots ok && ev.coOkRoots ok
   | .box e _ c ev => e.coOkRoots ok && c.okRoots ok && ev.coOkRoots ok
@@ -458,7 +459,7 @@ theorem Step.coOkRoots {O : StoreOracle s} {ok : BVar s .var → Bool} {e e' : E
   | appCtx _ ih =>
       simp only [Ev.coOkRoots, Bool.and_eq_true] at h ⊢; exact ⟨ih h.1, h.2⟩
   | projCtx _ ih | fldICtx _ ih | selSCtx _ ih => exact ih h
-  | snglL _ ih | bothL _ ih | upSubj _ ih | downSubj _ ih | convSubj _ ih =>
+  | snglL _ ih | bothL _ ih | distLCtx _ ih | upSubj _ ih | downSubj _ ih | convSubj _ ih =>
       simp only [Ev.coOkRoots, Bool.and_eq_true] at h ⊢; exact ⟨ih h.1, h.2⟩
   | bothR _ ih | upEv _ ih | downEv _ ih | convEv _ ih =>
       simp only [Ev.coOkRoots, Bool.and_eq_true] at h ⊢; exact ⟨h.1, ih h.2⟩
@@ -466,7 +467,7 @@ theorem Step.coOkRoots {O : StoreOracle s} {ok : BVar s .var → Bool} {e e' : E
       simp only [Ev.coOkRoots, Bool.and_eq_true] at h ⊢; exact ⟨⟨ih h.1.1, h.1.2⟩, h.2⟩
   | boxEv _ ih =>
       simp only [Ev.coOkRoots, Bool.and_eq_true] at h ⊢; exact ⟨h.1, ih h.2⟩
-  | id | unfold | fold =>
+  | id | unfold | unfoldFree | fold =>
       simp only [Ev.coOkRoots, Bool.and_eq_true] at h; exact h.1
   | top => rfl
   | seq =>
@@ -495,6 +496,15 @@ theorem Step.coOkRoots {O : StoreOracle s} {ok : BVar s .var → Bool} {e e' : E
   | caseInr =>
       simp only [Ev.coOkRoots, View.coOkRoots, Wrap.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
       exact ⟨⟨h.1.2, h.1.1⟩, h.2.2⟩
+  | distLPair =>
+      simp only [Ev.coOkRoots, View.coOkRoots, Wrap.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
+      exact ⟨⟨h.1.2, h.1.1.1⟩, ⟨h.1.2, h.1.1.2⟩⟩
+  | distLBoth =>
+      simp only [Ev.coOkRoots, View.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
+      exact ⟨h.1.1, h.1.2⟩
+  | distLInl | distLInr =>
+      simp only [Ev.coOkRoots, View.coOkRoots, Wrap.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
+      exact ⟨⟨⟨h.1.2, h.1.1⟩, h.2⟩, trivial⟩
   | mu hok =>
       simp only [Ev.coOkRoots, Co.okRoots, Bool.and_eq_true] at h ⊢
       exact ⟨⟨h.1, Co.okRoots_psubst_one_blockHere ok _ _ h.2 hok⟩, trivial⟩

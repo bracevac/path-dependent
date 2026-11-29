@@ -6,3 +6,5 @@ import Coercions.CoPDotFix.Term
 import Coercions.CoPDotFix.Elab
 import Coercions.CoPDotFix.Safety
 import Coercions.CoPDotFix.Examples
+import Coercions.CoPDotFix.SourceFix
+import Coercions.CoPDotFix.Runner

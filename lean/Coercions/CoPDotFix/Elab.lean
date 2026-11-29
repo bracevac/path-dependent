@@ -277,15 +277,24 @@ def SubMode.underPair : SubMode → SubMode
   | .spine => .pair
   | .pair => .pair
 
-/-- Later-free coinductive source subtyping with Park induction (`fix`) and `boxDown` on
-arbitrary pDOT paths (`PathCoTy`). Elaborates 1-to-1 into `CoPDotFix.CoTy` without seal trees. -/
+def modeGuard (m : SubMode) (b : BVar s .var → Bool) (c : Co s n) : Bool :=
+  match m with
+  | .free => true
+  | .spine => ProdSpine b c
+  | .pair => ProdPair b c
+
+/-- Later-free coinductive source subtyping with Park induction (`fix`), union distributivity
+(`distL`), free recursive unfolding (`unfoldFree`), recursive covariance (`mu` / `ofMu`),
+and `boxDown` on arbitrary pDOT paths (`PathCoTy`). Lives in `Type` so `SubFix.elabCo`
+computes the target coercion directly for kernel-checked execution (`Ev.run`). -/
 inductive SubFix : SubMode → {s : Sig} → {n : Nat} → Ctx s → CoEnv s n → Option (Path s) →
-    Ty s → Ty s → Prop where
+    Ty s → Ty s → Type where
   | id : SubFix m Γ Φ o S S
   | top : SubFix m Γ Φ o S .top
   | bot : SubFix m Γ Φ o .bot T
   | seq : SubFix m Γ Φ o S T → SubFix m Γ Φ o T U → SubFix m Γ Φ o S U
   | unfold : SubFix m Γ Φ (some p) (.mu T) (T.substPath p)
+  | unfoldFree : SubFix m Γ Φ o (.mu T.weaken) T
   | fold : SubFix m Γ Φ (some p) (T.substPath p) (.mu T)
   | andL : SubFix .free Γ Φ o S T → SubFix .free Γ Φ o (.and S U) T
   | andR : SubFix .free Γ Φ o U T → SubFix .free Γ Φ o (.and S U) T
@@ -295,6 +304,7 @@ inductive SubFix : SubMode → {s : Sig} → {n : Nat} → Ctx s → CoEnv s n �
   | inr : SubFix m.underPair Γ Φ o S U → SubFix m Γ Φ o S (.or T U)
   | case : SubFix .free Γ Φ o S U → SubFix .free Γ Φ o T U →
       SubFix .free Γ Φ o (.or S T) U
+  | distL : SubFix .free Γ Φ o (.and (.or S1 S2) U) (.or (.and S1 U) (.and S2 U))
   | fld {m s n} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} {a : Label} {T U : Ty s} :
       SubFix m.underPair Γ Φ (o.map (fun p => Path.sel p a)) T U →
       SubFix m Γ Φ o (.rcd (.trm a T)) (.rcd (.trm a U))
@@ -302,6 +312,10 @@ inductive SubFix : SubMode → {s : Sig} → {n : Nat} → Ctx s → CoEnv s n �
       SubFix .free Γ Φ o (.rcd (.typ A S1 T1)) (.rcd (.typ A S2 T2))
   | all : SubFix .free Γ Φ none S2 S1 → SubFix .free (Γ.cons S2 false) Φ.weaken none T1 T2 →
       SubFix m Γ Φ o (.all S1 T1) (.all S2 T2)
+  | mu : (c : Co (s,x) n) → c.okRoots blockHere = true →
+      modeGuard m (liftCoerced Γ.bare) c = true →
+      CoTy (Γ.cons .top false) Φ.weaken none c S T →
+      SubFix m Γ Φ o (.mu S) (.mu T)
   | upFree : PathCoTy Γ Φ P (.rcd (.typ A S T)) →
       SubFix .free Γ Φ o (.sel P.path A) T
   | downFree : PathCoTy Γ Φ P (.rcd (.typ A S T)) →
@@ -327,89 +341,124 @@ inductive SubFix : SubMode → {s : Sig} → {n : Nat} → Ctx s → CoEnv s n �
   | fix : SubFix .spine Γ (Φ.cons (o', S, T)) o' S T → (o' = none ∨ o' = o) →
       SubFix m Γ Φ o S T
 
-def modeGuard (m : SubMode) (b : BVar s .var → Bool) (c : Co s n) : Bool :=
-  match m with
-  | .free => true
-  | .spine => ProdSpine b c
-  | .pair => ProdPair b c
+/-- Computable elaboration of a `SubFix` derivation to a concrete `CoPDotFix.Co`. -/
+def SubFix.elabCo : {m : SubMode} → {s : Sig} → {n : Nat} → {Γ : Ctx s} → {Φ : CoEnv s n} →
+    {o : Option (Path s)} → {S T : Ty s} → SubFix m Γ Φ o S T → Co s n
+  | _, _, _, _, _, _, _, _, .id => .id
+  | _, _, _, _, _, _, _, _, .top => .top
+  | _, _, _, _, _, _, _, _, .bot => .bot
+  | _, _, _, _, _, _, _, _, .seq h1 h2 => .seq h1.elabCo h2.elabCo
+  | _, _, _, _, _, _, _, _, .unfold => .unfold
+  | _, _, _, _, _, _, _, _, .unfoldFree => .unfoldFree
+  | _, _, _, _, _, _, _, _, .fold => .fold
+  | _, _, _, _, _, _, _, _, .andL h => .andL h.elabCo
+  | _, _, _, _, _, _, _, _, .andR h => .andR h.elabCo
+  | _, _, _, _, _, _, _, _, .pair h1 h2 => .pair h1.elabCo h2.elabCo
+  | _, _, _, _, _, _, _, _, .inl h => .inl h.elabCo
+  | _, _, _, _, _, _, _, _, .inr h => .inr h.elabCo
+  | _, _, _, _, _, _, _, _, .case h1 h2 => .case h1.elabCo h2.elabCo
+  | _, _, _, _, _, _, _, _, .distL => .distL
+  | _, _, _, _, _, _, _, _, .fld (a := a) h => .fld a h.elabCo
+  | _, _, _, _, _, _, _, _, .typ (A := A) h1 h2 => .typ A h1.elabCo h2.elabCo
+  | _, _, _, _, _, _, _, _, .all h1 h2 => .all h1.elabCo h2.elabCo
+  | _, _, _, _, _, _, _, _, .mu c _ _ _ => .mu c
+  | _, _, _, _, _, _, _, _, .upFree (P := P) (A := A) _ => .up P A
+  | _, _, _, _, _, _, _, _, .downFree (P := P) (A := A) _ => .down P A
+  | _, _, _, _, _, _, _, _, .downPure (P := P) (A := A) _ _ => .down P A
+  | _, _, _, _, _, _, _, _, .boxDownPure (P := P) (A := A) _ _ h => .boxDown P A h.elabCo
+  | _, _, _, _, _, _, _, _, .boxDownFree (P := P) (A := A) _ h => .boxDown P A h.elabCo
+  | _, _, _, _, _, _, _, _, .convSelF (P := P) (q := q) (bs := bs) (A := A) _ _ => .convSel true P q bs A
+  | _, _, _, _, _, _, _, _, .convSelB (P := P) (q := q) (bs := bs) (A := A) _ _ => .convSel false P q bs A
+  | _, _, _, _, _, _, _, _, .convSnglF (P := P) (q := q) (bs := bs) _ _ => .convSngl true P q bs
+  | _, _, _, _, _, _, _, _, .convSnglB (P := P) (q := q) (bs := bs) _ _ => .convSngl false P q bs
+  | _, _, _, _, _, _, _, _, .cvar (i := i) _ _ _ => .cvar i
+  | _, _, _, _, _, _, _, _, .fix h _ => .fix h.elabCo
 
-theorem SubFix.elab {m : SubMode} {Γ : Ctx s} {Φ : CoEnv s n} {o} {S T : Ty s}
+theorem SubFix.elabCo_typed {m : SubMode} {Γ : Ctx s} {Φ : CoEnv s n} {o} {S T : Ty s}
     (h : SubFix m Γ Φ o S T) :
-    ∃ c, CoTy Γ Φ o c S T ∧ modeGuard m Γ.bare c = true := by
+    CoTy Γ Φ o h.elabCo S T ∧ modeGuard m Γ.bare h.elabCo = true := by
   induction h with
-  | id => exact ⟨.id, .id, by cases ‹SubMode› <;> rfl⟩
-  | top => exact ⟨.top, .top, by cases ‹SubMode› <;> rfl⟩
-  | bot => exact ⟨.bot, .bot, by cases ‹SubMode› <;> rfl⟩
+  | id => exact ⟨.id, by cases ‹SubMode› <;> rfl⟩
+  | top => exact ⟨.top, by cases ‹SubMode› <;> rfl⟩
+  | bot => exact ⟨.bot, by cases ‹SubMode› <;> rfl⟩
   | seq _ _ ih1 ih2 =>
-      obtain ⟨c1, hc1, g1⟩ := ih1; obtain ⟨c2, hc2, g2⟩ := ih2
-      refine ⟨.seq c1 c2, .seq hc1 hc2, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair] at g1 g2 ⊢ <;> exact ⟨g1, g2⟩
-  | unfold => exact ⟨.unfold, .unfold, by cases ‹SubMode› <;> rfl⟩
-  | fold => exact ⟨.fold, .fold, by cases ‹SubMode› <;> rfl⟩
-  | andL _ ih => obtain ⟨c, hc, _⟩ := ih; exact ⟨.andL c, .andL hc, rfl⟩
-  | andR _ ih => obtain ⟨c, hc, _⟩ := ih; exact ⟨.andR c, .andR hc, rfl⟩
+      refine ⟨.seq ih1.1 ih2.1, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair] at ih1 ih2 ⊢ <;> exact ⟨ih1.2, ih2.2⟩
+  | unfold => exact ⟨.unfold, by cases ‹SubMode› <;> rfl⟩
+  | unfoldFree => exact ⟨.unfoldFree, by cases ‹SubMode› <;> rfl⟩
+  | fold => exact ⟨.fold, by cases ‹SubMode› <;> rfl⟩
+  | andL _ ih => exact ⟨.andL ih.1, rfl⟩
+  | andR _ ih => exact ⟨.andR ih.1, rfl⟩
   | pair _ _ ih1 ih2 =>
-      obtain ⟨c1, hc1, g1⟩ := ih1; obtain ⟨c2, hc2, g2⟩ := ih2
-      refine ⟨.pair c1 c2, .pair hc1 hc2, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g1 g2 ⊢ <;> exact ⟨g1, g2⟩
+      refine ⟨.pair ih1.1 ih2.1, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, SubMode.underPair, ProdSpine, ProdPair] at ih1 ih2 ⊢ <;> exact ⟨ih1.2, ih2.2⟩
   | inl _ ih =>
-      obtain ⟨c, hc, g⟩ := ih
-      refine ⟨.inl c, .inl hc, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g ⊢ <;> exact g
+      refine ⟨.inl ih.1, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, SubMode.underPair, ProdSpine, ProdPair] at ih ⊢ <;> exact ih.2
   | inr _ ih =>
-      obtain ⟨c, hc, g⟩ := ih
-      refine ⟨.inr c, .inr hc, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g ⊢ <;> exact g
-  | case _ _ ih1 ih2 =>
-      obtain ⟨c1, hc1, _⟩ := ih1; obtain ⟨c2, hc2, _⟩ := ih2
-      exact ⟨.case c1 c2, .case hc1 hc2, rfl⟩
+      refine ⟨.inr ih.1, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, SubMode.underPair, ProdSpine, ProdPair] at ih ⊢ <;> exact ih.2
+  | case _ _ ih1 ih2 => exact ⟨.case ih1.1 ih2.1, rfl⟩
+  | distL => exact ⟨.distL, rfl⟩
   | fld _ ih =>
-      obtain ⟨c, hc, g⟩ := ih
-      refine ⟨.fld _ c, .fld hc, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g ⊢ <;> exact g
-  | typ _ _ ih1 ih2 =>
-      obtain ⟨c1, hc1, _⟩ := ih1; obtain ⟨c2, hc2, _⟩ := ih2
-      exact ⟨.typ _ c1 c2, .typ hc1 hc2, rfl⟩
+      refine ⟨.fld ih.1, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, SubMode.underPair, ProdSpine, ProdPair] at ih ⊢ <;> exact ih.2
+  | typ _ _ ih1 ih2 => exact ⟨.typ ih1.1 ih2.1, rfl⟩
   | all _ _ ih1 ih2 =>
-      obtain ⟨c1, hc1, _⟩ := ih1; obtain ⟨c2, hc2, _⟩ := ih2
-      refine ⟨.all c1 c2, .all hc1 hc2, ?_⟩
+      refine ⟨.all ih1.1 ih2.1, ?_⟩
       have hbare : ∀ {s0} (Γ0 : Ctx s0) (S0 : Ty s0), (Γ0.cons S0 false).bare = liftCoerced Γ0.bare :=
         fun _ _ => funext (fun x => by cases x <;> rfl)
-      have hp2 := hc2.prodValid
+      have hp2 := ih2.1.prodValid
       rw [hbare] at hp2
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair, hc1.prodValid, hp2]
-  | upFree hP => exact ⟨.up _ _, .up hP, rfl⟩
-  | downFree hP => exact ⟨.down _ _, .down hP, rfl⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair, ih1.1.prodValid, hp2]
+  | mu _ hok hm hc =>
+      refine ⟨.mu hok hc, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair] at hm ⊢ <;> exact hm
+  | upFree hP => exact ⟨.up hP, rfl⟩
+  | downFree hP => exact ⟨.down hP, rfl⟩
   | downPure hp hP =>
-      refine ⟨.down _ _, .down hP, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair, hp]
+      refine ⟨.down hP, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair, hp]
   | boxDownPure hp hP _ ih =>
-      obtain ⟨c, hc, g⟩ := ih
-      refine ⟨.boxDown _ _ c, .boxDown hP hc, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, SubMode.underPair, ProdSpine, ProdPair] at g ⊢ <;> exact ⟨hp, g⟩
-  | boxDownFree hP _ ih =>
-      obtain ⟨c, hc, _⟩ := ih; exact ⟨.boxDown _ _ c, .boxDown hP hc, rfl⟩
+      refine ⟨.boxDown hP ih.1, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, SubMode.underPair, ProdSpine, ProdPair] at ih ⊢ <;> exact ⟨hp, ih.2⟩
+  | boxDownFree hP _ ih => exact ⟨.boxDown hP ih.1, rfl⟩
   | convSelF hp hP =>
-      refine ⟨.convSel true _ _ _ _, .convSelF hP, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair, hp]
+      refine ⟨.convSelF hP, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair, hp]
   | convSelB hp hP =>
-      refine ⟨.convSel false _ _ _ _, .convSelB hP, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair, hp]
+      refine ⟨.convSelB hP, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair, hp]
   | convSnglF hp hP =>
-      refine ⟨.convSngl true _ _ _, .convSnglF hP, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair, hp]
+      refine ⟨.convSnglF hP, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair, hp]
   | convSnglB hp hP =>
-      refine ⟨.convSngl false _ _ _, .convSnglB hP, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair, hp]
+      refine ⟨.convSnglB hP, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair, hp]
   | cvar heq hor hne =>
-      refine ⟨.cvar _, .cvar heq hor, ?_⟩
+      refine ⟨.cvar heq hor, ?_⟩
       cases ‹SubMode› with
       | free => rfl
       | spine => exact absurd rfl hne
       | pair => rfl
   | fix _ hor ih =>
-      obtain ⟨c, hc, g⟩ := ih
-      refine ⟨.fix c, .fix g hc hor, ?_⟩
-      cases ‹SubMode› <;> simp [modeGuard, ProdSpine, ProdPair] at g ⊢ <;> exact g
+      refine ⟨.fix ih.2 ih.1 hor, ?_⟩
+      cases ‹SubMode› <;> simp [SubFix.elabCo, modeGuard, ProdSpine, ProdPair] at ih ⊢ <;> exact ih.2
+
+/-- Source-level smart constructor for `SubFix.mu`: lifts any `SubFix` derivation under `Γ, z : ⊤`
+whose elaborated coercion does not reference `z` as a path root. -/
+def SubFix.ofMu {m : SubMode} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} {S T : Ty (s,x)}
+    (h : SubFix m (Γ.cons .top false) Φ.weaken none S T)
+    (hok : h.elabCo.okRoots blockHere = true) :
+    SubFix m Γ Φ o (.mu S) (.mu T) := by
+  have hbare : (Γ.cons .top false).bare = liftCoerced Γ.bare := funext (fun x => by cases x <;> rfl)
+  have hm := h.elabCo_typed.2
+  rw [hbare] at hm
+  exact .mu h.elabCo hok hm h.elabCo_typed.1
+
+theorem SubFix.elab {m : SubMode} {Γ : Ctx s} {Φ : CoEnv s n} {o} {S T : Ty s}
+    (h : SubFix m Γ Φ o S T) :
+    ∃ c, CoTy Γ Φ o c S T ∧ modeGuard m Γ.bare c = true :=
+  ⟨h.elabCo, h.elabCo_typed⟩
 
 end CoPDotFix

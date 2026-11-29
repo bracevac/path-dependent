@@ -220,6 +220,7 @@ inductive Co : Sig → Nat → Type where
   | bot : Co s n
   | seq : Co s n → Co s n → Co s n
   | unfold : Co s n
+  | unfoldFree : Co s n
   | fold : Co s n
   | andL : Co s n → Co s n
   | andR : Co s n → Co s n
@@ -227,6 +228,7 @@ inductive Co : Sig → Nat → Type where
   | inl : Co s n → Co s n
   | inr : Co s n → Co s n
   | case : Co s n → Co s n → Co s n
+  | distL : Co s n
   | fld : Label → Co s n → Co s n
   | typ : Label → Co s n → Co s n → Co s n
   | all : Co s n → Co (s,x) n → Co s n
@@ -269,6 +271,7 @@ def Co.rename : Co s1 n → Rename s1 s2 → Co s2 n
   | .bot, _ => .bot
   | .seq c d, ρ => .seq (c.rename ρ) (d.rename ρ)
   | .unfold, _ => .unfold
+  | .unfoldFree, _ => .unfoldFree
   | .fold, _ => .fold
   | .andL c, ρ => .andL (c.rename ρ)
   | .andR c, ρ => .andR (c.rename ρ)
@@ -276,6 +279,7 @@ def Co.rename : Co s1 n → Rename s1 s2 → Co s2 n
   | .inl c, ρ => .inl (c.rename ρ)
   | .inr c, ρ => .inr (c.rename ρ)
   | .case c d, ρ => .case (c.rename ρ) (d.rename ρ)
+  | .distL, _ => .distL
   | .fld a c, ρ => .fld a (c.rename ρ)
   | .typ A c d, ρ => .typ A (c.rename ρ) (d.rename ρ)
   | .all c d, ρ => .all (c.rename ρ) (d.rename ρ.lift)
@@ -321,7 +325,7 @@ def blockHereAnd (ok : BVar s .var → Bool) : BVar (s,x) .var → Bool
 mutual
 
 def Co.okRoots (ok : BVar s .var → Bool) : Co s n → Bool
-  | .id | .top | .bot | .unfold | .fold | .cvar _ => true
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .cvar _ => true
   | .seq c d | .pair c d | .case c d | .typ _ c d => c.okRoots ok && d.okRoots ok
   | .andL c | .andR c | .inl c | .inr c | .fld _ c | .fix c => c.okRoots ok
   | .all c d => c.okRoots ok && d.okRoots (liftAllow ok)
@@ -350,6 +354,7 @@ def Co.psubst : Co s1 n → PathSubst s1 s2 → Co s2 n
   | .bot, _ => .bot
   | .seq c d, σ => .seq (c.psubst σ) (d.psubst σ)
   | .unfold, _ => .unfold
+  | .unfoldFree, _ => .unfoldFree
   | .fold, _ => .fold
   | .andL c, σ => .andL (c.psubst σ)
   | .andR c, σ => .andR (c.psubst σ)
@@ -357,6 +362,7 @@ def Co.psubst : Co s1 n → PathSubst s1 s2 → Co s2 n
   | .inl c, σ => .inl (c.psubst σ)
   | .inr c, σ => .inr (c.psubst σ)
   | .case c d, σ => .case (c.psubst σ) (d.psubst σ)
+  | .distL, _ => .distL
   | .fld a c, σ => .fld a (c.psubst σ)
   | .typ A c d, σ => .typ A (c.psubst σ) (d.psubst σ)
   | .all c d, σ => .all (c.psubst σ) (d.psubst σ.lift)
@@ -391,6 +397,7 @@ def Co.crename : Co s n1 → (Fin n1 → Fin n2) → Co s n2
   | .bot, _ => .bot
   | .seq c d, f => .seq (c.crename f) (d.crename f)
   | .unfold, _ => .unfold
+  | .unfoldFree, _ => .unfoldFree
   | .fold, _ => .fold
   | .andL c, f => .andL (c.crename f)
   | .andR c, f => .andR (c.crename f)
@@ -398,6 +405,7 @@ def Co.crename : Co s n1 → (Fin n1 → Fin n2) → Co s n2
   | .inl c, f => .inl (c.crename f)
   | .inr c, f => .inr (c.crename f)
   | .case c d, f => .case (c.crename f) (d.crename f)
+  | .distL, _ => .distL
   | .fld a c, f => .fld a (c.crename f)
   | .typ A c d, f => .typ A (c.crename f) (d.crename f)
   | .all c d, f => .all (c.crename f) (d.crename f)
@@ -435,6 +443,7 @@ def Co.csubstCo : Co s n1 → (Fin n1 → Co s n2) → Co s n2
   | .bot, _ => .bot
   | .seq c d, f => .seq (c.csubstCo f) (d.csubstCo f)
   | .unfold, _ => .unfold
+  | .unfoldFree, _ => .unfoldFree
   | .fold, _ => .fold
   | .andL c, f => .andL (c.csubstCo f)
   | .andR c, f => .andR (c.csubstCo f)
@@ -442,6 +451,7 @@ def Co.csubstCo : Co s n1 → (Fin n1 → Co s n2) → Co s n2
   | .inl c, f => .inl (c.csubstCo f)
   | .inr c, f => .inr (c.csubstCo f)
   | .case c d, f => .case (c.csubstCo f) (d.csubstCo f)
+  | .distL, _ => .distL
   | .fld a c, f => .fld a (c.csubstCo f)
   | .typ A c d, f => .typ A (c.csubstCo f) (d.csubstCo f)
   | .all c d, f => .all (c.csubstCo f) (d.csubstCo (fun i => (f i).weaken))
@@ -473,13 +483,13 @@ def Co.subst0 (c : Co s (n + 1)) (d : Co s n) : Co s n :=
 mutual
 
 def PureK (b : BVar s .var → Bool) : Co s n → Bool
-  | .id | .top | .bot | .unfold | .fold => true
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold => true
   | .seq c d | .pair c d | .case c d => PureK b c && PureK b d
   | .all c d => PureK b c && PureK (liftCoerced b) d
   | .andL c | .andR c | .inl c | .inr c | .fld _ c => PureK b c
   | .mu c => PureK (liftCoerced b) c
   | .up P _ | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => PurePath b P
-  | .typ _ _ _ | .boxDown _ _ _ | .cvar _ | .fix _ => false
+  | .distL | .typ _ _ _ | .boxDown _ _ _ | .cvar _ | .fix _ => false
 
 def PurePath (b : BVar s .var → Bool) : PathCo s n → Bool
   | .var x => b x
@@ -495,7 +505,7 @@ abbrev PurePath0 (P : PathCo s n) : Bool := PurePath (fun _ => true) P
 mutual
 
 def ProdSpine (b : BVar s .var → Bool) : Co s n → Bool
-  | .id | .top | .bot | .unfold | .fold => true
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold => true
   | .seq c d => ProdSpine b c && ProdSpine b d
   | .pair c d => ProdPair b c && ProdPair b d
   | .inl c | .inr c | .fld _ c => ProdPair b c
@@ -504,10 +514,10 @@ def ProdSpine (b : BVar s .var → Bool) : Co s n → Bool
   | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => PurePath b P
   | .boxDown P _ c => PurePath b P && ProdPair b c
   | .fix c => ProdSpine b c
-  | .cvar _ | .andL _ | .andR _ | .case _ _ | .typ _ _ _ | .up _ _ => false
+  | .cvar _ | .andL _ | .andR _ | .case _ _ | .distL | .typ _ _ _ | .up _ _ => false
 
 def ProdPair (b : BVar s .var → Bool) : Co s n → Bool
-  | .id | .top | .bot | .unfold | .fold | .cvar _ => true
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .cvar _ => true
   | .seq c d | .pair c d => ProdPair b c && ProdPair b d
   | .inl c | .inr c | .fld _ c => ProdPair b c
   | .all c d => ProdValid b c && ProdValid (liftCoerced b) d
@@ -515,10 +525,10 @@ def ProdPair (b : BVar s .var → Bool) : Co s n → Bool
   | .down P _ | .convSel _ P _ _ _ | .convSngl _ P _ _ => PurePath b P
   | .boxDown P _ c => PurePath b P && ProdPair b c
   | .fix c => ProdSpine b c
-  | .andL _ | .andR _ | .case _ _ | .typ _ _ _ | .up _ _ => false
+  | .andL _ | .andR _ | .case _ _ | .distL | .typ _ _ _ | .up _ _ => false
 
 def ProdValid (b : BVar s .var → Bool) : Co s n → Bool
-  | .id | .top | .bot | .unfold | .fold | .cvar _ => true
+  | .id | .top | .bot | .unfold | .unfoldFree | .fold | .distL | .cvar _ => true
   | .seq c d | .pair c d | .case c d | .typ _ c d => ProdValid b c && ProdValid b d
   | .all c d => ProdValid b c && ProdValid (liftCoerced b) d
   | .andL c | .andR c | .inl c | .inr c | .fld _ c => ProdValid b c
@@ -560,6 +570,7 @@ inductive CoTy : {s : Sig} → {n : Nat} → Ctx s → CoEnv s n → Option (Pat
   | bot : CoTy Γ Φ o .bot .bot T
   | seq : CoTy Γ Φ o c S T → CoTy Γ Φ o d T U → CoTy Γ Φ o (.seq c d) S U
   | unfold : CoTy Γ Φ (some p) .unfold (.mu T) (T.substPath p)
+  | unfoldFree : CoTy Γ Φ o .unfoldFree (.mu T.weaken) T
   | fold : CoTy Γ Φ (some p) .fold (T.substPath p) (.mu T)
   | andL : CoTy Γ Φ o c S T → CoTy Γ Φ o (.andL c) (.and S U) T
   | andR : CoTy Γ Φ o c U T → CoTy Γ Φ o (.andR c) (.and S U) T
@@ -567,6 +578,7 @@ inductive CoTy : {s : Sig} → {n : Nat} → Ctx s → CoEnv s n → Option (Pat
   | inl : CoTy Γ Φ o c S T → CoTy Γ Φ o (.inl c) S (.or T U)
   | inr : CoTy Γ Φ o c S U → CoTy Γ Φ o (.inr c) S (.or T U)
   | case : CoTy Γ Φ o c S1 T → CoTy Γ Φ o d S2 T → CoTy Γ Φ o (.case c d) (.or S1 S2) T
+  | distL : CoTy Γ Φ o .distL (.and (.or S1 S2) U) (.or (.and S1 U) (.and S2 U))
   | fld {s n} {Γ : Ctx s} {Φ : CoEnv s n} {o : Option (Path s)} {a : Label} {c : Co s n} {T U : Ty s} :
       CoTy Γ Φ (o.map (fun p => Path.sel p a)) c T U →
       CoTy Γ Φ o (.fld a c) (.rcd (.trm a T)) (.rcd (.trm a U))
@@ -657,6 +669,7 @@ inductive Ev (s : Sig) : Type where
   | down : Ev s → Label → Ev s → Ev s
   | box : Ev s → Label → Co s 0 → Ev s → Ev s
   | conv : Ev s → Ev s → Ev s
+  | distL : Ev s → Ev s → Ev s
 
 def PathCo.toEv : PathCo s 0 → Ev s
   | .var x => .ret (.bare (.var x))
@@ -690,9 +703,11 @@ inductive Step (O : StoreOracle s) : Ev s → Ev s → Prop where
   | boxEv : Step O ev ev' → Step O (.box (.ret w) A c ev) (.box (.ret w) A c ev')
   | convSubj : Step O e e' → Step O (.conv e ev) (.conv e' ev)
   | convEv : Step O ev ev' → Step O (.conv (.ret w) ev) (.conv (.ret w) ev')
+  | distLCtx : Step O e1 e1' → Step O (.distL e1 e2) (.distL e1' e2)
   | id : Step O (.app (.ret w) .id) (.ret w)
   | top : Step O (.app (.ret w) .top) (.ret (.bare w.loc))
   | unfold : Step O (.app (.ret w) .unfold) (.ret w)
+  | unfoldFree : Step O (.app (.ret w) .unfoldFree) (.ret w)
   | fold : Step O (.app (.ret w) .fold) (.ret w)
   | seq : Step O (.app (.ret w) (.seq c d)) (.app (.app (.ret w) c) d)
   | andLPair : Step O (.app (.ret (.wrap (.pair c1 c2) w)) (.andL c)) (.app (.app (.ret w) c1) c)
@@ -706,6 +721,13 @@ inductive Step (O : StoreOracle s) : Ev s → Ev s → Prop where
   | inr : Step O (.app (.ret w) (.inr c)) (.ret (.wrap (.inr c) w))
   | caseInl : Step O (.app (.ret (.wrap (.inl c) w)) (.case c1 c2)) (.app (.app (.ret w) c) c1)
   | caseInr : Step O (.app (.ret (.wrap (.inr c) w)) (.case c1 c2)) (.app (.app (.ret w) c) c2)
+  | distLPair : Step O (.app (.ret (.wrap (.pair c1 c2) w)) .distL)
+      (.distL (.app (.ret w) c1) (.app (.ret w) c2))
+  | distLBoth : Step O (.app (.ret (.both w1 w2)) .distL) (.distL (.ret w1) (.ret w2))
+  | distLInl : Step O (.distL (.ret (.wrap (.inl c) w1)) e2)
+      (.app (.both (.app (.ret w1) c) e2) (.inl .id))
+  | distLInr : Step O (.distL (.ret (.wrap (.inr c) w1)) e2)
+      (.app (.both (.app (.ret w1) c) e2) (.inr .id))
   | fld : Step O (.app (.ret w) (.fld a c)) (.ret (.wrap (.fld a c) w))
   | typ : Step O (.app (.ret w) (.typ A c d)) (.ret (.wrap (.typ A c d) w))
   | all : Step O (.app (.ret w) (.all c d)) (.ret (.wrap (.all c d) w))
