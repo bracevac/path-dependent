@@ -49,3 +49,5 @@ lambda_p.synctex.gz
 /lean/Coercions/presentation/*.toc
 /lean/Coercions/presentation/*.out
 /lean/Coercions/presentation/*.vrb
+/paper/latex.out/
+/paper/latexmk.log
