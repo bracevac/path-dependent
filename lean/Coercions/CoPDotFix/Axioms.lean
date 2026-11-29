@@ -50,7 +50,7 @@ ZERO `Classical.choice`, ZERO `sorryAx`, ZERO custom axioms.
 #print axioms CoPDotFix.pdot_source_safety
 #print axioms CoPDotFix.pdot_source_ext_safety
 
--- Unified cyclic + union source calculus (SourceFix) + ChurchBool + FlatOption + UnionDist
+-- Unified cyclic + union source calculus (SourceFix) + ChurchBool + FlatOption + FlatList + UnionDist
 #print axioms CoPDotFix.SourceFix.elaborationFix
 #print axioms CoPDotFix.SourceFix.pdotfix_source_safety
 #print axioms CoPDotFix.SourceFix.pdotfix_source_ext_safety
@@ -63,6 +63,14 @@ ZERO `Classical.choice`, ZERO `sorryAx`, ZERO custom axioms.
 #print axioms CoPDotFix.SourceFix.FlatOption.prog_typed
 #print axioms CoPDotFix.SourceFix.FlatOption.prog_safe
 #print axioms CoPDotFix.SourceFix.FlatOption.prog_ext_safe
+#print axioms CoPDotFix.SourceFix.FlatList.list_covariant
+#print axioms CoPDotFix.SourceFix.FlatList.subNilFlat
+#print axioms CoPDotFix.SourceFix.FlatList.subConsFlat
+#print axioms CoPDotFix.SourceFix.FlatList.mod_pub_flat
+#print axioms CoPDotFix.SourceFix.FlatList.moduleFlat_typed
+#print axioms CoPDotFix.SourceFix.FlatList.prog_typed
+#print axioms CoPDotFix.SourceFix.FlatList.prog_safe
+#print axioms CoPDotFix.SourceFix.FlatList.prog_ext_safe
 #print axioms CoPDotFix.SourceFix.UnionDist.prog_typed
 #print axioms CoPDotFix.SourceFix.UnionDist.prog_safe
 #print axioms CoPDotFix.SourceFix.UnionDist.prog_ext_safe
@@ -78,10 +86,17 @@ ZERO `Classical.choice`, ZERO `sorryAx`, ZERO custom axioms.
 #print axioms CoPDotFix.Runner.Traces.distL_right_star
 #print axioms CoPDotFix.Runner.Traces.unfoldFree_star
 #print axioms CoPDotFix.Runner.Traces.flatSomeGet_star
+#print axioms CoPDotFix.Runner.Traces.flatListExport_run
+#print axioms CoPDotFix.Runner.Traces.flatNilA_run
+#print axioms CoPDotFix.Runner.Traces.flatNilA_star
+#print axioms CoPDotFix.Runner.Traces.flatConsA_run
+#print axioms CoPDotFix.Runner.Traces.flatConsA_star
 #print axioms CoPDotFix.Runner.Traces.churchFix_run
 #print axioms CoPDotFix.Runner.Traces.cyclicListCons_run
 #print axioms CoPDotFix.Runner.Traces.churchBool_exec
 #print axioms CoPDotFix.Runner.Traces.flatOption_exec
+#print axioms CoPDotFix.Runner.Traces.flatList_exec
+#print axioms CoPDotFix.Runner.Traces.flatList_head
 #print axioms CoPDotFix.Runner.Traces.unionDist_exec
 #print axioms CoPDotFix.Runner.Traces.E5_exec
 #print axioms CoPDotFix.Runner.Traces.E7_exec
