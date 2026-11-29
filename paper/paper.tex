@@ -19,7 +19,10 @@
 \usepackage{commands}
 \usepackage{listings}
 \usepackage{enumitem}
+\setlist[itemize,enumerate]{topsep=6pt plus 2pt minus 1pt, itemsep=4pt plus 1pt minus 1pt, parsep=0pt}
 \usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 
 \lstdefinelanguage{dotty}{
   basicstyle=\footnotesize\ttfamily,
@@ -123,6 +126,8 @@ and proved-sound computable runners that kernel-check concrete reduction traces.
 
 \clearpage
 \appendix
+\input{sections/appendix_rules}
+\clearpage
 \input{sections/termination}
 
 \end{document}

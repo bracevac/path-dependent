@@ -67,14 +67,15 @@ in a sequence of coercions:
   (\text{lambda at } m.f) \coapp (\cDown{m}{A} \coseq \cUp{m}{A}).
 \]
 Rather than eliminating transitivity across the whole type system, we simply
-\emph{evaluate} the coercion expression on the concrete store reference.
-Evaluation reduces a coercion applied to a store path into a \emph{view}: a bare store
-path optionally wrapped in delayed structural coercions (such as a function coercion
-$\formalkw{all}(c, d)$ or a field coercion $\formalkw{fld}(a, c)$).
-When evaluation reaches $\cDown{m}{A}$ on a concrete store object $m$, the store oracle
-checks that $m$ actually defines member $A$, and strips $\cDown{m}{A}$ away; the
-subsequent $\cUp{m}{A}$ checks the same concrete definition and also strips away, leaving
-the bare lambda at $m.f$ directly exposed as a function view.
+\emph{evaluate} the coercion cast on the store reference.
+Evaluation runs in a standalone normalizer that never allocates in the store, producing an
+immutable \emph{view}: a bare store path optionally wrapped in delayed structural
+coercions (such as a function coercion $\formalkw{all}(c, d)$ or a field coercion
+$\formalkw{fld}\,a\,c$).
+When evaluation reaches $\cDown{m}{A}$ on the concrete store object $m$, it checks that
+$m$ defines member $A$ and strips $\cDown{m}{A}$ away; the subsequent $\cUp{m}{A}$ checks
+the same definition and also strips away, exposing the bare lambda at $m.f$ as a function
+view.
 
 Notice what happened to \lstinline|impossible|: inside its body, the coercion
 $\cTop \coseq \cDown{\text{bad}}{A} \coseq \cUp{\text{bad}}{A} \coseq \cBot$ is
@@ -86,11 +87,15 @@ and upper bounds.
 Because no closed view can ever have type $\tBot$, evaluation can never get stuck on
 $\cBot$.
 
-This design makes \DOT proofs easier in three concrete ways:
+This design makes \DOT proofs easier in four concrete ways:
 \begin{enumerate}[leftmargin=*]
   \item \emph{No tight or invertible subtyping.}
   There is one coercion typing judgment, not three subtyping relations connected by
   tightening and inversion lemmas.
+  \item \emph{No proxy store or runtime term typing.}
+  Because casts normalize to immutable views instead of allocating proxy bindings in the
+  store, static typing of cast-bearing terms is preserved directly and erases 1-to-1 to
+  plain source reduction.
   \item \emph{Local canonical forms.}
   To show that a coerced store reference of type $\tAll{x}{S}{T}$ is a lambda, we evaluate
   its coercion to a normal-form view and inspect the outermost view constructor.
@@ -242,7 +247,7 @@ flat intersection
 \]
 Here a subtle gap appears.
 Inside the body of the method \lstinline|mkSome|, the returned object has not yet been
-bound to a variable, so the coercion has \emph{no path subject} ($o = \text{none}$).
+bound to a variable, so the coercion has \emph{no path subject} ($o = \cdot$).
 Standard recursive elimination ($\cUnfold : \tMu{z}{T} \sub T[p/z]$) requires a concrete
 path $p$ to substitute for the self-variable $z$.
 Recursive covariance ($\cMu(c) : \tMu{z}{S} \sub \tMu{z}{T}$) works without a path subject
@@ -251,17 +256,18 @@ recursive type.
 However, $\cMu$ alone cannot strip the outer $\mu$ to reach the flat refinements
 $\tTyp{T}{a.A}{a.A}$ and $\tFld{\text{get}}{\tSngl{x}}$
 (without $\cFix$, no coercion in the $\cMu$-only calculus can prove
-$\tMu{z}{T\uparrow} \sub T$ at subject $\text{none}$, as a two-element model confirms).
+$\tMu{z}{T} \sub T$ with $z \notin \text{fv}(T)$ without a subject, as a two-element
+model confirms).
 
 The fix is a single coercion rule for \emph{non-dependent} recursive unfolding:
 \[
-  \cUnfoldFree \;:\; \tMu{z}{T\uparrow} \;\sub\; T \qquad (\text{at any subject } o).
+  \cUnfoldFree \;:\; \tMu{z}{T} \;\sub\; T \qquad (z \notin \text{fv}(T),\text{ at any subject } o).
 \]
-Because $T\uparrow$ does not mention the self-variable $z$, unfolding requires no path
+Because $T$ does not mention the self-variable $z$, unfolding requires no path
 substitution at all.
 At evaluation time, $\cUnfoldFree$ is a one-step identity on views
 ($(\text{ret } w) \coapp \cUnfoldFree \step \text{ret } w$), and preserving view typing is
-immediate because $T\uparrow[w.\text{loc}/z] = T$.
+immediate because $T[\text{root}(w)/z] = T$.
 Combining $\cMu$ (to project away the self-dependent methods under the binder) with
 $\cUnfoldFree$ (to drop the now-unused $\mu$) exports both \lstinline|Option| and
 covariant \lstinline|List| at their exact flat interfaces, with no $\mu$-wrapper around

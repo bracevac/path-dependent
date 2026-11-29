@@ -16,6 +16,7 @@ audit, its kernel-checked execution suite, and its current limitations.
 (13,851 lines total, zero errors, zero warnings, zero \texttt{Classical.choice}).}
 \label{tab:artifact}
 \footnotesize
+\renewcommand{\arraystretch}{1.2}
 \begin{tabular}{@{}lrl@{}}
 \toprule
 \textbf{Module} & \textbf{LOC} & \textbf{Primary contents} \\
@@ -89,6 +90,7 @@ inside Lean's kernel via \texttt{rfl} or \texttt{decide +kernel}.
 \texttt{SourceFix}, \texttt{FlatList}, and \texttt{Runner}.}
 \label{tab:benchmarks}
 \scriptsize
+\renewcommand{\arraystretch}{1.24}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -132,7 +134,8 @@ that the returned path resolves directly to the stored identity function
 Our approach has four clear boundaries that we state explicitly:
 \begin{enumerate}[leftmargin=*]
   \item \emph{No eliminators inside $\cFix$ bodies.}
-  The three-mode guard (\cref{tab:codot-guards}) forbids $\formalkw{andL}$,
+  The three-mode guard (\cref{sec:core:guards} and Table~\ref{tab:codot-guards}) forbids
+  $\formalkw{andL}$,
   $\formalkw{andR}$, $\formalkw{case}$, $\cDistL$, $\formalkw{typ}$, and $\formalkw{up}$
   inside a $\cFix$ spine or pair body.
   This admits covariant recursive datatypes (when recursive cells are thunked under
@@ -141,12 +144,12 @@ Our approach has four clear boundaries that we state explicitly:
   multi-member recursive records whose tail sits outside a thunk and general
   contravariant recursive subtyping.
   \item \emph{Receiver-free recursive covariance (\texttt{Co.mu}).}
-  Rule \textsc{Co-Mu} requires $\text{okRoots}_{\neq z}(c)$: the recursive self-variable
-  $z$ may appear inside types in $c$, but not as the receiver path of a coercion inside
-  $c$.
+  Rule \textsc{Co-Mu} requires that the recursive self-variable $z$ not appear as the
+  receiver path of a coercion inside $c$ (\texttt{okRoots}): $z$ may appear inside types
+  in $c$, but not as a coercion receiver.
   When a module export needs to refer to $z$ as a receiver (for example, to project a
   type member $z.B$ on self), the programmer uses \texttt{HasTyFix.ty\_new\_pub}, which
-  exposes $z$ as a bare context binding at subject $\text{some}\,z$.
+  exposes $z$ as a bare context binding at subject $z$.
   \item \emph{Pure, immutable calculus.}
   Like standard \DOT and \pDOT, \CoPDot models store-allocated immutable objects and
   functions; mutable fields, exceptions, and runtime type tests are outside the current
@@ -162,8 +165,8 @@ Our approach has four clear boundaries that we state explicitly:
 Adversarial testing during development directly shaped the calculus.
 Our initial attempt to encode the WadlerFest Version-2 \texttt{Option} module using only
 \texttt{Co.mu} (without \texttt{Co.unfoldFree}) failed to export the flat refinements on
-\texttt{mkSome}'s returned object at subject $\text{none}$.
+\texttt{mkSome}'s returned object without a path subject.
 Constructing a two-element model of fix-free coercions confirmed that
-$\tMu{z}{T\uparrow} \sub T$ at subject $\text{none}$ was genuinely unprovable in that
-fragment, which led directly to adding the single rule \texttt{Co.unfoldFree} and
-unblocked both \texttt{FlatOption} and \texttt{FlatList}.
+$\tMu{z}{T} \sub T$ (for $z \notin \text{fv}(T)$) without a subject was genuinely
+unprovable in that fragment, which led directly to adding the single rule
+\texttt{Co.unfoldFree} and unblocked both \texttt{FlatOption} and \texttt{FlatList}.

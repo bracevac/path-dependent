@@ -6,18 +6,19 @@
 \RequirePackage{xspace}
 \RequirePackage{xcolor}
 
-% Highlight boxes for new or changed syntax/rules
 \definecolor{newrule}{RGB}{240, 243, 250}
 \definecolor{niceblue}{RGB}{30, 120, 255}
+\definecolor{kwcolor}{RGB}{24, 72, 138}
+\definecolor{rulecolor}{gray}{0.40}
+\definecolor{judgbg}{RGB}{244, 246, 251}
 \newcommand{\new}[1]{\colorbox{newrule}{$\displaystyle#1$}}
 \newcommand{\tnew}[1]{\colorbox{newrule}{#1}}
 
-% Eyebrow rule layout (small-caps rule name at top-left, aligned inference bars)
-\newcommand{\eyebrowsize}{\fontsize{6.5}{7}\selectfont}
+\newcommand{\eyebrowsize}{\fontsize{7}{8}\selectfont}
 \newcommand{\eyebrowrule}[2]{%
   \setbox\rulebox\hbox{$\displaystyle #2$}%
-  \setbox\@labelbox\hbox{\eyebrowsize #1}%
-  \vbox{\hbox{\box\@labelbox}\kern 0.3pt\hbox{\box\rulebox}}}
+  \setbox\@labelbox\hbox{\eyebrowsize\textcolor{rulecolor}{#1}}%
+  \vbox{\hbox{\box\@labelbox}\kern 1.4pt\hbox{\box\rulebox}}}
 \renewcommand{\layoutrule}[2]{\leavevmode\eyebrowrule{#1}{#2}}
 \renewcommand{\layoutrulenolabel}[1]{\leavevmode\hbox{$\displaystyle #1$}}
 \renewcommand{\inflabel}[1]{#1}
@@ -25,42 +26,42 @@
   \setbox\z@\hbox{$\begin{array}{@{}c@{}}#1\end{array}$}%
   \setbox\tw@\hbox{$\begin{array}{@{}c@{}}#2\end{array}$}%
   \dimen@\wd\z@ \ifdim\wd\tw@>\dimen@ \dimen@\wd\tw@ \fi
-  \vbox{\hbox to\dimen@{\hfil\box\z@\hfil}\kern1.3pt\hrule height.4pt\kern1.5pt
+  \vbox{\hbox to\dimen@{\hfil\box\z@\hfil}\kern2.2pt\hrule height.45pt\kern2.4pt
         \hbox to\dimen@{\hfil\box\tw@\hfil}}}
 \renewcommand{\typesetrule}[2]{\setrulebody{\ruleframe{#1}{#2}}}
-\mprset{andskip=1.2em plus 0.5fil minus 0.6em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.5em\lineskip=0.5em plus 0.1em}
+\mprset{andskip=1.8em plus 0.6fil minus 0.4em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=1.0em\lineskip=1.2em plus 0.25em}
 
 \newcommand{\rulefigsetup}{%
-  \renewcommand{\andalso}{\hspace{0.55em}}%
-  \renewcommand{\arraystretch}{1.05}%
-  \setlength{\abovedisplayskip}{0.35em plus 0.1em minus 0.1em}%
-  \setlength{\belowdisplayskip}{0.35em plus 0.1em minus 0.1em}%
+  \renewcommand{\andalso}{\hspace{1.2em}}%
+  \renewcommand{\arraystretch}{1.22}%
+  \setlength{\abovedisplayskip}{0.75em plus 0.15em minus 0.1em}%
+  \setlength{\belowdisplayskip}{0.75em plus 0.15em minus 0.1em}%
 }
 
 \newcommand{\inlinerulesetup}{%
   \rulefigsetup
-  \setlength{\abovedisplayskip}{0.45em plus 0.15em minus 0.15em}%
-  \setlength{\belowdisplayskip}{0.45em plus 0.15em minus 0.15em}%
+  \setlength{\abovedisplayskip}{0.8em plus 0.15em minus 0.1em}%
+  \setlength{\belowdisplayskip}{0.8em plus 0.15em minus 0.1em}%
 }
 
-\definecolor{judgline}{gray}{0.4}
+\definecolor{judgline}{gray}{0.55}
+\newcommand{\stepname}[1]{\textcolor{rulecolor}{\textsc{(#1)}}}
 \newcommand{\judgtitle}[1]{{\sffamily\bfseries #1}}
 \newcommand{\judgbox}[1]{{%
   \setlength{\fboxrule}{0.35pt}%
-  \color{judgline}\fbox{\color{black}$\mathstrut#1$}}}
+  \fcolorbox{judgline}{judgbg}{\color{black}$\mathstrut#1$}}}
 \newcommand{\judgheader}[3][]{%
-  \par\addvspace{0.45em}%
+  \par\addvspace{0.9em}%
   \noindent\judgtitle{#2}%
   \if\relax\detokenize{#1}\relax\else\quad #1\fi
-  \hfill{\setlength{\fboxsep}{2pt}\judgbox{#3}}\par
-  \nobreak\addvspace{0.25em}%
+  \hfill{\setlength{\fboxsep}{3pt}\judgbox{#3}}\par
+  \nobreak\addvspace{0.55em}%
 }
 
 \newcommand{\rwpar}[1]{\par\addvspace{0.3\baselineskip}%
   \noindent{\sffamily\bfseries #1.}\enspace\ignorespaces}
 
-% Calculus names
 \newcommand{\DOT}{\textsf{DOT}\xspace}
 \newcommand{\pDOT}{\textsf{pDOT}\xspace}
 \newcommand{\gDOT}{\textsf{gDOT}\xspace}
@@ -68,14 +69,13 @@
 \newcommand{\CoDOT}{\textsf{CoDOT-Fix}\xspace}
 \newcommand{\CoPDot}{\textsf{CoPDot-Fix}\xspace}
 
-% Formal notation
 \newcommand{\formalttsize}{%
   \fontsize{\dimexpr\f@size pt*94/100\relax}{\f@baselineskip}\selectfont}
-\DeclareTextFontCommand{\formalkw}{\upshape\bfseries\ttfamily\formalttsize}
+\DeclareTextFontCommand{\formalkw}{\upshape\mdseries\sffamily\color{kwcolor}}
 \DeclareTextFontCommand{\formalid}{\upshape\mdseries\ttfamily\formalttsize}
 
 \newcommand{\sub}{\mathrel{<:}}
-\newcommand{\coapp}{\mathbin{\triangleright}}
+\newcommand{\coapp}{\mathbin{\textcolor{kwcolor}{\triangleright}}}
 \newcommand{\coseq}{\mathbin{;}}
 \newcommand{\tTop}{\top}
 \newcommand{\tBot}{\bot}
@@ -125,3 +125,6 @@
 \newcommand{\cSealed}{\formalkw{sealed}}
 \newcommand{\step}{\longrightarrow}
 \newcommand{\steps}{\longrightarrow^{*}}
+\newcommand{\lstep}{\rightsquigarrow_{L}}
+\newcommand{\lsteps}{\rightsquigarrow_{L}^{*}}
+\newcommand{\erase}[1]{\lfloor #1 \rfloor}
