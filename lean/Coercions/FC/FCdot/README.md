@@ -1,11 +1,10 @@
 # FCdot
 
-FCdot is the explicit-evidence coercion target of Plan III
-(`plan-3-dot-mnf-to-fcdot.md`): a DOT-like calculus in which every use of
-subtyping, type equality, and field presence is a proof term, and in which
-those proof terms erase to nothing.  This directory is milestone M1: the
-calculus, its checker, its machine, and the metatheory that makes the
-erasure safe.
+FCdot is the explicit-evidence coercion target for `DotMNF`: a DOT-like
+calculus in which every use of subtyping, type equality, and field presence
+is a proof term, and in which those proof terms erase to nothing.  This
+directory contains the calculus, its checker, its machine, and the metatheory
+that makes the erasure safe.
 
 ## Reading order
 
