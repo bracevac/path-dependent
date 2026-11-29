@@ -1,8 +1,8 @@
-import Coercions.Frontend
-import Coercions.PDot.Frontend
-import Coercions.PDot.Frontend.ScalaCmd
-import Coercions.Nominal.Frontend
-import Coercions.Nominal.Frontend.ScalaCmd
+import Coercions.FC.Frontend
+import Coercions.FC.PDot.Frontend
+import Coercions.FC.PDot.Frontend.ScalaCmd
+import Coercions.FC.Nominal.Frontend
+import Coercions.FC.Nominal.Frontend.ScalaCmd
 
 /-!
 # The harness of the Scala front ends

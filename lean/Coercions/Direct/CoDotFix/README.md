@@ -19,7 +19,7 @@
 
 ```sh
 lake build CoDotFix
-lake env lean lean/Coercions/CoDotFix/Axioms.lean
+lake env lean lean/Coercions/Direct/CoDotFix/Axioms.lean
 ```
 
 Every audited theorem depends **strictly on `[propext, Quot.sound]`** (zero `Classical.choice`, zero `sorryAx`).

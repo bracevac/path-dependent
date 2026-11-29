@@ -1,5 +1,5 @@
 import Coercions.Direct.CoDot.Elab
-import Coercions.DotMNF.Examples
+import Coercions.FC.DotMNF.Examples
 
 /-!
 # The source examples E9 to E12

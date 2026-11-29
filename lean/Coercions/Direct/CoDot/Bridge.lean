@@ -1,6 +1,6 @@
 import Coercions.Direct.CoDot.Admin
 import Coercions.Direct.CoDot.Elab
-import Coercions.DotMNF.Machine
+import Coercions.FC.DotMNF.Machine
 
 /-!
 # The bridge: safety of DOT-MNF from safety of the coercion calculus

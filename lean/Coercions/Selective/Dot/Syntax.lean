@@ -1,4 +1,4 @@
-import Coercions.FCdot.Debruijn
+import Coercions.FC.FCdot.Debruijn
 
 /-!
 # Selective DOT: syntax

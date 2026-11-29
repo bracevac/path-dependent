@@ -1,6 +1,6 @@
 import Coercions.Direct.CoDotFix.Admin
 import Coercions.Direct.CoDotFix.Elab
-import Coercions.DotMNF.Machine
+import Coercions.FC.DotMNF.Machine
 
 /-!
 # The bridge: constructive DOT-MNF safety from `CoDotFix`

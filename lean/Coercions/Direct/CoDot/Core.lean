@@ -1,4 +1,4 @@
-import Coercions.DotMNF.Structural
+import Coercions.FC.DotMNF.Structural
 
 /-!
 # CoDot core: coercions, views and coercion evaluation

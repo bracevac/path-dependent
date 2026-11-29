@@ -36,4 +36,4 @@ definitions and typing judgments are displayed separately.
 This deck records the WadlerFest consolidation at `9aae5a9`. The subsequent
 finite-template experiment on `fcdot-recursive-subtyping` adds composition
 of self facts to the target evidence grammar; its rule and metatheory are
-explained in [the research note](../../lean/Coercions/DotToFCdot/RecursiveSubtyping.md).
+explained in [the research note](../../lean/Coercions/FC/DotToFCdot/RecursiveSubtyping.md).
