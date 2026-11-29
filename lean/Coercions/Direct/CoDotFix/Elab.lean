@@ -1,5 +1,5 @@
 import Coercions.Direct.CoDotFix.Term
-import Coercions.DotMNF.Typing
+import Coercions.FC.DotMNF.Typing
 
 /-!
 # Elaboration: DOT-MNF and later-free cyclic `SubFix` into `CoDotFix`

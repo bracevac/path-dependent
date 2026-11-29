@@ -1,7 +1,7 @@
 # CoDot: DOT with coercions
 
 CoDot gives a direct safety proof for WadlerFest DOT in monadic normal form
-with explicit coercions. It uses the types of [DOT-MNF](../DotMNF/README.md)
+with explicit coercions. It uses the types of [DOT-MNF](../../FC/DotMNF/README.md)
 and defines its own terms, typing rules and machine. Every state reachable
 from a closed well-typed CoDot program is final or can take a step.
 
@@ -36,8 +36,8 @@ Start with [`Core.lean`](Core.lean) for coercions and views, then
 `Elimination.lean` contain the supporting proofs. `Examples.lean` covers the
 source examples E9–E12 through the elaboration theorem.
 
-CoDot is independent of the [FCdot](../FCdot/README.md) safety proof; its
-only FCdot dependency is the shared scoping module. [Selective](../Selective/README.md)
+CoDot is independent of the [FCdot](../../FC/FCdot/README.md) safety proof; its
+only FCdot dependency is the shared scoping module. [Selective](../../Selective/README.md)
 studies transitivity-only coercions. CoDot makes structural and selection
 evidence explicit as well. Elaboration is an existence theorem; this
 development provides no executable annotator or type checker.
@@ -48,7 +48,7 @@ From the repository root:
 
 ```sh
 lake build CoDot
-lake env lean lean/Coercions/CoDot/Axioms.lean
+lake env lean lean/Coercions/Direct/CoDot/Axioms.lean
 ```
 
 The axiom audit uses at most `propext`, `Quot.sound` and `Classical.choice`.

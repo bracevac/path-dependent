@@ -1,6 +1,6 @@
 import Coercions.Direct.CoPDotFix.Term
 import Coercions.Direct.CoPDotFix.Elab
-import Coercions.PDot.Source.Reduction
+import Coercions.FC.PDot.Source.Reduction
 
 /-!
 # CoPDot-Fix Safety: direct Progress, Preservation, `PathSafe`, and Type Safety on `PDot.Source.Red`

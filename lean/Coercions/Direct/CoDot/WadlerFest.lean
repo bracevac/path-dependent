@@ -1,9 +1,9 @@
 import Coercions.Direct.CoDot.Bridge
-import Coercions.DotMNF.WadlerFest.Correspondence
-import Coercions.DotMNF.WadlerFest.Erasure
-import Coercions.DotMNF.WadlerFest.OperationalCorrespondence
-import Coercions.DotMNF.WadlerFest.ReductionProgress
-import Coercions.DotMNF.WadlerFest.Sorted
+import Coercions.FC.DotMNF.WadlerFest.Correspondence
+import Coercions.FC.DotMNF.WadlerFest.Erasure
+import Coercions.FC.DotMNF.WadlerFest.OperationalCorrespondence
+import Coercions.FC.DotMNF.WadlerFest.ReductionProgress
+import Coercions.FC.DotMNF.WadlerFest.Sorted
 
 /-!
 # Safety of the source presentations, through the coercion calculus
@@ -26,7 +26,7 @@ retained-let reduction with the machine (`Steps.behavior_back`,
 reduction (`Red.labelSorted`). The proofs are those of
 `DotToFCdot/WadlerFest.lean`, `RetainedSafety.lean` and `SortedSafety.lean`
 with the FCdot-based machine safety replaced by `CoDotSafety.dot_safety`.
-Nothing from `Coercions.DotToFCdot` or `Coercions.FCdot` beyond the scoping
+Nothing from `Coercions.FC.DotToFCdot` or `Coercions.FC.FCdot` beyond the scoping
 utilities is imported.
 -/
 

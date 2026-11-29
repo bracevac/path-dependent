@@ -1,4 +1,4 @@
-import Coercions.DotMNF.Structural
+import Coercions.FC.DotMNF.Structural
 import Coercions.Selective.Dot.Typing
 import Coercions.Selective.Dot.RenameTy
 

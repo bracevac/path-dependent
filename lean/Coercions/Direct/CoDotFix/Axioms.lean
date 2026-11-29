@@ -3,7 +3,7 @@ import Coercions.Direct.CoDotFix
 /-!
 # Axiom audit of `CoDotFix` (Tier 2 + `SourceFix` + Benchmarks)
 
-Run `lake env lean lean/Coercions/CoDotFix/Axioms.lean`.
+Run `lake env lean lean/Coercions/Direct/CoDotFix/Axioms.lean`.
 Every theorem depends **at most on `propext` and `Quot.sound`**
 (zero `Classical.choice`, zero `sorryAx`). This module is not imported by `Coercions.Direct.CoDotFix`.
 -/

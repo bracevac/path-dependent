@@ -2,7 +2,7 @@
 
 Coq proofs about the DOT calculus of Rompf and Amin (OOPSLA 2016), stated in the definitions of
 its Coq artifact: `oopsla16/dot.v` in `TiarkRompf/minidot` at commit `ef1143d`.  They back two
-kinds of claim made by the Lean port in [`lean/Coercions/Oopsla16`](../../lean/Coercions/Oopsla16/README.md).
+kinds of claim made by the Lean port in [`lean/Coercions/FC/Oopsla16`](../../lean/Coercions/FC/Oopsla16/README.md).
 One is that packing in `htp` is unsound.  The other is that the port's restrictions on contexts
 and stores cost what its README says they cost.  Proving these on the reference's own definitions
 means they do not depend on the port's encoding.  The files build with Coq 8.19, separately from

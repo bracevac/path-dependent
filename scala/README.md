@@ -8,19 +8,19 @@ not types.  The pair of our outcome and scalac's verdict gives each file a class
 agree-reject, ours-stricter, ours-looser, refuse-differently, agree-giveup, broken, or outside when our front
 end refuses the file as outside its subset.  The claim is that no file but those of `disagree/` is ours-looser.
 
-**`vanilla/`** is the corpus of the vanilla front end, `lean/Coercions/Frontend/`.  It holds 169 files, 74
+**`vanilla/`** is the corpus of the vanilla front end, `lean/Coercions/FC/Frontend/`.  It holds 169 files, 74
 in `pos/`, 31 in `neg/`, 10 in `disagree/` and 54 in `outside/`.  Each file starts with
 `import scala.reflect.Selectable.reflectiveSelectable`, then the headers of its folder, then `object <Stem> {`,
-where the stem is the file name without `.scala`.  The module `Coercions.ScalaCorpus.Vanilla` judges every
-file in the kernel when it builds, see [ScalaCorpus](../lean/Coercions/ScalaCorpus/README.md).
+where the stem is the file name without `.scala`.  The module `Coercions.Scala.Corpus.Vanilla` judges every
+file in the kernel when it builds, see [ScalaCorpus](../lean/Coercions/Scala/Corpus/README.md).
 [`vanilla/TABLE.md`](vanilla/TABLE.md) is what the harness wrote on its last run, one row per file with
 scalac's verdict and warnings, our outcome and its type in Scala, the class, the cause or rule, the fill and
 the round trip.  Nobody edits the table by hand.  The six ours-looser files are all in `disagree/`.
 
-**`pdot/`** is the corpus of the pDOT Scala front end, `lean/Coercions/PDot/Frontend/` (plan XI).  It holds 78
+**`pdot/`** is the corpus of the pDOT Scala front end, `lean/Coercions/FC/PDot/Frontend/` (plan XI).  It holds 78
 files, 33 in `pos/`, 15 in `neg/`, 8 in `disagree/` and 22 in `outside/`, with the headers and markers of the
 vanilla corpus.  Its center is the module idioms that pDOT is for: nested objects, `val` aliases of module paths,
-parameters at `x.type`, and paths of length two in types.  The module `Coercions.ScalaCorpus.PDot` judges every
+parameters at `x.type`, and paths of length two in types.  The module `Coercions.Scala.Corpus.PDot` judges every
 file in the kernel when `lake build ScalaCorpusPDot` builds it.  The harness runs as `lake env lean --run
 scripts/scala/Agree.lean pdot scala/pdot`, after `lake build Frontend PDotFrontend PDotScala NominalFrontend NominalScala`, and writes
 [`pdot/TABLE.md`](pdot/TABLE.md).  33 files are agree-accept, 15 agree-reject and 22 outside.  The other eight are
@@ -38,11 +38,11 @@ no fill, since its printed fill has the shape on which scalac crashes (R-K).  Al
 read back the same.  Of the 28 example programs, PQ and E10 read back the same, 24 have no Scala form, and R2 and
 E11 read back to another term, for the cause that the table gives.
 
-**`nominal/`** is the corpus of the nominal Scala front end, `lean/Coercions/Nominal/Frontend/` (plan XII).  It
+**`nominal/`** is the corpus of the nominal Scala front end, `lean/Coercions/FC/Nominal/Frontend/` (plan XII).  It
 holds 115 files, 50 in `pos/`, 36 in `neg/`, 3 in `disagree/` and 26 in `outside/`, with the headers and
 markers of the other corpora.  Every file declares a class or a trait, and every file the reader takes declares
 them in the wrapper object or in a nested object: constructors, parents and traits, overriding, abstract members, type members with bounds, and classes
-reached through paths.  The module `Coercions.ScalaCorpus.Nominal` judges every file in the kernel when `lake
+reached through paths.  The module `Coercions.Scala.Corpus.Nominal` judges every file in the kernel when `lake
 build ScalaCorpusNominal` builds it.  The harness runs as `lake env lean --run scripts/scala/Agree.lean nominal
 scala/nominal` and writes [`nominal/TABLE.md`](nominal/TABLE.md).  50 files are agree-accept, 36 agree-reject
 and 26 outside.  A check of the classes rejects 9 of the `neg` files with scalac's message, shortened

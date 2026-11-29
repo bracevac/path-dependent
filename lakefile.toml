@@ -25,83 +25,83 @@ name = "LambdaPCCI"
 
 [[lean_lib]]
 name = "DotFC"
-roots = ["Coercions.All"]
+roots = ["Coercions.FC.Archive.All"]
 
 [[lean_lib]]
 name = "FCsub"
-roots = ["Coercions.FCsub"]
+roots = ["Coercions.FC.Archive.FCsub"]
 
 [[lean_lib]]
 name = "ManySortedFC"
-roots = ["Coercions.ManySortedFC"]
+roots = ["Coercions.FC.Archive.ManySortedFC"]
 
 [[lean_lib]]
 name = "FCdot"
-roots = ["Coercions.FCdot"]
+roots = ["Coercions.FC.FCdot"]
 
 [[lean_lib]]
 name = "Runtime"
-roots = ["Coercions.Runtime"]
+roots = ["Coercions.FC.Runtime"]
 
 [[lean_lib]]
 name = "DotMNF"
-roots = ["Coercions.DotMNF"]
+roots = ["Coercions.FC.DotMNF"]
 
 [[lean_lib]]
 name = "DotToFCdot"
-roots = ["Coercions.DotToFCdot"]
+roots = ["Coercions.FC.DotToFCdot"]
 
 [[lean_lib]]
 name = "Captures"
-roots = ["Coercions.Captures"]
+roots = ["Coercions.Captures.Base"]
 
 [[lean_lib]]
 name = "CapturesCC"
-roots = ["Coercions.CapturesCC"]
+roots = ["Coercions.Captures.CC"]
 
 [[lean_lib]]
 name = "Frontend"
-roots = ["Coercions.Frontend"]
+roots = ["Coercions.FC.Frontend"]
 
 [[lean_lib]]
 name = "CapturesFrontend"
-roots = ["Coercions.Captures.Frontend"]
+roots = ["Coercions.Captures.Base.Frontend"]
 
 [[lean_lib]]
 name = "CapturesCCFrontend"
-roots = ["Coercions.CapturesCC.Frontend"]
+roots = ["Coercions.Captures.CC.Frontend"]
 
 [[lean_lib]]
 name = "ClassifiersFrontend"
-roots = ["Coercions.Classifiers.Frontend"]
+roots = ["Coercions.Captures.Classifiers.Frontend"]
 
 [[lean_lib]]
 name = "PathsFrontend"
-roots = ["Coercions.Paths.Frontend"]
+roots = ["Coercions.FC.Paths.Frontend"]
 
 [[lean_lib]]
 name = "Oopsla16Frontend"
-roots = ["Coercions.Oopsla16.Frontend"]
+roots = ["Coercions.FC.Oopsla16.Frontend"]
 
 [[lean_lib]]
 name = "Classifiers"
-roots = ["Coercions.Classifiers"]
+roots = ["Coercions.Captures.Classifiers"]
 
 [[lean_lib]]
 name = "Paths"
-roots = ["Coercions.Paths"]
+roots = ["Coercions.FC.Paths"]
 
 [[lean_lib]]
 name = "Oopsla16"
-roots = ["Coercions.Oopsla16"]
+roots = ["Coercions.FC.Oopsla16"]
 
 [[lean_lib]]
 name = "FCdotR"
-roots = ["Coercions.FCdotR"]
+roots = ["Coercions.FC.FCdotR"]
 
 [[lean_lib]]
 name = "ScalaSyntax"
-roots = ["Coercions.ScalaSyntax"]
+roots = ["Coercions.Scala.Syntax"]
 
 [[input_dir]]
 name = "scala-vanilla"
@@ -111,40 +111,40 @@ filter = { extension = ["scala"] }
 
 [[lean_lib]]
 name = "ScalaCorpusVanilla"
-roots = ["Coercions.ScalaCorpus.Vanilla"]
+roots = ["Coercions.Scala.Corpus.Vanilla"]
 needs = ["scala-vanilla"]
 
 [[lean_lib]]
 name = "PDot"
-roots = ["Coercions.PDot"]
+roots = ["Coercions.FC.PDot"]
 
 [[lean_lib]]
 name = "PDotFrontend"
-roots = ["Coercions.PDot.Frontend"]
+roots = ["Coercions.FC.PDot.Frontend"]
 
 [[lean_lib]]
 name = "PDotScalaRead"
-roots = ["Coercions.PDot.Frontend.ScalaRead"]
+roots = ["Coercions.FC.PDot.Frontend.ScalaRead"]
 
 [[lean_lib]]
 name = "PDotScala"
-roots = ["Coercions.PDot.Frontend.ScalaCmd"]
+roots = ["Coercions.FC.PDot.Frontend.ScalaCmd"]
 
 [[lean_lib]]
 name = "Nominal"
-roots = ["Coercions.Nominal"]
+roots = ["Coercions.FC.Nominal"]
 
 [[lean_lib]]
 name = "NominalFrontend"
-roots = ["Coercions.Nominal.Frontend"]
+roots = ["Coercions.FC.Nominal.Frontend"]
 
 [[lean_lib]]
 name = "NominalScalaRead"
-roots = ["Coercions.Nominal.Frontend.ScalaRead"]
+roots = ["Coercions.FC.Nominal.Frontend.ScalaRead"]
 
 [[lean_lib]]
 name = "NominalScala"
-roots = ["Coercions.Nominal.Frontend.ScalaCmd"]
+roots = ["Coercions.FC.Nominal.Frontend.ScalaCmd"]
 
 [[input_dir]]
 name = "scala-pdot"
@@ -154,7 +154,7 @@ filter = { extension = ["scala"] }
 
 [[lean_lib]]
 name = "ScalaCorpusPDot"
-roots = ["Coercions.ScalaCorpus.PDot"]
+roots = ["Coercions.Scala.Corpus.PDot"]
 needs = ["scala-pdot"]
 
 [[input_dir]]
@@ -165,7 +165,7 @@ filter = { extension = ["scala"] }
 
 [[lean_lib]]
 name = "ScalaCorpusNominal"
-roots = ["Coercions.ScalaCorpus.Nominal"]
+roots = ["Coercions.Scala.Corpus.Nominal"]
 needs = ["scala-nominal"]
 
 [[lean_lib]]

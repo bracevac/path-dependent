@@ -1,5 +1,5 @@
 import Coercions.Direct.CoPDotFix.Term
-import Coercions.PDot.Source.Typing
+import Coercions.FC.PDot.Source.Typing
 
 /-!
 # Elaboration: full `PDot.Source` (all 33 rules) + later-free cyclic `SubFix` into `CoPDotFix`

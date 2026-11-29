@@ -1,4 +1,4 @@
-import Coercions.DotMNF.Machine
+import Coercions.FC.DotMNF.Machine
 import Coercions.Selective.Dot.Vanilla.Exact
 import Coercions.Selective.Dot.Safety
 

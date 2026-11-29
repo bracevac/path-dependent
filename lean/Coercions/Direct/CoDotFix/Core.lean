@@ -1,4 +1,4 @@
-import Coercions.DotMNF.Structural
+import Coercions.FC.DotMNF.Structural
 
 /-!
 # CoDot-Fix Core: recursive coercions, productivity guard, views, and `Step`

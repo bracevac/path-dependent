@@ -1,9 +1,9 @@
 import Coercions.Direct.CoDotFix.Bridge
-import Coercions.DotMNF.WadlerFest.Correspondence
-import Coercions.DotMNF.WadlerFest.Erasure
-import Coercions.DotMNF.WadlerFest.OperationalCorrespondence
-import Coercions.DotMNF.WadlerFest.ReductionProgress
-import Coercions.DotMNF.WadlerFest.Sorted
+import Coercions.FC.DotMNF.WadlerFest.Correspondence
+import Coercions.FC.DotMNF.WadlerFest.Erasure
+import Coercions.FC.DotMNF.WadlerFest.OperationalCorrespondence
+import Coercions.FC.DotMNF.WadlerFest.ReductionProgress
+import Coercions.FC.DotMNF.WadlerFest.Sorted
 
 /-!
 # Safety of the four DOT / WadlerFest source presentations through `CoDotFix`
