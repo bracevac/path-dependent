@@ -1,5 +1,5 @@
 import Coercions.CoPDotFix.Examples
-import Coercions.CoPDotFix.SourceFix
+import Coercions.CoPDotFix.FlatList
 
 /-!
 # Computable, Proved-Sound Runners for `PDot.Source` and `CoPDotFix`
@@ -21,12 +21,12 @@ operational semantics they mirror:
      by `Ev.step?_sound`, `Ev.run_sound`, `Ev.run_sound_ctx`.
 3. **Kernel-checked (`rfl` / `decide +kernel`) execution suite (`CoPDotFix.Runner.Traces`)**:
    - `Ev.run` on `Co.distL` + `Co.case` (both `.inl` and `.inr` branches);
-   - `Ev.run` on `Co.mu` + `Co.unfoldFree` (and `SourceFix.FlatOption.subSomeFlat.elabCo`);
+   - `Ev.run` on `Co.mu` + `Co.unfoldFree` and the flat refinements of `FlatOption` and `FlatList`;
    - `Ev.run` on `SourceFix.ChurchBool.R_sub_zB_mod.elabCo` (Park induction `Co.fix`);
    - `Ev.run` on covariant cyclic `List` (`SubFix.elabCo` through `Co.fix`, `Co.boxDown`, `Co.inr`,
      `Co.case`);
    - `PDot.Source` runs to normal form + `PathSafe` for `SourceFix.ChurchBool.prog`,
-     `SourceFix.FlatOption.prog`, `SourceFix.UnionDist.prog`, and `PDot.Source.Programs`
+     `SourceFix.FlatOption.prog`, `SourceFix.FlatList.prog`, `SourceFix.UnionDist.prog`, and `PDot.Source.Programs`
      benchmarks `E5`, `E7`, `E8`.
 -/
 
@@ -982,7 +982,7 @@ theorem distL_right_star :
     StepStar Γ1.oracle evDistL_right (.ret (.wrap (.fld lb .id) xBare)) :=
   distL_right_run ▸ Ev.run_sound_ctx Γ1 30 evDistL_right
 
-/-! ### 4.2 `Ev.run`: `Co.mu` + `Co.unfoldFree` and `SourceFix.FlatOption.subSomeFlat.elabCo` -/
+/-! ### 4.2 `Ev.run` on `Co.mu`, `Co.unfoldFree`, and flat constructor results -/
 
 /-- Direct execution of `mu (andR id) ; unfoldFree` on a bare view. -/
 abbrev evUnfoldFree : Ev (([] : Sig),x) :=
@@ -1006,6 +1006,43 @@ theorem flatSomeGet_run :
 theorem flatSomeGet_star :
     StepStar SourceFix.FlatOption.Γes.oracle evFlatSomeGet (.ret (.bare (.var .here))) :=
   flatSomeGet_run ▸ Ev.run_sound_ctx SourceFix.FlatOption.Γes 30 evFlatSomeGet
+
+section FlatListTrace
+
+open SourceFix.FlatList (Γsci Γnil Γcons LList nodeBody subNilFlat subConsFlat)
+open SourceFix.FlatOption (LA x0 x1 x2 x3)
+
+/-- Execute the module's publication coercion and select its public List member. -/
+abbrev evFlatListExport : Ev ([],x) :=
+  .app (.app (.ret (.bare (.var x0))) SourceFix.FlatList.mod_pub_flat.elabCo) (.andL (.andL .id))
+
+theorem flatListExport_run :
+    evFlatListExport.run Γsci.boracle 20 = .ret (.wrap (.typ LList .bot .id) (.bare (.var x0))) := rfl
+
+/- Each constructor has just allocated its precise cell at x0. Weaken the same coercion
+used in the module export into this context, then select its flat A refinement. -/
+abbrev ΓnilCell := Γnil.cons (.mu (nodeBody x1 x0)) true
+abbrev ΓconsCell := Γcons.cons (.mu (nodeBody x3 x2)) true
+
+abbrev evFlatNilA : Ev ([],x,x,x) :=
+  .app (.app (.ret (.bare (.var x0))) ((subNilFlat (Φ := CoEnv.empty)).elabCo.rename Rename.succ)) (.andR .id)
+
+abbrev evFlatConsA : Ev ([],x,x,x,x,x) :=
+  .app (.app (.ret (.bare (.var x0))) ((subConsFlat (Φ := CoEnv.empty)).elabCo.rename Rename.succ)) (.andR .id)
+
+theorem flatNilA_run : evFlatNilA.run ΓnilCell.boracle 20 = .ret (.bare (.var x0)) := rfl
+
+theorem flatConsA_run :
+    evFlatConsA.run ΓconsCell.boracle 20 = .ret (.wrap (.typ LA .bot .id) (.bare (.var x0))) := rfl
+
+theorem flatNilA_star : StepStar ΓnilCell.oracle evFlatNilA (.ret (.bare (.var x0))) :=
+  flatNilA_run ▸ Ev.run_sound_ctx ΓnilCell 20 evFlatNilA
+
+theorem flatConsA_star :
+    StepStar ΓconsCell.oracle evFlatConsA (.ret (.wrap (.typ LA .bot .id) (.bare (.var x0)))) :=
+  flatConsA_run ▸ Ev.run_sound_ctx ΓconsCell 20 evFlatConsA
+
+end FlatListTrace
 
 /-! ### 4.3 `Ev.run`: `SubFix.elabCo` on Park induction (`ChurchBool.R_sub_zB_mod` & cyclic `List`) -/
 
@@ -1100,6 +1137,22 @@ theorem flatOption_exec :
     ∃ c', Reds ⟨[], .nil, SourceFix.FlatOption.prog⟩ c' ∧
       ((∃ v, c'.tm = .val v) ∨ (∃ p, c'.tm = .path p ∧ PathSafe c'.store p)) :=
   run_safe_nf (n := 50) (by decide +kernel)
+
+/-- The source client constructs a covariantly widened list and reads its head. -/
+theorem flatList_exec :
+    ∃ c', Reds ⟨[], .nil, SourceFix.FlatList.prog⟩ c' ∧
+      ((∃ v, c'.tm = .val v) ∨ (∃ p, c'.tm = .path p ∧ PathSafe c'.store p)) :=
+  run_safe_nf (n := 30) (by decide +kernel)
+
+private def lookupResultPath? (c : Conf) : Option (Val c.s) :=
+  match c.tm with
+  | .path p => lookupVal? c.store 2 (.defp p)
+  | _ => none
+
+/-- The final path looks up the identity function supplied to `cons`. -/
+theorem flatList_head :
+    lookupResultPath? (run 30 ⟨[], .nil, SourceFix.FlatList.prog⟩) = some SourceFix.FlatOption.idTop := by
+  decide +kernel
 
 /-- `SourceFix.UnionDist.prog` (native union + `distL` + `or_case`) reduces to a lookup-safe
 normal form in ≤ 20 steps. -/
