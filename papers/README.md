@@ -1,11 +1,14 @@
 # Papers and Reports
 
-Technical reports, tutorials, and slides accompanying the formalizations in [`../lean/`](../lean/).
+Write-ups, tutorials, and slides explaining the calculi and proofs in [`lean/`](../lean/README.md).
 
-| Directory | Topic | Corresponding Lean code | Build |
-| --- | --- | --- | --- |
-| [`codot-fix/`](codot-fix/) | Technical report on direct coercion evaluation into views, guarded cyclic subtyping, and native union types (`CoDotFix` and `CoPDotFix`) | [`lean/Coercions/Direct/`](../lean/Coercions/Direct/README.md) | `make -C papers/codot-fix` |
-| [`fcdot/`](fcdot/) | Tutorial report on compiling DOT-MNF into the explicit-evidence calculus `FCdot` | [`lean/Coercions/FC/`](../lean/Coercions/FC/README.md) | `make -C papers/fcdot` |
-| [`fcdot-captures/`](fcdot-captures/) | Sequel tutorial report on capture checking, scopes/levels, and capability classifiers | [`lean/Coercions/Captures/`](../lean/Coercions/Captures/README.md) | `make -C papers/fcdot-captures` (builds `fcdot/` first for cross-references) |
-| [`lambdapcc/`](lambdapcc/) | Report on `LambdaPCC` (paths through dependent pairs with capturing types) | [`lean/LambdaPCC/`](../lean/LambdaPCC/) | `make -C papers/lambdapcc` |
-| [`presentation/`](presentation/) | Beamer slide deck and speaker notes for the DOT-MNF → `FCdot` line | [`lean/Coercions/FC/`](../lean/Coercions/FC/README.md) | `latexmk -pdf dot-mnf-fcdot.tex` (inside `presentation/`) |
+- **[`codot-fix/`](codot-fix/)** — *Direct coercion evaluation for DOT and pDOT* (`CoDotFix` and `CoPDotFix`: views, guarded cyclic subtyping, native union types, constructive termination).
+  → Code: [`lean/Coercions/Direct/`](../lean/Coercions/Direct/README.md) · Build: `make -C papers/codot-fix`
+- **[`fcdot/`](fcdot/)** — *Tutorial on DOT-MNF → FCdot*: compiling DOT into an explicit-evidence System FC-style calculus, aimed at readers who know System F but not DOT.
+  → Code: [`lean/Coercions/FC/`](../lean/Coercions/FC/README.md) · Build: `make -C papers/fcdot`
+- **[`fcdot-captures/`](fcdot-captures/)** — *Tutorial on capture checking in FCdot*: capturing types, scopes/levels, and Capless(K) capability classifiers.
+  → Code: [`lean/Coercions/FC/Captures/`](../lean/Coercions/FC/Captures/README.md) · Build: `make -C papers/fcdot-captures`
+- **[`lambdapcc/`](lambdapcc/)** — *LambdaPCC*: soundness of a minimal path-dependent dependent-pair calculus with capturing types.
+  → Code: [`lean/LambdaPCC/`](../lean/LambdaPCC/) · Build: `make -C papers/lambdapcc`
+- **[`presentation/`](presentation/README.md)** — Beamer slide deck and speaker notes for the DOT-MNF → `FCdot` compilation line.
+  → Build: `latexmk -pdf dot-mnf-fcdot.tex` (inside `presentation/`)

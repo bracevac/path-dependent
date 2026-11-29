@@ -1,15 +1,13 @@
 # Scala syntax and corpora (`Scala/`)
 
-Shared Scala 3 source reader/printer and kernel-verified corpus suites used to check the `FC/` frontends against `scalac 3.8.4`.
+Infrastructure connecting the Lean frontends in [`FC/`](../FC/README.md) to real `.scala` files and `scalac 3.8.4`.
 
-- **[`Syntax/`](Syntax/README.md)** (library `ScalaSyntax`): structural lexer, parser, scope/layout checker, and printer for the Scala 3 subset shared by the vanilla, pDOT, and nominal frontends. Runs directly inside Lean's kernel on file bytes.
-- **[`Corpus/`](Corpus/README.md)** (libraries `ScalaCorpusVanilla`, `ScalaCorpusPDot`, `ScalaCorpusNominal`): kernel-checked verdicts for all `.scala` programs in [`../../../scala/`](../../../scala/README.md) (`vanilla/`: 169 files, `pdot/`: 78 files, `nominal/`: 115 files), proving our frontend's outcome on each file's bytes at build time.
+- **[`Syntax/`](Syntax/README.md)** (`ScalaSyntax`) — Structural lexer, parser, layout/scope checker, and printer for the Scala 3 subset shared by the vanilla, pDOT, and nominal frontends. Runs directly inside Lean's kernel on raw file bytes.
+- **[`Corpus/`](Corpus/README.md)** (`ScalaCorpusVanilla`, `ScalaCorpusPDot`, `ScalaCorpusNominal`) — Build-time kernel proofs of our frontends' verdicts on all `.scala` programs in [`scala/`](../../../scala/README.md) (`vanilla/`: 169 files, `pdot/`: 78 files, `nominal/`: 115 files).
 
-Agreement with `scalac 3.8.4` is tested by the differential harness [`../../../scripts/scala/Agree.lean`](../../../scripts/scala/Agree.lean); see [`../../../scala/README.md`](../../../scala/README.md) for how to run it and inspect the generated verdict tables.
+For the test files, `scalac 3.8.4` agreement tables, and the differential test harness ([`scripts/scala/Agree.lean`](../../../scripts/scala/Agree.lean)), see [`scala/README.md`](../../../scala/README.md).
 
-## Building
-
-None of these libraries are default targets (so `lake build` on the metatheory stays fast):
+**Build** (opt-in targets, not run by default `lake build`):
 
 ```sh
 lake build ScalaSyntax

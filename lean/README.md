@@ -1,28 +1,25 @@
 # Lean developments
 
-Two lines of Lean 4 formalizations, depending on nothing beyond Lean's core (no Mathlib).
+All Lean 4 proofs in this repository depend only on Lean's core (no Mathlib). They split into two tracks:
 
-## Paths through dependent pairs (`LambdaP*`)
+## 1. Minimal path-dependent types (`LambdaP*`)
 
-A minimal calculus where immutable dependent pairs are the only structured values and paths select through them. Every directory is self-contained and proves closed type safety:
+A small calculus where immutable dependent pairs are the only structured values and paths project through them. Each folder is self-contained and proves closed type safety, building up step by step:
 
-- **`LambdaP/`**: the original calculus, with pair subtyping restricted to singleton-typed first components.
-- **`LambdaPFC/`**: the general pair rule, proven by compiling subtyping to store-indexed coercions.
-- **`LambdaPFCI/`**: `LambdaPFC` plus intersection and union types.
-- **`LambdaPCC/`**: `LambdaPFC` plus capture checking, with use-set coverage and capture bounds (see [`../papers/lambdapcc/`](../papers/lambdapcc/)).
-- **`LambdaPCCI/`**: `LambdaPCC` plus intersection and union types.
+- **`LambdaP/`** — Base calculus, with pair subtyping restricted to singleton-typed first components.
+- **`LambdaPFC/`** — Lifts that restriction to general pair subtyping by compiling subtyping into store-indexed coercions.
+- **`LambdaPFCI/`** — Adds intersection and union types to `LambdaPFC`.
+- **`LambdaPCC/`** — Adds Scala 3-style capture checking (use-set coverage and capture bounds) to `LambdaPFC`. ([report](../papers/lambdapcc/))
+- **`LambdaPCCI/`** — Adds intersection and union types to `LambdaPCC`.
 
 Rocq ports of `LambdaP`, `LambdaPFC`, and `LambdaPCC` live in [`../rocq/`](../rocq/README.md).
 
-## DOT, pDOT, and coercive calculi (`Coercions/`)
+## 2. DOT, pDOT, and coercive calculi (`Coercions/`)
 
-- **[`Coercions/`](Coercions/README.md)**: organized into five subtrees:
-  - [`Coercions/FC/`](Coercions/FC/README.md) — compilation of DOT, OOPSLA'16 DOT, pDOT, and nominal classes into explicit-evidence FC targets with decidable checkers.
-  - [`Coercions/Captures/`](Coercions/Captures/README.md) — Scala 3 capture checking, scopes/levels, and Capless(K) capability classifiers.
-  - [`Coercions/Direct/`](Coercions/Direct/README.md) — direct constructive safety for DOT and pDOT with guarded cyclic subtyping and native unions via pure coercion evaluation into views.
-  - [`Coercions/Selective/`](Coercions/Selective/README.md) — selective-transitivity calculi for System F-sub and DOT.
-  - [`Coercions/Scala/`](Coercions/Scala/README.md) — shared kernel Scala 3 reader/printer and corpus verification suites.
+The main body of work on full Dependent Object Types (DOT) and path-dependent object calculi — using explicit coercions either via compilation to System FC-style targets or via direct evaluation into views.
 
-## Building & trust base
+→ See **[`Coercions/README.md`](Coercions/README.md)** for the full map (`FC/`, `Direct/`, `Selective/`, `Scala/`).
 
-`lake build` from the repository root builds all default metatheory libraries (frontends and Scala corpora are opt-in targets). Axioms: at most `propext` and `Quot.sound` (and `Classical.choice` in `Direct/CoDot` only; `CoDotFix` and `CoPDotFix` are strictly constructive). No `sorry`, `axiom`, `partial`, or `native_decide` outside example/test files.
+---
+
+Run `lake build` from the repository root to build all default metatheory libraries.

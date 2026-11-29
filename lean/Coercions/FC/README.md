@@ -1,32 +1,33 @@
 # FC-target calculi (`FC/`)
 
-Type-preserving translations from DOT family calculi into System FC-style target calculi with explicit evidence and decidable type checkers. Each line proves source type safety by elaborating source derivations into the target, normalizing closed evidence over a typed store, and erasing evidence back to the untyped runtime or source machine.
+Type-preserving compilations from DOT-family source calculi into System FC-style target calculi with explicit evidence and decidable type checking.
 
-## Main line: DOT-MNF → FCdot
+**Core idea:** compile implicit source subtyping derivations into explicit proof terms (coercions) in a target with no subsumption rule. At runtime, closed evidence normalizes over an inert store into canonical head forms and erases completely — giving source type safety, store consistency, and a decidable target checker.
 
-- **[`DotMNF/`](DotMNF/README.md)**: WadlerFest DOT in monadic normal form, plus correspondence with the annotated WadlerFest rules, retained-let operational semantics, and label-sorted public syntax.
-- **[`FCdot/`](FCdot/README.md)**: explicit-evidence target calculus with telescope object types, decidable checker (`checkTm_iff`), head-form normalizer, canonical forms, preservation, progress, and store consistency.
-- **[`DotToFCdot/`](DotToFCdot/README.md)**: derivation-driven translation from `DotMNF` to `FCdot`, exact erasure (`⌊h.translate⌋ = ⌊t⌋`), coherence, and `dot_safety`.
-- **`Runtime.lean`**: shared untyped runtime language that both `DotMNF` and `FCdot` erase into.
-- **[`Frontend/`](Frontend/README.md)**: surface syntax (`dot%`), Scala-3-style elaborator and typer (sound by construction), and Scala file reader. Not a default build target (`lake build Frontend`).
+## Main line: WadlerFest DOT → FCdot
 
-The tutorial report for this line is in [`../../../papers/fcdot/`](../../../papers/fcdot/) and slides are in [`../../../papers/presentation/`](../../../papers/presentation/README.md).
+Start here for the core compilation (tutorial report: [`papers/fcdot/`](../../../papers/fcdot/), slides: [`papers/presentation/`](../../../papers/presentation/README.md)):
 
-## Recursive subtyping: OOPSLA 2016 DOT → FCdotR
+- **[`DotMNF/`](DotMNF/README.md)** — Source calculus: WadlerFest DOT in monadic normal form, plus correspondence with the annotated WadlerFest rules, retained-let reduction, and label-sorted public syntax.
+- **[`FCdot/`](FCdot/README.md)** — Target calculus: explicit-evidence coercion calculus with telescope object types, decidable checker, normalizer, canonical forms, preservation, and progress.
+- **[`DotToFCdot/`](DotToFCdot/README.md)** — Translation from `DotMNF` derivations to `FCdot` terms, exact erasure (`⌊h.translate⌋ = ⌊t⌋`), coherence, and `dot_safety`.
+- **`Runtime.lean`** — Shared untyped runtime that both `DotMNF` and `FCdot` erase into.
+- **[`Frontend/`](Frontend/README.md)** — Surface notation (`dot%`), Scala-3-style elaborator/typer (sound by construction), and `.scala` file reader (`lake build Frontend`).
 
-- **[`Oopsla16/`](Oopsla16/README.md)**: Lean port of Rompf and Amin's OOPSLA 2016 DOT (`minidot`), featuring recursive subtyping (`stp_bindx`), unions, and a counterexample showing packing in `htp` is unsound (backed by Coq proofs in [`../../../coq/oopsla16/`](../../../coq/oopsla16/README.md)). Includes `Oopsla16/Frontend/` (`Oopsla16Frontend`).
-- **[`FCdotR/`](FCdotR/README.md)**: explicit-evidence target keeping `Oopsla16` types directly and checking `bindx` under a self assumption; proves `Oopsla16.oopsla16_safety`, decidable checking, and store consistency.
+## Scaling up: recursion, paths, classes, and captures
 
-## Paths, full pDOT, and nominal classes
+Each line below extends the FC approach to a major Scala feature (each with its own opt-in `*Frontend` library):
 
-- **[`Paths/`](Paths/README.md)**: extension of the main line with multi-step field paths (`x.a.b`) and singleton types, keeping `dot_safety` (`Paths`, `PathsFrontend`).
-- **[`PDot/`](PDot/README.md)**: full pDOT (Rapoport and Lhoták, OOPSLA 2019) compiled into `FCp` with unrestricted path fields, nested literals, singleton aliases, and path safety (`PDot.safety`, `PDot.reachable_typed`). Includes `PDot/Frontend/` (`PDotFrontend`, `PDotScala`).
-- **[`Nominal/`](Nominal/README.md)**: pDOT-C (pDOT with nominal classes, traits, and sealed class introductions) compiled into `FCn`, proving `Nominal.safety` and `Nominal.reachable_typed`. Includes `Nominal/Frontend/` (`NominalFrontend`, `NominalScala`).
+- **[`Oopsla16/`](Oopsla16/README.md) & [`FCdotR/`](FCdotR/README.md)** — **Recursive subtyping.** Lean port of Rompf & Amin's OOPSLA 2016 DOT (`stp_bindx`, unions, plus a proof that packing in `htp` is unsound — also proved in Coq in [`coq/oopsla16/`](../../../coq/oopsla16/README.md)) and its explicit-evidence target `FCdotR` (`Oopsla16.oopsla16_safety`).
+- **[`Paths/`](Paths/README.md)** — **Multi-step field paths.** Extends the main `FCdot` line with paths `x.a.b` and singleton types.
+- **[`PDot/`](PDot/README.md)** — **Full pDOT.** Compiles Rapoport & Lhoták's OOPSLA 2019 pDOT (paths of any length, nested object literals, singleton aliases, path replacement) into `FCp` (`PDot.safety`).
+- **[`Nominal/`](Nominal/README.md)** — **Classes and traits (pDOT-C).** Extends `PDot/` with nominal class definitions and sealed class introductions compiled into `FCn` (`Nominal.safety`).
+- **[`Captures/`](Captures/README.md)** — **Capture checking.** Three stacked extensions of `FCdot` for Scala 3 capturing types (`Base/`), scopes/levels (`CC/`), and Capless(K) capability classifiers (`Classifiers/`). Report: [`papers/fcdot-captures/`](../../../papers/fcdot-captures/).
 
-## Earlier standalone targets
+## Earlier prototypes
 
-- **[`Archive/`](Archive/README.md)**: earlier standalone FC targets (`FCsub/` and `ManySortedFC/`) kept for their theorems.
+- **[`Archive/`](Archive/README.md)** — Earlier standalone FC targets (`FCsub/` for System F-sub, `ManySortedFC/` for a two-sorted type/capture static layer).
 
-## Building
+---
 
-All metatheory libraries (`DotMNF`, `FCdot`, `DotToFCdot`, `Runtime`, `Oopsla16`, `FCdotR`, `Paths`, `PDot`, `Nominal`, `FCsub`, `ManySortedFC`) are default targets built by `lake build`. Frontends (`Frontend`, `Oopsla16Frontend`, `PathsFrontend`, `PDotFrontend`, `NominalFrontend`, etc.) are built on demand so the metatheory does not wait on them. Axioms throughout: at most `propext` and `Quot.sound`.
+All metatheory libraries build with `lake build`; frontends (`Frontend`, `Oopsla16Frontend`, `PathsFrontend`, `PDotFrontend`, `NominalFrontend`, `Captures*Frontend`) are opt-in targets.

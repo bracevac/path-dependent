@@ -53,11 +53,11 @@ roots = ["Coercions.FC.DotToFCdot"]
 
 [[lean_lib]]
 name = "Captures"
-roots = ["Coercions.Captures.Base"]
+roots = ["Coercions.FC.Captures.Base"]
 
 [[lean_lib]]
 name = "CapturesCC"
-roots = ["Coercions.Captures.CC"]
+roots = ["Coercions.FC.Captures.CC"]
 
 [[lean_lib]]
 name = "Frontend"
@@ -65,15 +65,15 @@ roots = ["Coercions.FC.Frontend"]
 
 [[lean_lib]]
 name = "CapturesFrontend"
-roots = ["Coercions.Captures.Base.Frontend"]
+roots = ["Coercions.FC.Captures.Base.Frontend"]
 
 [[lean_lib]]
 name = "CapturesCCFrontend"
-roots = ["Coercions.Captures.CC.Frontend"]
+roots = ["Coercions.FC.Captures.CC.Frontend"]
 
 [[lean_lib]]
 name = "ClassifiersFrontend"
-roots = ["Coercions.Captures.Classifiers.Frontend"]
+roots = ["Coercions.FC.Captures.Classifiers.Frontend"]
 
 [[lean_lib]]
 name = "PathsFrontend"
@@ -85,7 +85,7 @@ roots = ["Coercions.FC.Oopsla16.Frontend"]
 
 [[lean_lib]]
 name = "Classifiers"
-roots = ["Coercions.Captures.Classifiers"]
+roots = ["Coercions.FC.Captures.Classifiers"]
 
 [[lean_lib]]
 name = "Paths"

@@ -1,19 +1,17 @@
 # Rocq ports
 
-Ports of the dependent-pair calculi from [`../lean/`](../lean/), kept as an independent check against Lean. Development happens in Lean first, so these ports typically lag behind.
+Independent Rocq ports of the `LambdaP*` calculi from [`lean/`](../lean/README.md), maintained as a sanity check against Lean. Development happens in Lean first, so this folder lags behind.
 
-- **`LambdaP/`**: minimal path-dependent calculus with singleton-typed first components (`Tm_Ty_closed_type_safety` and counterexample regressions).
-- **`LambdaPFC/`**: general pair subtyping via store-indexed coercions (`tm_ty_closed_type_safety`).
-- **`LambdaPCC/`**: `LambdaPFC` extended with capturing types, use-set coverage, and capture bounds (`tm_ty_closed_type_safety` and capture safety/bounds).
-- **`Assumptions.v`**: central `Print Assumptions` audit verifying that the published theorems are closed under the global context (zero axioms).
+- **`LambdaP/`** — Minimal dependent-pair calculus (singleton-only pair subtyping).
+- **`LambdaPFC/`** — General pair subtyping via store-indexed coercions.
+- **`LambdaPCC/`** — `LambdaPFC` plus capturing types, use-set coverage, and capture bounds.
+- **`Assumptions.v`** — `Print Assumptions` audit checking that all published theorems use zero axioms.
 
-## Building
-
-From the repository root (after `opam install . --deps-only --locked`):
+Build and audit from the repository root (`opam install . --deps-only --locked` first):
 
 ```sh
 make rocq
 make rocq-audit
 ```
 
-Separate Coq 8.19 proofs for the OOPSLA 2016 DOT reference artifact live in [`../coq/oopsla16/`](../coq/oopsla16/README.md).
+Separate Coq 8.19 proofs over the OOPSLA 2016 `minidot` artifact live in [`coq/oopsla16/`](../coq/oopsla16/README.md).
