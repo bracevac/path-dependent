@@ -23,28 +23,39 @@ every concrete type head is a normal form of $\Res$ (\cref{fig:vty}), so inverti
 typing (\textsc{V-Res}) takes four lines with zero transitivity elimination:
 
 \begin{lemma}[Canonical Views \& Normalization, \texttt{VTy.canon\_*} \& \texttt{EvTy.eval}]\label{lem:codot-canon}
-In a well-formed store $\sigma : \Gamma$:
-(1)~no view has type $\tBot$;
-(2)~a view of type $\tAll{y}{S}{U}$ (resp.\ $\tFld{a}{U}$, $\tTyp{A}{S}{U}$) is either a
-bare location $x$ with matching precise type in $\Gamma$, or an outermost $\formalkw{all}$
-(resp.\ $\formalkw{fld}$, $\formalkw{typ}$) wrapper; and
-(3)~every well-typed evaluation state $\Gamma \vdash e : T$ normalizes
-($\sigma.\text{Defines} \vdash e \steps w$) to a view $\Gamma \vdash w : T$ at the
-same location.
+In a well-formed store $\sigma : \Gamma$ (\cref{fig:tmty}):
+(1)~no view satisfies $\Gamma \vdash w : \tBot$;
+(2)~any view $\Gamma \vdash w : \tAll{y}{S}{U}$ (resp.\ $\tFld{a}{U}$, $\tTyp{A}{S}{U}$)
+is either a bare location $x$ with matching precise type in $\Gamma$, or an outermost
+$\formalkw{all}$ (resp.\ $\formalkw{fld}$, $\formalkw{typ}$) wrapper; and
+(3)~every well-typed evaluation state $\Gamma \vdash e : p \triangleright T$ (\cref{fig:vty})
+normalizes ($\sigma.\text{Oracle} \vdash e \steps w$) to a view $\Gamma \vdash w : T$
+with $\text{root}(w) = p$.
 \end{lemma}
 
-Small-step reduction (\cref{fig:opsem}) keeps only bare values in $\sigma$.
-Binding $\formalkw{let}\,x = (v \coapp (z.\, c))\,\formalkw{in}\,u$ allocates bare $v$ at
-$x$ and runs coerced substitution $u[x \coapp c[x/z] / x]$ (\textsc{R-LetVal});
-application and selection normalize the receiver via \cref{fig:eval}, peel outer
-$\formalkw{all}$/$\formalkw{fld}$ wrappers, and step on bare $\sigma(x)$
-(\textsc{R-App}/\textsc{R-Sel}).
+\begin{proof}[Proof idea (how \cref{fig:vty} connects static typing to reduction)]
+Part~(2) is a four-line inversion of \cref{fig:vty}: concrete heads ($\tBot$, $\forall$,
+$\{a:T\}$, $\{A:S..U\}$) are normal forms of $\Res$, so \textsc{V-Res} fixes $N$ and
+leaves only \textsc{V-Self}, \textsc{V-Comp}, or \textsc{V-Wrap}.
+For part~(3), each rule of \cref{fig:eval} preserves $\Gamma \vdash e : p \triangleright T$
+(using part~(2) on $\formalkw{up}$/$\formalkw{down}$ witnesses) and strictly decreases
+$\mu(e) \in \mathbb{N}$ (Appendix~\ref{app:linear}).
+\end{proof}
 
 \begin{theorem}[Direct Type Safety of \CoDotPlain, \texttt{CoDot.safety}]\label{thm:codot-direct-safety}
 If $\emptyset \vdash t : T$, every configuration $\langle \sigma, t' \rangle$ reachable
 from $\langle \emptyset, t \rangle$ is either a normal form ($P$ or $v \coapp (z.\, c)$)
-or steps to a statically well-typed configuration of type $T$.
+or steps (\cref{fig:opsem}) to a statically well-typed configuration of type $T$.
 \end{theorem}
+
+\begin{proof}[Proof sketch (Progress \& Preservation via \cref{fig:vty})]
+Maintain the invariant $\sigma : \Gamma$ and $\Gamma \vdash t' : T$ (\cref{fig:tmty}).
+The interesting case is application $P\,Q$ (\textsc{T-App}, with $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ and $\Gamma;\emptyset \vdash Q : q \triangleright S$); selection $P.a$ is analogous:
+(1)~\emph{Embed:} Structural induction on $P$ lifts $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ (\cref{fig:tmty}) to evaluation-state typing $\Gamma \vdash P : p \triangleright \tAll{z}{S}{U}$ (\cref{fig:vty}, \textsc{E-View}/\textsc{E-Cast}).
+(2)~\emph{Normalize:} Lemma~\ref{lem:codot-canon}(3) yields $\sigma.\text{Oracle} \vdash P \Downarrow w$ with $\Gamma \vdash w : \tAll{z}{S}{U}$ (\cref{fig:vty}).
+(3)~\emph{Progress:} Iterating Lemma~\ref{lem:codot-canon}(2) peels all outer wrappers to $w = \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f$ with $\Gamma(f) = \tAll{z}{S_0}{U_0}$, so $\sigma(f) = \vLam{z}{S_0}{t_0}$ by $\sigma : \Gamma$ (\textsc{Store-Cons}/\textsc{Val-Lam}); thus \textsc{R-App} (\cref{fig:opsem}) fires.
+(4)~\emph{Preservation:} Each peeled $\cAll{c_i}{d_i}$ is typed by \textsc{Co-All} (\cref{fig:coty}), giving $\Gamma;\emptyset \vdash Q_n : q \triangleright S_0$; coerced substitution yields $\Gamma \vdash t_0[Q_n/z] : U_0[q/z]$, and composing $d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z]$ restores $\Gamma \vdash t'' : U[q/z]$ in the same static judgment (\cref{fig:tmty}).
+\end{proof}
 
 \begin{corollary}[Declarative \DOT Soundness, \texttt{CoDot.elaboration} \& \texttt{CoDot.source\_safety}]\label{cor:codot-dot}
 Every declarative WadlerFest \DOT derivation elaborates into \CoDotPlain by inserting

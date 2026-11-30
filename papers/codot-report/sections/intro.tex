@@ -42,19 +42,19 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
   corarr/.style={->, dashed, line width=0.85pt, draw=gray!60!black}
 ]
 \node[calcbox, text width=4.3cm, minimum height=44pt] (calc) {
-  \textbf{\sffamily Coercion Calculus}\\[1.5pt]
+  \textbf{\sffamily Language \& Static Typing}\\[1.5pt]
   Figures~\ref{fig:syntax}--\ref{fig:tmty} (\cref{sec:system})\\
-  \emph{One syntax ($t \coapp c$), static $\Gamma \vdash t : T$}
+  \emph{Syntax, coercions, $\Gamma \vdash t : T$, $\sigma : \Gamma$}
 };
 \node[evalbox, text width=4.8cm, minimum height=44pt, right=0.8cm of calc] (eval) {
-  \textbf{\sffamily Pure View Evaluator}\\[1.5pt]
-  Figures~\ref{fig:eval} \& \ref{fig:vty} (no allocation)\\
-  Termination: $\mathbb{N} \to \mathbb{N}^3 \to \omega^\omega{\times}\omega^\omega{\times}\omega$
+  \textbf{\sffamily Runtime Semantics}\\[1.5pt]
+  Figures~\ref{fig:eval} \& \ref{fig:opsem} (bare stores)\\
+  \emph{Pure view eval $e \step e'$ \& term steps}
 };
 \node[safebox, text width=4.1cm, minimum height=44pt, right=0.8cm of eval] (safe) {
-  \textbf{\sffamily Direct Type Safety}\\[1.5pt]
-  Figure~\ref{fig:opsem} (bare-value stores)\\
-  \emph{Zero proxies, zero inertness}
+  \textbf{\sffamily Soundness Proof}\\[1.5pt]
+  Figure~\ref{fig:vty} \& \cref{sec:layers}\\
+  \emph{Views $\Gamma \vdash w : T$, states $\Gamma \vdash e : p \triangleright T$}
 };
 \node[rectangle, rounded corners=3pt, draw=gray!55, dashed, fill=gray!4,
       font=\scriptsize, align=center, inner sep=3pt, text width=12.4cm,
