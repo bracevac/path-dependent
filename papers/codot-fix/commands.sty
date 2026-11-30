@@ -52,11 +52,11 @@
   \setlength{\fboxrule}{0.35pt}%
   \fcolorbox{judgline}{judgbg}{\color{black}$\mathstrut#1$}}}
 \newcommand{\judgheader}[3][]{%
-  \par\addvspace{0.9em}%
+  \par\addvspace{0.75em}%
   \noindent\judgtitle{#2}%
   \if\relax\detokenize{#1}\relax\else\quad #1\fi
-  \hfill{\setlength{\fboxsep}{3pt}\judgbox{#3}}\par
-  \nobreak\addvspace{0.55em}%
+  \hfill{\setlength{\fboxsep}{2.5pt}\judgbox{#3}}\par
+  \nobreak\addvspace{0.4em}%
 }
 
 \newcommand{\rwpar}[1]{\par\addvspace{0.3\baselineskip}%

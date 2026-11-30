@@ -1,37 +1,14 @@
-\section{Mechanization, Computable Runners, and Evaluation}\label{sec:evaluation}
+\section{Mechanization, Computable Runners, and Open Points}\label{sec:evaluation}
 
-The four-stage ladder of \cref{sec:codot}--\cref{sec:paths} corresponds directly to three
-self-contained Lean~4~\cite{DBLP:conf/cade/Moura021} developments under
-\texttt{lean/Coercions/Direct/} totaling 23,904 lines of Lean~4 with zero \texttt{sorry}
-and no Mathlib dependency (\cref{tab:direct-overview}).
-This section summarizes the full \CoPDot artifact, its constructive axiom audit, its
-proved-sound computable runners, and the honest boundaries of the approach.
+The three Lean~4~\cite{DBLP:conf/cade/Moura021} developments under
+\texttt{lean/Coercions/Direct/} total 23,904 lines of Lean~4 with zero \texttt{sorry}
+and no Mathlib dependency (\cref{sec:intro}).
+Here we give the file-by-file map of \texttt{CoPDotFix/}, explain the proved-sound
+computable runners and kernel-checked traces, and list the current limitations.
 
-\begin{table}[t]
-\centering
-\caption{The three Lean~4 developments in \texttt{lean/Coercions/Direct/} matching the
-four-stage presentation of this report (23,904~LOC total, zero \texttt{sorry}).}
-\label{tab:direct-overview}
-\footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabular}{@{}llrrl@{}}
-\toprule
-\textbf{Directory} & \textbf{Stage} & \textbf{Files} & \textbf{LOC} & \textbf{Termination \& axioms} \\
-\midrule
-\texttt{CoDot/}     & Stage~1 (plain \DOT)                  & 12 &  2,934 & $\mathbb{N}$ (3 lines); \texttt{propext, Quot.sound, choice} \\
-\texttt{CoDotFix/}  & Stage~2 (\DOT + guarded cycles)       & 18 &  7,118 & $\mathbb{N}^3$; strictly \texttt{propext, Quot.sound} \\
-\texttt{CoPDotFix/} & Stages~3--4 (\pDOT + cycles + unions) & 12 & 13,852 & $\omega^\omega{\times}\omega^\omega{\times}\omega$; strictly \texttt{propext, Quot.sound} \\
-\bottomrule
-\end{tabular}
-\end{table}
+\subsection{File Map of \texttt{CoPDotFix/} and Axiom Audit}\label{sec:evaluation:artifact}
 
-\subsection{Structure of \texttt{CoPDotFix} and Constructive Axiom Audit}\label{sec:evaluation:artifact}
-
-\begin{table}[t]
-\centering
-\caption{Module breakdown of \texttt{lean/Coercions/Direct/CoPDotFix/}
-(13,852~LOC, zero errors, zero warnings, zero \texttt{Classical.choice}).}
-\label{tab:artifact}
+\begin{center}
 \footnotesize
 \renewcommand{\arraystretch}{1.18}
 \begin{tabular}{@{}lrl@{}}
@@ -54,58 +31,44 @@ four-stage presentation of this report (23,904~LOC total, zero \texttt{sorry}).}
 \textbf{Total}          & \textbf{13,852} & \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{center}
 
-\Cref{tab:artifact} breaks down \texttt{CoPDotFix}.
-The core metatheory (\texttt{Types.lean} through \texttt{Safety.lean}) totals 10,613 lines,
-of which nearly half resides in \texttt{Eval.lean} (polynomial arithmetic, unconditional
-\texttt{Step.wf}, canonical forms, \texttt{EvTy.eval}, path liveness, and
-\texttt{TyEq.toCo}).
-Two skeleton factorizations keep the development maintainable:
-\texttt{CoSkel}/\texttt{CoSkel.Le} in \texttt{Subst.lean} collapses the monotonicity,
-renaming, and substitution laws for all four productivity guards into a single induction,
-and \texttt{CoMSkel} in \texttt{Eval.lean} collapses the path-substitution invariance
-proofs for all five termination measures into one lemma (\texttt{Co.mskel\_psubst}).
+Two skeleton factorizations keep the substitution and termination proofs concise:
+\texttt{CoSkel}/\texttt{CoSkel.Le} in \texttt{Subst.lean} collapses monotonicity,
+renaming, and substitution laws for all four productivity guards into one induction, and
+\texttt{CoMSkel} in \texttt{Eval.lean} collapses path-substitution invariance for all five
+termination measures into a single lemma (\texttt{Co.mskel\_psubst}).
 
-Every theorem in both \texttt{CoDotFix} and \texttt{CoPDotFix} is strictly constructive.
 Auditing all 98 headline declarations in \texttt{CoPDotFix/Axioms.lean} (and all 3,863
-compiled theorem declarations in \texttt{CoPDotFix}) confirms that every theorem depends
-exclusively on Lean's constructive core axioms (\texttt{propext} and \texttt{Quot.sound}),
-with zero uses of \texttt{Classical.choice}, \texttt{sorryAx}, \texttt{unsafe},
-\texttt{partial}, or \texttt{native\_decide}.
+compiled theorem declarations in \texttt{CoPDotFix}) confirms that every declaration
+depends strictly on \texttt{propext} and \texttt{Quot.sound}, with zero
+\texttt{Classical.choice}, \texttt{sorryAx}, \texttt{unsafe}, \texttt{partial}, or
+\texttt{native\_decide}.
 
-\subsection{Computable Proved-Sound Runners and Kernel-Checked Traces}\label{sec:evaluation:runners}
+\subsection{Computable Runners and Kernel-Checked Traces}\label{sec:evaluation:runners}
 
-A recurring hazard in mechanized soundness proofs is vacuity: an unintended side condition
-can make a theorem technically true while ruling out realistic programs or disagreeing
-with the operational semantics.
 To test both the source operational semantics and the coercion evaluator directly inside
-Lean's kernel, \texttt{Runner.lean} implements two computable, proved-sound interpreters:
+Lean's kernel (ruling out vacuous typing rules or operational mismatches),
+\texttt{Runner.lean} defines two computable, proved-sound interpreters:
 \begin{enumerate}[leftmargin=*]
-  \item \emph{Source interpreter (\texttt{PDot.Source}).}
-  Executable functions \texttt{LStep?}, \texttt{Red?}, \texttt{run}, and \texttt{pathSafeB}
-  compute lookup chains, reduction steps, multi-step runs, and closed lookup-safety
-  certificates, paired with soundness theorems (\texttt{LStep?\_sound},
+  \item \emph{Source interpreter (\texttt{PDot.Source}):} \texttt{LStep?}, \texttt{Red?},
+  \texttt{run}, and \texttt{pathSafeB} compute lookup chains, reduction steps, multi-step
+  runs, and lookup-safety certificates, proved sound via \texttt{LStep?\_sound},
   \texttt{Red?\_sound}, \texttt{run\_sound}, \texttt{pathSafeB\_sound}, and
-  \texttt{run\_safe\_nf}).
-  \item \emph{Coercion evaluator (\texttt{CoPDotFix.Ev}).}
-  Given a store context $\Gamma$, \texttt{Ctx.boracle} computes a decidable oracle
-  agreeing with $\Gamma.\text{oracle}$, and \texttt{Ev.step?} / \texttt{Ev.run} execute
-  \texttt{Step} directly, proved sound against \texttt{StepStar} via
-  \texttt{Ev.step?\_sound} and \texttt{Ev.run\_sound\_ctx}.
+  \texttt{run\_safe\_nf}.
+  \item \emph{Coercion evaluator (\texttt{CoPDotFix.Ev}):} \texttt{Ctx.boracle} computes a
+  decidable oracle agreeing with $\Gamma.\text{oracle}$, and \texttt{Ev.step?} /
+  \texttt{Ev.run} execute \texttt{Step} directly (\texttt{Ev.step?\_sound},
+  \texttt{Ev.run\_sound\_ctx}).
 \end{enumerate}
-Because \texttt{SubFix} lives in \texttt{Type}, \texttt{SubFix.elabCo} produces concrete
-coercions directly from source subtyping derivations, which \texttt{Ev.run} then evaluates
-inside Lean's kernel via \texttt{rfl} or \texttt{decide +kernel}.
+Because \texttt{SubFix} lives in \texttt{Type}, \texttt{SubFix.elabCo} computes concrete
+coercions directly from source derivations, which \texttt{Ev.run} checks inside Lean's
+kernel via \texttt{rfl} or \texttt{decide +kernel}:
 
-\begin{table}[t]
-\centering
-\caption{Benchmarks verified safe and kernel-checked across \texttt{Examples},
-\texttt{SourceFix}, \texttt{FlatList}, and \texttt{Runner}.}
-\label{tab:benchmarks}
-\scriptsize
-\renewcommand{\arraystretch}{1.24}
-\setlength{\tabcolsep}{4pt}
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}llll@{}}
 \toprule
 \textbf{Benchmark} & \textbf{Features exercised} & \textbf{Safety} & \textbf{Kernel trace} \\
@@ -133,55 +96,32 @@ inside Lean's kernel via \texttt{rfl} or \texttt{decide +kernel}.
   & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 30$) + \texttt{idTop} \\
 \bottomrule
 \end{tabular}
-\end{table}
-
-\Cref{tab:benchmarks} summarizes the \CoPDot benchmark suite (in addition to the
-\texttt{CoDotFix/Benchmarks/} suite covering \texttt{BoolModule}, \texttt{Figure2},
-\texttt{SelfAlias}, \texttt{AliasChain}, \texttt{Option}, and \texttt{List}).
-Every program in \texttt{SourceFix} is written in plain, coercion-free
-\texttt{PDot.Source} syntax and proved safe under both \texttt{Reds} and \texttt{ExtRed}.
-In \texttt{FlatList}, the kernel certifies both that the closed client reaches a
+\end{center}
+In \texttt{FlatList}, the kernel certifies both that the closed client terminates at a
 lookup-safe normal form in at most 30 steps (\texttt{flatList\_exec}) and that the
 returned path resolves directly to the stored identity function \texttt{idTop}
 (\texttt{flatList\_head}).
 
-\subsection{Honest Scope, Limitations, and Design Lessons}\label{sec:evaluation:limitations}
+\subsection{Limitations and Open Points}\label{sec:evaluation:limitations}
 
-Our approach has four clear boundaries:
 \begin{enumerate}[leftmargin=*]
   \item \emph{No eliminators inside $\cFix$ bodies.}
-  The three-mode guard (\cref{tab:codot-guards}) forbids $\formalkw{andL}$,
+  The three-mode guard (\cref{sec:cycles:typing}) forbids $\formalkw{andL}$,
   $\formalkw{andR}$, $\formalkw{case}$, $\cDistL$, $\formalkw{typ}$, and $\formalkw{up}$
-  inside a $\cFix$ spine or pair body.
-  This admits covariant recursive datatypes (when recursive cells are thunked under
-  $\forall$, as in our cyclic \texttt{List}), self-referential modules, and cyclic
-  aliases guarded by constructors or bare $\formalkw{boxDown}$, while excluding strict
-  multi-member recursive records whose tail sits outside a thunk and general
-  contravariant recursive subtyping.
-  \item \emph{Receiver-free recursive covariance (\texttt{Co.mu}).}
-  Rule \textsc{Co-Mu} requires that the recursive self-variable $z$ not appear as the
-  receiver path of a coercion inside $c$ (\texttt{okRoots}): $z$ may appear inside types
-  in $c$, but not as a coercion receiver.
-  When a module export needs to refer to $z$ as a receiver (for example, to project a
-  type member $z.B$ on self), the programmer uses \texttt{HasTyFix.ty\_new\_pub}, which
-  exposes $z$ as a bare context binding at subject $z$.
+  inside $\cFix$ spines/pairs.
+  This handles covariant recursive datatypes (with recursive tails under $\forall$, as in
+  cyclic \texttt{List}), self-referential modules, and cyclic aliases, while excluding
+  strict unthunked multi-member recursive records and general contravariant recursive
+  subtyping.
+  \item \emph{Receiver-free \texttt{Co.mu}.}
+  \textsc{Co-Mu} requires that the recursive binder $z$ not appear as a coercion receiver
+  inside $c$ (\texttt{okRoots}); when an object export must project $z.B$ on self, it uses
+  \textsc{T-NewPub} instead, which binds $z$ as a bare variable at subject $z$.
   \item \emph{Pure, immutable calculus.}
-  Like standard \DOT and \pDOT, \CoPDot models store-allocated immutable objects and
-  functions; mutable fields, exceptions, and runtime type tests are outside the current
-  calculus.
-  \item \emph{No algorithmic type inference and union-free source annotations.}
-  We formalize declarative source typing (\texttt{SourceFix}) and prove sound elaboration
-  into coercions; because \texttt{PDot.Source.Ty} omits $\tOr$, \texttt{HasTyFix} erases
-  union annotations in $\lambda$/$\nu$/\texttt{type} literals to $\tTop$ (preserving
-  soundness, while leaving a front-end syntax with explicit $\tOr$ annotations and
-  algorithmic cycle detection as orthogonal future work).
+  Mutable fields, exceptions, and runtime type tests are outside the current calculus.
+  \item \emph{Declarative typing only and erased union annotations.}
+  \texttt{SourceFix} is declarative (no algorithmic checker or cycle inference). Because
+  \texttt{PDot.Source.Ty} omits $\tOr$, \texttt{HasTyFix} erases union annotations inside
+  source literals to $\tTop$; adding explicit $\tOr$ annotations to source syntax is
+  orthogonal.
 \end{enumerate}
-
-Adversarial testing directly shaped the calculus.
-Our first attempt to encode WadlerFest Version-2 \texttt{Option} using only \texttt{Co.mu}
-failed to export the flat refinements on \texttt{mkSome}'s returned object without a path
-subject.
-Constructing a two-element model of fix-free coercions confirmed that
-$\tMu{z}{T} \sub T$ ($z \notin \text{fv}(T)$) without a subject was genuinely unprovable
-in that fragment, which led directly to \textsc{Co-UnfoldFree} and unblocked both
-\texttt{FlatOption} and \texttt{FlatList}.
