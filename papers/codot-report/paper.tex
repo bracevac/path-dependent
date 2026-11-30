@@ -16,6 +16,7 @@
 \usepackage{enumitem}
 \setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=3pt plus 1pt minus 1pt, parsep=0pt}
 \usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \usepackage[numbers,sort&compress]{natbib}
@@ -100,7 +101,8 @@ Instead of tight/invertible subtyping or proxy-allocating cast reduction, casts
 immutable \emph{views}.
 One static typing judgment and bare-value stores suffice throughout, and declarative
 \DOT/\pDOT soundness follows by cast erasure.
-Section~\ref{sec:system} gathers the \emph{entire} formal system into five consecutive
+Section~\ref{sec:system} gathers the \emph{entire} formal system—syntax, typing, pure
+coercion evaluation, term operational semantics, and view typing—into six consecutive
 color-coded reference figures (differentiating \CoDotPlain, guarded cycles, native unions,
 and full paths without fragmented deltas); Sections~\ref{sec:layers}--\ref{sec:summary}
 summarize the proof ideas, trade-offs, and mechanized status, with full termination proofs,
@@ -114,7 +116,7 @@ Appendices~\ref{app:termination}--\ref{app:artifact}.
 \input{sections/summary}
 
 \bibliographystyle{plainnat}
-\bibliography{references}
+{\small\setlength{\bibsep}{2pt plus 1pt}\bibliography{references}}
 
 \clearpage
 \appendix

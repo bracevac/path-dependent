@@ -22,6 +22,7 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
 \end{itemize}
 
 \begin{center}
+\vspace{-4pt}
 \definecolor{rmboxbg}{RGB}{247, 249, 253}
 \definecolor{rmevalbg}{RGB}{244, 248, 246}
 \definecolor{rmsrcbg}{RGB}{252, 248, 248}
@@ -32,7 +33,7 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
   >=Stealth,
   calcbox/.style={
     rectangle, rounded corners=4pt, draw=kwcolor!70!black, line width=0.7pt,
-    fill=rmboxbg, align=center, inner sep=5pt
+    fill=rmboxbg, align=center, inner sep=4.5pt
   },
   evalbox/.style={calcbox, draw=rmeval!75!black, fill=rmevalbg},
   safebox/.style={calcbox, draw=rmsound!70!black, fill=rmsrcbg},
@@ -40,24 +41,24 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
   evalarr/.style={->, line width=1.0pt, draw=rmeval},
   corarr/.style={->, dashed, line width=0.85pt, draw=gray!60!black}
 ]
-\node[calcbox, text width=4.3cm, minimum height=48pt] (calc) {
-  \textbf{\sffamily Coercion Calculus}\\[2pt]
+\node[calcbox, text width=4.3cm, minimum height=44pt] (calc) {
+  \textbf{\sffamily Coercion Calculus}\\[1.5pt]
   Figures~\ref{fig:syntax}--\ref{fig:tmty} (\cref{sec:system})\\
   \emph{One syntax ($t \coapp c$), static $\Gamma \vdash t : T$}
 };
-\node[evalbox, text width=4.8cm, minimum height=48pt, right=0.8cm of calc] (eval) {
-  \textbf{\sffamily Pure View Evaluator}\\[2pt]
-  Figures~\ref{fig:eval}--\ref{fig:vty} (no allocation)\\
+\node[evalbox, text width=4.8cm, minimum height=44pt, right=0.8cm of calc] (eval) {
+  \textbf{\sffamily Pure View Evaluator}\\[1.5pt]
+  Figures~\ref{fig:eval} \& \ref{fig:vty} (no allocation)\\
   Termination: $\mathbb{N} \to \mathbb{N}^3 \to \omega^\omega{\times}\omega^\omega{\times}\omega$
 };
-\node[safebox, text width=4.1cm, minimum height=48pt, right=0.8cm of eval] (safe) {
-  \textbf{\sffamily Direct Type Safety}\\[2pt]
-  Bare-value stores only\\
+\node[safebox, text width=4.1cm, minimum height=44pt, right=0.8cm of eval] (safe) {
+  \textbf{\sffamily Direct Type Safety}\\[1.5pt]
+  Figure~\ref{fig:opsem} (bare-value stores)\\
   \emph{Zero proxies, zero inertness}
 };
 \node[rectangle, rounded corners=3pt, draw=gray!55, dashed, fill=gray!4,
-      font=\scriptsize, align=center, inner sep=3.5pt, text width=12.4cm,
-      below=0.38cm of eval] (cor) {
+      font=\scriptsize, align=center, inner sep=3pt, text width=12.4cm,
+      below=0.24cm of eval] (cor) {
   \textbf{Corollary:} Declarative \DOT/\pDOT derivations elaborate into the calculus, and
   erasing casts recovers unmodified \DOT/\pDOT reduction 1-to-1
   (Corollaries~\ref{cor:codot-dot} and~\ref{cor:copdot-pdot}).
@@ -66,11 +67,12 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
 \draw[arr, draw=rmsound] (eval.east) -- (safe.west);
 \draw[corarr] (safe.south) -- (safe.south |- cor.north);
 \end{tikzpicture}
+\vspace{-4pt}
 \end{center}
 
 \paragraph{Four cumulative layers (color-coded throughout \cref{sec:system}).}
 Rather than splitting definitions into deltas across sections, \cref{sec:system} shows the
-complete system in five consecutive figures highlighted by layer:
+complete system in six consecutive figures highlighted by layer:
 
 \begin{center}
 \scriptsize

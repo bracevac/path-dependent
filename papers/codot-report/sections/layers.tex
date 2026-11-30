@@ -32,12 +32,13 @@ bare location $x$ with matching precise type in $\Gamma$, or an outermost $\form
 same location.
 \end{lemma}
 
-A machine configuration $\langle \sigma, K, r \rangle$ (\texttt{CoDot/Machine.lean}) keeps
-only bare values in $\sigma$.
+A machine configuration $\langle \sigma, K, m \rangle$ (\cref{fig:opsem},
+\texttt{CoDot/Machine.lean}) keeps only bare values in $\sigma$.
 Binding $\formalkw{let}\,x = (v \coapp c)\,\formalkw{in}\,u$ allocates bare $v$ at $x$ and
-runs coerced substitution $u[x \coapp c / x]$; application and selection normalize the
-receiver via \cref{fig:eval}, peel outer $\formalkw{all}$/$\formalkw{fld}$ wrappers onto
-continuation $K$, and step on bare $\sigma(x)$.
+runs coerced substitution $u[x \coapp c / x]$ (\textsc{M-Alloc}); application and
+selection normalize the receiver via \cref{fig:eval} (\textsc{M-EvApp}/\textsc{M-EvSel}),
+peel outer $\formalkw{all}$/$\formalkw{fld}$ wrappers onto $K$
+(\textsc{M-PeelApp}/\textsc{M-PeelSel}), and step on bare $\sigma(x)$.
 
 \begin{theorem}[Direct Type Safety of \CoDotPlain, \texttt{CoDot.safety}]\label{thm:codot-direct-safety}
 If $\emptyset \vdash t : T$, every configuration reachable from
@@ -141,9 +142,10 @@ Four localized lemmas lift direct type safety to full paths:
   steps further).
   Normalizing every prefix of $\Gamma \vdash P : p \triangleright T$ proves $p$ is
   \emph{live}, which directly implies $\text{PathSafe}(\sigma, p)$.
-  \item \emph{Direct type safety (\texttt{CoPDotFix/Safety.lean}).}
-  Reduction on bare-value stores preserves static typing and makes progress: every
-  reachable configuration steps, is a value, or is a lookup-safe path.
+  \item \emph{Direct type safety (\cref{fig:opsem}, \texttt{CoPDotFix/Safety.lean}).}
+  Direct small-step reduction on bare-value stores (\textsc{R-App}--\textsc{R-Ext}, no
+  abstract machine needed) preserves static typing and makes progress: every reachable
+  configuration steps, is a value, or is a lookup-safe path.
 \end{enumerate}
 
 \begin{corollary}[Declarative \pDOT and \texttt{SourceFix} Soundness]\label{cor:copdot-pdot}

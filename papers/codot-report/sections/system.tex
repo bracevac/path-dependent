@@ -1,7 +1,7 @@
 \section{The Complete System at a Glance}\label{sec:system}
 
-Figures~\ref{fig:syntax}--\ref{fig:vty} present the entire coercion calculus and pure view
-evaluator in one place.
+Figures~\ref{fig:syntax}--\ref{fig:vty} present the entire coercion calculus, pure view
+evaluator, and term operational semantics in one place.
 Read unshaded parts alone for plain \CoDotPlain; add amber for guarded cycles (\CoDOT),
 lavender for native unions and flat export, and teal for full \pDOT paths and singletons
 (\CoPDot):
@@ -9,56 +9,83 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \layerlegend
 \end{center}
 
-\begin{deffig}{Complete syntax of types, coercions, path evidence, terms, views, evaluation states, contexts, and stores.}{fig:syntax}
+\begin{deffig}{Complete syntax of types, coercions, path evidence, terms, views, evaluation states, machine configurations, contexts, and stores.}{fig:syntax}
 \footnotesize
-\[
-\begin{array}{@{}l@{\;\;}c@{\;\;}l@{\;\;\;}l@{}}
-  p, q    & ::= & x \;\mid\; \hlPth{p.a}
-                & \text{(variables / paths)} \\
-  S, T, U & ::= & \tTop \mid \tBot \mid \tTyp{A}{S}{U} \mid \tFld{a}{T} \mid \tAll{x}{S}{T}
-                  \mid \tMu{z}{T} \mid S \tAnd T \mid p.A
-                & \text{(types)} \\
-          & \mid & \hlUni{S \tOr T} \;\mid\; \hlPth{\tSngl{p}} & \\
-  c, d, k & ::= & \cId \mid \cTop \mid \cBot \mid c \coseq d
-                  \mid \cUnfold \mid \cFold
-                  \mid \cAndL{c} \mid \cAndR{c} \mid \cPair{c}{d}
-                & \text{(coercions)} \\
-          & \mid & \cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d}
-                  \mid \cUpK{x}{A}{k} \mid \cDownK{x}{A}{k} & \\
-          & \mid & \hlCyc{\cBoxDownK{x}{A}{k}{c} \mid \alpha \mid \cFix(\alpha.\, c)}
-                  \;\mid\; \hlUni{\cInl{c} \mid \cInr{c} \mid \cCase{c}{d} \mid \cDistL \mid \cMu(c) \mid \cUnfoldFree} & \\
-          & \mid & \hlPth{\cUp{P}{A} \mid \cDown{P}{A} \mid \cBoxDown{P}{A}{c}
-                  \mid \formalkw{convSel}(P,\overline{b},A) \mid \formalkw{convSngl}(P,\overline{b})} & \\
-  \hlPth{P, Q} & ::= & \hlPth{x \mid P.a \mid \formalkw{fldI}(p,a,Q) \mid \formalkw{sngl}(P,Q)
-                  \mid \formalkw{selS}(P,a,Q) \mid \cBoth{P}{Q} \mid P \coapp c}
-                & \text{(path evidence)} \\
-  t, u    & ::= & x \coapp c \mid v \coapp c \mid (x \coapp c)\,(y \coapp d) \mid (x \coapp c).a
-                  \mid \formalkw{let}\,x = t\,\formalkw{in}\,u \mid t \coapp c
-                & \text{(terms; } x \equiv x \coapp \cId\text{)} \\
-          & \mid & \hlCyc{v \coapp (z.\, c)} \;\mid\; \hlPth{P \mid P\,Q} & \\
-  v, ds   & ::= & \nu(z)\,ds \mid \vLam{x}{S}{t} \qquad
-                  ds ::= \{A = T\} \mid \{a = t\} \mid \hlPth{\{a = r\}} \mid ds_1 \tAnd ds_2
-                & \text{(bare values; } \hlPth{r ::= p \mid v}\text{)} \\
-  w       & ::= & \langle p, \overline{\kappa} \rangle \;\mid\; \hlUni{\cBoth{w_1}{w_2}}
-                \qquad \kappa ::= \cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d} \mid \cPair{c}{d}
-                & \text{(views)} \\
-          &     & \qquad\qquad\qquad\qquad\quad\;\;
-                \mid \hlCyc{\cSealed(p, A, c)} \mid \hlUni{\cInl{c} \mid \cInr{c}} & \\
-  e       & ::= & \eRet{w} \mid e \coapp c \mid \eUp{e}{A}{e_k} \mid \eDown{e}{A}{e_k}
-                  \mid \hlCyc{\eBox{e}{A}{c}{e_k}}
-                & \text{(eval states)} \\
-          & \mid & \hlUni{\cBoth{e_1}{e_2} \mid \eDistL{e_1}{e_2}} \mid \hlPth{\formalkw{proj}(e, a)} & \\
-  \Gamma, \sigma & ::= & \emptyset \mid \Gamma, x :^{\hlCyc{\beta}} T \; (\hlCyc{\beta \in \{\bare, \coerced\}}) \qquad
-  \hlCyc{\Phi ::= \emptyset \mid \Phi, \alpha :_o S \sub T} \qquad
-  \sigma ::= \emptyset \mid \sigma, x \mapsto v
-                & \text{(contexts \& bare stores)}
-\end{array}
-\]
+\renewcommand{\arraystretch}{1.16}
+\noindent
+\begin{tabularx}{\linewidth}{@{}l@{\;\;}c@{\;\;}X@{\;\;\;}r@{}}
+  $p, q$ & $::=$ &
+    $x \mid \hlPth{p.a}$
+    & (variables / paths) \\
+  $S, T, U$ & $::=$ &
+    $\tTop \mid \tBot \mid \tTyp{A}{S}{U} \mid \tFld{a}{T} \mid \tAll{x}{S}{T}
+     \mid \tMu{z}{T} \mid S \tAnd T \mid p.A$
+    & (types) \\
+  & $\mid$ &
+    $\hlUni{S \tOr T} \mid \hlPth{\tSngl{p}}$ & \\
+  $c, d, k$ & $::=$ &
+    $\cId \mid \cTop \mid \cBot \mid c \coseq d \mid \cUnfold \mid \cFold
+     \mid \cAndL{c} \mid \cAndR{c} \mid \cPair{c}{d}$
+    & (coercions) \\
+  & $\mid$ &
+    $\cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d}
+     \mid \cUpK{x}{A}{k} \mid \cDownK{x}{A}{k}$ & \\
+  & $\mid$ &
+    $\hlCyc{\cBoxDownK{x}{A}{k}{c} \mid \alpha \mid \cFix(\alpha.\, c)}
+     \mid \hlUni{\cInl{c} \mid \cInr{c} \mid \cCase{c}{d} \mid \cDistL \mid \cMu(c) \mid \cUnfoldFree}$ & \\
+  & $\mid$ &
+    $\hlPth{\cUp{P}{A} \mid \cDown{P}{A} \mid \cBoxDown{P}{A}{c}
+     \mid \formalkw{convSel}(P,\overline{b},A) \mid \formalkw{convSngl}(P,\overline{b})}$ & \\
+  $\hlPth{P, Q}$ & $::=$ &
+    $\hlPth{x \mid P.a \mid \formalkw{fldI}(p,a,Q) \mid \formalkw{sngl}(P,Q)
+     \mid \formalkw{selS}(P,a,Q) \mid \cBoth{P}{Q} \mid P \coapp c}$
+    & (path evidence) \\
+  $t, u$ & $::=$ &
+    $x \coapp c \mid v \coapp c \mid (x \coapp c)\,(y \coapp d) \mid (x \coapp c).a
+     \mid \formalkw{let}\,x = t\,\formalkw{in}\,u \mid t \coapp c$
+    & (terms; $x \equiv x \coapp \cId$) \\
+  & $\mid$ &
+    $\hlCyc{v \coapp (z.\, c)} \mid \hlPth{P \mid P\,Q}$ & \\
+  $v$ & $::=$ &
+    $\nu(z)\,ds \mid \vLam{x}{S}{t}$
+    & (bare values) \\
+  $ds$ & $::=$ &
+    $\{A = T\} \mid \{a = t\} \mid \hlPth{\{a = r\}} \mid ds_1 \tAnd ds_2$
+    & (defs; $\hlPth{r ::= p \mid v}$) \\
+  $w$ & $::=$ &
+    $\langle p, \overline{\kappa} \rangle \mid \hlUni{\cBoth{w_1}{w_2}}$
+    & (views) \\
+  $\kappa$ & $::=$ &
+    $\cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d} \mid \cPair{c}{d}
+     \mid \hlCyc{\cSealed(p, A, c)} \mid \hlUni{\cInl{c} \mid \cInr{c}}$
+    & (view wrappers) \\
+  $e$ & $::=$ &
+    $\eRet{w} \mid e \coapp c \mid \eUp{e}{A}{e_k} \mid \eDown{e}{A}{e_k}
+     \mid \hlCyc{\eBox{e}{A}{c}{e_k}}$
+    & (eval states) \\
+  & $\mid$ &
+    $\hlUni{\cBoth{e_1}{e_2} \mid \eDistL{e_1}{e_2}} \mid \hlPth{\formalkw{proj}(e, a)}$ & \\
+  $K, F$ & $::=$ &
+    $[] \mid F :: K \qquad F ::= (\formalkw{let}\,x = \square\,\formalkw{in}\,u) \mid (\square \coapp c)$
+    & (machine stack) \\
+  $m$ & $::=$ &
+    $t \mid \formalkw{sel}(e, a) \mid \formalkw{app}(e, y \coapp d)$
+    & (machine focus) \\
+  $\Gamma$ & $::=$ &
+    $\emptyset \mid \Gamma, x :^{\hlCycS{\beta}} T \quad (\hlCyc{\beta \in \{\bare, \coerced\}})$
+    & (type context) \\
+  $\hlCyc{\Phi}$ & $::=$ &
+    $\hlCyc{\emptyset \mid \Phi, \alpha :_o S \sub T}$
+    & (coercion context) \\
+  $\sigma$ & $::=$ &
+    $\emptyset \mid \sigma, x \mapsto v$
+    & (bare-value store)
+\end{tabularx}
 \end{deffig}
 
 \begin{deffig}{Complete coercion typing ($\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T$, subject $o \in \{p,\cdot\}$). In \CoPDot, path evidence $P$ replaces $(x,k)$ in $\formalkw{up}$/$\formalkw{down}$/$\formalkw{boxDown}$ and \textsc{Co-Fld} generalizes its premise subject to $\hlPth{o.a}$ (plus symmetric \textsc{Co-Down-Path}, \textsc{Co-BoxDown-Path}, and backward \texttt{convSelB}/\texttt{convSnglB}).}{fig:coty}
 \footnotesize
-\mprset{andskip=1.0em plus 0.4fil minus 0.3em}
+\mprset{andskip=1.05em plus 0.4fil minus 0.3em}
 \renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
 \begin{mathpar}
   \infrule[Co-Id]{}{\Gamma\hlCyc{;\Phi} \vdash_o \cId : S \sub S}
@@ -66,14 +93,14 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \infrule[Co-Top]{}{\Gamma\hlCyc{;\Phi} \vdash_o \cTop : S \sub \tTop}
   \and
   \infrule[Co-Bot]{}{\Gamma\hlCyc{;\Phi} \vdash_o \cBot : \tBot \sub T}
-  \and
-  \infrule[Co-Seq]
-    {\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T \and \Gamma\hlCyc{;\Phi} \vdash_o d : T \sub U}
-    {\Gamma\hlCyc{;\Phi} \vdash_o c \coseq d : S \sub U}
   \\
   \infrule[Co-Unfold]{}{\Gamma\hlCyc{;\Phi} \vdash_p \cUnfold : \tMu{z}{T} \sub T[p/z]}
   \and
   \infrule[Co-Fold]{}{\Gamma\hlCyc{;\Phi} \vdash_p \cFold : T[p/z] \sub \tMu{z}{T}}
+  \\
+  \infrule[Co-Seq]
+    {\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T \and \Gamma\hlCyc{;\Phi} \vdash_o d : T \sub U}
+    {\Gamma\hlCyc{;\Phi} \vdash_o c \coseq d : S \sub U}
   \and
   \infrule[Co-AndL]
     {\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T}
@@ -87,18 +114,18 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T \and \Gamma\hlCyc{;\Phi} \vdash_o d : S \sub U}
     {\Gamma\hlCyc{;\Phi} \vdash_o \cPair{c}{d} : S \sub T \tAnd U}
   \and
-  \infrule[Co-Fld]
-    {\Gamma\hlCyc{;\Phi} \vdash_{\hlPth{o.a}} c : T \sub U}
-    {\Gamma\hlCyc{;\Phi} \vdash_o \cFld{a}{c} : \tFld{a}{T} \sub \tFld{a}{U}}
-  \and
   \infrule[Co-Typ]
     {\Gamma\hlCyc{;\Phi} \vdash c : S_2 \sub S_1 \and \Gamma\hlCyc{;\Phi} \vdash d : T_1 \sub T_2}
     {\Gamma\hlCyc{;\Phi} \vdash_o \cTyp{A}{c}{d} : \tTyp{A}{S_1}{T_1} \sub \tTyp{A}{S_2}{T_2}}
   \\
-  \infrule[Co-All]
-    {\Gamma\hlCyc{;\Phi} \vdash c : S_2 \sub S_1 \and \Gamma, x :^{\hlCyc{\coerced}} S_2\hlCyc{;\Phi} \vdash d : T_1 \sub T_2}
-    {\Gamma\hlCyc{;\Phi} \vdash_o \cAll{c}{d} : \tAll{x}{S_1}{T_1} \sub \tAll{x}{S_2}{T_2}}
+  \infrule[Co-Fld]
+    {\Gamma\hlCyc{;\Phi} \vdash_{\hlPthS{o.a}} c : T \sub U}
+    {\Gamma\hlCyc{;\Phi} \vdash_o \cFld{a}{c} : \tFld{a}{T} \sub \tFld{a}{U}}
   \and
+  \infrule[Co-All]
+    {\Gamma\hlCyc{;\Phi} \vdash c : S_2 \sub S_1 \and \Gamma, x :^{\hlCycS{\coerced}} S_2\hlCyc{;\Phi} \vdash d : T_1 \sub T_2}
+    {\Gamma\hlCyc{;\Phi} \vdash_o \cAll{c}{d} : \tAll{x}{S_1}{T_1} \sub \tAll{x}{S_2}{T_2}}
+  \\
   \infrule[Co-Up]
     {\Gamma\hlCyc{;\Phi} \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T}}
     {\Gamma\hlCyc{;\Phi} \vdash_o \cUpK{x}{A}{k} : x.A \sub T}
@@ -136,7 +163,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma;\Phi \vdash_o \cCase{c}{d} : S_1 \tOr S_2 \sub T}}
   \\
   \hlUniRule{\infrule[Co-DistL]
-    {}
+    {\vphantom{\Gamma}}
     {\Gamma;\Phi \vdash_o \cDistL : (S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)}}
   \and
   \hlUniRule{\infrule[Co-Mu]
@@ -157,17 +184,18 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \end{mathpar}
 \end{deffig}
 
-\begin{deffig}{Complete static term typing ($\Gamma \vdash t : T$, no subsumption) and path-evidence typing ($\hlPth{\Gamma;\Phi \vdash P : p \triangleright T}$). Bare value typing $\Gamma \vdash v : P$ checks exact type members $\{A=T\}:\tTyp{A}{T}{T}$ and distinct labels under bare self $z:^{\hlCyc{\bare}}\tMu{z}{T}$. In \CoPDot, \textsc{T-Path}/\textsc{T-App-Path} replace \textsc{T-Ref}/\textsc{T-App}/\textsc{T-Sel}.}{fig:tmty}
+\begin{deffig}{Complete static term typing ($\Gamma \vdash t : T$, no subsumption) and path-evidence typing ($\hlPth{\Gamma;\Phi \vdash P : p \triangleright T}$). Bare value typing $\Gamma \vdash v : P$ checks exact type members $\{A=T\}:\tTyp{A}{T}{T}$ and distinct labels under bare self $z:^{\hlCycS{\bare}}\tMu{z}{T}$. In \CoPDot, \textsc{T-Path}/\textsc{T-App-Path} replace \textsc{T-Ref}/\textsc{T-App}/\textsc{T-Sel}.}{fig:tmty}
 \footnotesize
-\mprset{andskip=1.0em plus 0.4fil minus 0.3em}
+\mprset{andskip=1.05em plus 0.4fil minus 0.3em}
 \renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
+\noindent{\scriptsize\sffamily\bfseries Term typing}\hfill\judgbox{\Gamma \vdash t : T}
 \begin{mathpar}
   \infrule[T-Ref]
     {\Gamma \vdash_x c : \Gamma(x) \sub T}
     {\Gamma \vdash x \coapp c : T}
   \and
   \infrule[T-Val]
-    {\Gamma \vdash v : P \and \Gamma\hlCyc{, z :^{\bare} P;\emptyset} \vdash_{\hlCyc{z}} c : P \sub T}
+    {\Gamma \vdash v : P \and \Gamma\hlCyc{, z :^{\bare} P;\emptyset} \vdash_{\hlCycS{z}} c : P \sub T}
     {\Gamma \vdash v \coapp (\hlCyc{z.\,} c) : T}
   \and
   \infrule[T-Cast]
@@ -183,7 +211,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash (x \coapp c).a : T}
   \and
   \infrule[T-Let]
-    {\Gamma \vdash t : T \and \Gamma, x :^{\hlCyc{\coerced}} T \vdash u : U}
+    {\Gamma \vdash t : T \and \Gamma, x :^{\hlCycS{\coerced}} T \vdash u : U}
     {\Gamma \vdash \formalkw{let}\,x = t\,\formalkw{in}\,u : U}
   \\
   \hlPthRule{\infrule[T-Path]
@@ -193,8 +221,15 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \hlPthRule{\infrule[T-App-Path]
     {\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{T} \and \Gamma;\emptyset \vdash Q : q \triangleright S}
     {\Gamma \vdash P\,Q : T[q/z]}}
-  \\
-  \hlPthRule{\infrule[P-Var]{}{\Gamma;\Phi \vdash x : x \triangleright \Gamma(x)}}
+\end{mathpar}
+\par\vspace{-2pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
+\par\vspace{3pt}
+\noindent{\scriptsize\sffamily\bfseries Path-evidence typing}\hfill\judgbox{\hlPth{\Gamma;\Phi \vdash P : p \triangleright T}}
+\begin{mathpar}
+  \hlPthRule{\infrule[P-Var]
+    {\vphantom{\Gamma}}
+    {\Gamma;\Phi \vdash x : x \triangleright \Gamma(x)}}
   \and
   \hlPthRule{\infrule[P-Sel]
     {\Gamma;\Phi \vdash P : p \triangleright \tFld{a}{T}}
@@ -226,8 +261,8 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \scriptsize
 \renewcommand{\arraystretch}{1.2}
 \setlength{\tabcolsep}{3pt}
-\begin{center}
-\begin{tabular}{@{}lcl@{\hspace{5pt}}r@{}}
+\noindent
+\begin{tabularx}{\linewidth}{l c X r}
   $\eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cAndL{c}$ & $\step$ & $(\eRet{w} \coapp c_1) \coapp c$ & \stepname{St-AndLPair} \\
   $\eRet{w} \coapp \cAndL{c}$ & $\step$ & $\eRet{w} \coapp c$ \; ($w$ neither $\formalkw{pair}$ nor $\formalkw{both}$) & \stepname{St-AndLOther} \\
   $\eRet{w} \coapp \kappa$ & $\step$ & $\eRet{(\kappa \coapp w)}$ \; ($\kappa \in \{\formalkw{pair},\formalkw{fld},\formalkw{typ},\formalkw{all}\}$) & \stepname{St-Wrap} \\
@@ -235,7 +270,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   $\eUp{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}}$ & $\step$ & $\eUp{\eRet{w}}{A}{\eRet{w'}} \coapp d$ & \stepname{St-UpTyp} \\
   $\eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}}$ & $\step$ & $\eDown{\eRet{w} \coapp c}{A}{\eRet{w'}}$ & \stepname{St-DownTyp} \\
   $\eUp{\eRet{w}}{A}{\eRet{p}}$ / $\eDown{\eRet{w}}{A}{\eRet{p}}$ & $\step$ & $\eRet{w}$ \; ($D(p, A)$; unsealed at $p.A$ for $\formalkw{up}$) & \stepname{St-Up/DnObj} \\
-  $\eRet{w} \coapp c$ & $\step$ & $\eRet{w}$ \; ($c \in \{\cId, \cUnfold, \cFold\}$; $\cTop \step \eRet{\text{root}(w)}$) & \stepname{St-Triv / Top} \\
+  $\eRet{w} \coapp c$ & $\step$ & $\eRet{w}$ \; ($c \in \{\cId, \cUnfold, \cFold\}$; $\cTop \step \eRet{\text{root}(w)}$) & \stepname{St-Triv/Top} \\
   $\eRet{w} \coapp (c \coseq d)$ & $\step$ & $(\eRet{w} \coapp c) \coapp d$ & \stepname{St-Seq} \\
   \rowcolor{cycbg}
   $\eRet{w} \coapp \cBoxDownK{y}{A}{k}{c}$ & $\step$ & $\eBox{\eRet{w}}{A}{c}{\eRet{y} \coapp k}$ & \stepname{St-BoxStart} \\
@@ -248,7 +283,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \rowcolor{cycbg}
   $\eRet{w} \coapp \cFix(\alpha.\, c)$ & $\step$ & $\eRet{w} \coapp c[\cFix(\alpha.\, c)/\alpha]$ \; (guarded $c$) & \stepname{St-Fix} \\
   \rowcolor{unibg}
-  $\eRet{w} \coapp \cInl{c}$ / $\cInr{c}$ & $\step$ & $\eRet{(\cInl{c} \coapp w)}$ / $\eRet{(\cInr{c} \coapp w)}$ & \stepname{St-Inl / Inr} \\
+  $\eRet{w} \coapp \cInl{c}$ / $\cInr{c}$ & $\step$ & $\eRet{(\cInl{c} \coapp w)}$ / $\eRet{(\cInr{c} \coapp w)}$ & \stepname{St-Inl/Inr} \\
   \rowcolor{unibg}
   $\eRet{(\cInl{c} \coapp w)} \coapp \cCase{c_1}{c_2}$ & $\step$ & $(\eRet{w} \coapp c) \coapp c_1$ \; (and sym.\ $\formalkw{inr}$) & \stepname{St-CaseInl/Inr} \\
   \rowcolor{unibg}
@@ -258,23 +293,95 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \rowcolor{unibg}
   $\eDistL{\eRet{(\cInl{c} \coapp w_1)}}{e_2}$ & $\step$ & $\cBoth{\eRet{w_1} \coapp c}{e_2} \coapp \cInl{\cId}$ \; (and sym.\ $\formalkw{inr}$) & \stepname{St-DistLInl/Inr} \\
   \rowcolor{unibg}
-  $\eRet{w} \coapp \cUnfoldFree$ / $\cMu(c)$ & $\step$ & $\eRet{w}$ / $(\eRet{w} \coapp c[\text{root}(w)/z]) \coapp \cFold$ & \stepname{St-UnfFree / Mu} \\
+  $\eRet{w} \coapp \cUnfoldFree$ / $\cMu(c)$ & $\step$ & $\eRet{w}$ / $(\eRet{w} \coapp c[\text{root}(w)/z]) \coapp \cFold$ & \stepname{St-UnfFree/Mu} \\
   \rowcolor{unibg}
-  $\cBoth{\eRet{w_1}}{\eRet{w_2}}$ / $\eRet{\cBoth{w_1}{w_2}} \coapp \cAndL{c}$ & $\step$ & $\eRet{\cBoth{w_1}{w_2}}$ / $\eRet{w_1} \coapp c$ & \stepname{St-Both / AndL} \\
+  $\cBoth{\eRet{w_1}}{\eRet{w_2}}$ & $\step$ & $\eRet{\cBoth{w_1}{w_2}}$ & \stepname{St-Both} \\
+  \rowcolor{unibg}
+  $\eRet{\cBoth{w_1}{w_2}} \coapp \cAndL{c}$ & $\step$ & $\eRet{w_1} \coapp c$ \; (and sym.\ $\formalkw{andR}$) & \stepname{St-BothAndL} \\
   \rowcolor{pthbg}
   $\formalkw{proj}(\eRet{(\cFld{a}{c} \coapp w)}, a)$ / $\formalkw{proj}(\eRet{p}, a)$ & $\step$ & $\eRet{w} \coapp c$ / $\eRet{(p.a)}$ & \stepname{St-ProjFld/Path} \\
   \rowcolor{pthbg}
   $\eRet{w} \coapp \formalkw{convSel}(P,\overline{b},A)$ & $\step$ & normalize $P$ to bare path, then $\eRet{w}$ \; (also $\formalkw{convSngl}$) & \stepname{St-Conv}
-\end{tabular}
-\end{center}
+\end{tabularx}
+\end{deffig}
+
+\begin{deffig}{Complete term operational semantics: the 14-rule \CoDotPlain/\CoDOT abstract machine ($\langle \sigma, K, m \rangle \step \langle \sigma', K', m' \rangle$, \texttt{Machine.lean}) and \CoPDot direct path lookup ($\sigma \vdash r \lstep r'$) and small-step/extended reduction ($\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$, \texttt{PDot/Source/Reduction.lean}, \texttt{CoPDotFix/Safety.lean}).}{fig:opsem}
+\scriptsize
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{3pt}
+\noindent{\sffamily\bfseries \CoDotPlain/\CoDOT Machine: Computation steps (erase 1-to-1 to \DOT)}\hfill\judgbox{\langle \sigma, K, m \rangle \step \langle \sigma', K', m' \rangle}
+\par\vspace{3pt}
+\noindent
+\begin{tabularx}{\linewidth}{l c X r}
+  $\langle \sigma, K, \formalkw{let}\,x = t\,\formalkw{in}\,u \rangle$ & $\step$ &
+    $\langle \sigma, (\formalkw{let}\,x = \square\,\formalkw{in}\,u) :: K, t \rangle$ & \stepname{M-LetPush} \\
+  $\langle \sigma, (\formalkw{let}\,x = \square\,\formalkw{in}\,u) :: K, v \coapp (\hlCyc{z.\,} c) \rangle$ & $\step$ &
+    $\langle (\sigma, x \mapsto v), K, u[x \coapp c[\hlCyc{x/z}]/x] \rangle$ \; ($x \notin \text{dom}(\sigma)$) & \stepname{M-Alloc} \\
+  $\langle \sigma, (\formalkw{let}\,x = \square\,\formalkw{in}\,u) :: K, y \coapp c \rangle$ & $\step$ &
+    $\langle \sigma, K, u[y \coapp c / x] \rangle$ & \stepname{M-LetRef} \\
+  $\langle \sigma, K, \formalkw{app}(\eRet{f}, y \coapp d) \rangle$ & $\step$ &
+    $\langle \sigma, K, t[y \coapp d / z] \rangle$ \; ($\sigma(f) = \vLam{z}{S}{t}$) & \stepname{M-Beta} \\
+  $\langle \sigma, K, \formalkw{sel}(\eRet{x}, a) \rangle$ & $\step$ &
+    $\langle \sigma, K, t[x \coapp \cId / z] \rangle$ \; ($\sigma(x) = \nu(z)\,ds,\; (a = t) \in ds$) & \stepname{M-Select} \\[3pt]
+  \multicolumn{4}{@{}l@{}}{\sffamily\bfseries \CoDotPlain/\CoDOT Machine: Administrative \& coercion-peeling steps (erase to identity)} \\[2pt]
+  $\langle \sigma, K, t \coapp c \rangle$ & $\step$ &
+    $\langle \sigma, (\square \coapp c) :: K, t \rangle$ & \stepname{M-CastPush} \\
+  $\langle \sigma, (\square \coapp c) :: K, y \coapp c' \rangle$ & $\step$ &
+    $\langle \sigma, K, y \coapp (c' \coseq c) \rangle$ & \stepname{M-CoRef} \\
+  $\langle \sigma, (\square \coapp c) :: K, v \coapp (\hlCyc{z.\,} c') \rangle$ & $\step$ &
+    $\langle \sigma, K, v \coapp (\hlCyc{z.\,} c' \coseq c) \rangle$ & \stepname{M-CoVal} \\
+  $\langle \sigma, K, (x \coapp c).a \rangle$ & $\step$ &
+    $\langle \sigma, K, \formalkw{sel}(\eRet{x} \coapp c, a) \rangle$ & \stepname{M-FocusSel} \\
+  $\langle \sigma, K, (x \coapp c)\,(y \coapp d) \rangle$ & $\step$ &
+    $\langle \sigma, K, \formalkw{app}(\eRet{x} \coapp c, y \coapp d) \rangle$ & \stepname{M-FocusApp} \\
+  $\langle \sigma, K, \formalkw{sel}(e, a) \rangle$ & $\step$ &
+    $\langle \sigma, K, \formalkw{sel}(e', a) \rangle$ \; ($\sigma.\text{Defines} \vdash e \step e'$) & \stepname{M-EvSel} \\
+  $\langle \sigma, K, \formalkw{app}(e, y \coapp d) \rangle$ & $\step$ &
+    $\langle \sigma, K, \formalkw{app}(e', y \coapp d) \rangle$ \; ($\sigma.\text{Defines} \vdash e \step e'$) & \stepname{M-EvApp} \\
+  $\langle \sigma, K, \formalkw{sel}(\eRet{(\cFld{a}{c} \coapp w)}, a) \rangle$ & $\step$ &
+    $\langle \sigma, (\square \coapp c) :: K, \formalkw{sel}(\eRet{w}, a) \rangle$ & \stepname{M-PeelSel} \\
+  $\langle \sigma, K, \formalkw{app}(\eRet{(\cAll{c}{d} \coapp w)}, y \coapp c') \rangle$ & $\step$ &
+    $\langle \sigma, (\square \coapp d[y \coapp c' / z]) :: K, \formalkw{app}(\eRet{w}, y \coapp (c' \coseq c)) \rangle$ & \stepname{M-PeelApp}
+\end{tabularx}
+\par\vspace{3pt}
+\noindent{\scriptsize\emph{Final machine states:} $K = []$ and $m \in \{y \coapp c,\; v \coapp (\hlCyc{z.\,} c)\}$. Coerced substitution $u[y \coapp c / x]$ renames $x \mapsto y$ in types and prepends $c$ onto coercions on $x$.}
+\par\vspace{2pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
+\par\vspace{3pt}
+\noindent{\sffamily\bfseries \CoPDot Direct Semantics: Path lookup \& small-step reduction (no abstract machine)}\hfill\judgbox{\hlPth{\sigma \vdash r \lstep r' \;\;\&\;\; \langle \sigma, t \rangle \step \langle \sigma', t' \rangle}}
+\par\vspace{3pt}
+\noindent
+\begin{tabularx}{\linewidth}{l c X r}
+  \rowcolor{pthbg}
+  $\sigma \vdash x$ & $\lstep$ & $v$ \; (if $\sigma(x) = v$) & \stepname{L-Var} \\
+  \rowcolor{pthbg}
+  $\sigma \vdash p.a$ & $\lstep$ & $q.a$ \; (if $\sigma \vdash p \lstep q$) & \stepname{L-Sel-P} \\
+  \rowcolor{pthbg}
+  $\sigma \vdash p.a$ & $\lstep$ & $r[p/z]$ \; (if $\sigma \vdash p \lstep \vNew{z}{T}{ds},\; (a = r) \in ds$) & \stepname{L-Sel-V} \\
+  \rowcolor{pthbg}
+  $\langle \sigma, q\,p \rangle$ & $\step$ & $\langle \sigma, t[p/z] \rangle$ \; (if $\sigma \vdash q \lsteps \vLam{z}{T}{t}$) & \stepname{R-App} \\
+  \rowcolor{pthbg}
+  $\langle \sigma, \formalkw{let}\,x = v\,\formalkw{in}\,u \rangle$ & $\step$ & $\langle (\sigma, x \mapsto v), u \rangle$ \; ($x \notin \text{dom}(\sigma)$) & \stepname{R-LetVal} \\
+  \rowcolor{pthbg}
+  $\langle \sigma, \formalkw{let}\,x = p\,\formalkw{in}\,u \rangle$ & $\step$ & $\langle \sigma, u[p/x] \rangle$ & \stepname{R-LetPath} \\
+  \rowcolor{pthbg}
+  $\langle \sigma, \formalkw{let}\,x = t\,\formalkw{in}\,u \rangle$ & $\step$ & $\langle \sigma', \formalkw{let}\,x = t'\,\formalkw{in}\,u \rangle$ \; (if $\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$) & \stepname{R-LetCtx} \\
+  \rowcolor{pthbg}
+  $\langle \sigma, p \rangle$ & $\step_{\text{ext}}$ & $\langle \sigma, r \rangle$ \; (if $\sigma \vdash p \lstep r$; plus $\step \subseteq \step_{\text{ext}}$) & \stepname{R-Ext}
+\end{tabularx}
+\par\vspace{2pt}
+\noindent{\scriptsize\emph{\CoPDot normal forms:} bare values $v$ and lookup-safe paths $p$ ($\text{PathSafe}(\sigma, p)$: every $r$ with $\sigma \vdash p \lsteps r$ is a value or takes another $\lstep$).}
 \end{deffig}
 
 \begin{deffig}{Store-guided resolution ($\Gamma \vdash_p S \Res T$), deterministic alias reduction ($\hlPth{\Gamma \vdash p \rightsquigarrow_a q}$), and view typing ($\Gamma \vdash w : T$). Concrete heads ($\tBot$, $\forall$, $\{a:T\}$, $\{A:S..U\}$, $\hlUni{S \tOr T}$, $\hlPth{\tSngl{q}}$) are normal forms of $\Res$, making canonical-view inversion immediate.}{fig:vty}
 \footnotesize
 \mprset{andskip=1.1em plus 0.4fil minus 0.3em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.75em plus 0.15em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
+\noindent{\scriptsize\sffamily\bfseries Resolution \& alias reduction}\hfill\judgbox{\Gamma \vdash_p S \Res T \;\;\&\;\; \hlPth{\Gamma \vdash p \rightsquigarrow_a q}}
 \begin{mathpar}
-  \infrule[Res-Mu]{}{\Gamma \vdash_p \tMu{z}{T} \Res T[p/z]}
+  \infrule[Res-Mu]
+    {\vphantom{\Gamma}}
+    {\Gamma \vdash_p \tMu{z}{T} \Res T[p/z]}
   \and
   \infrule[Res-Sel]
     {\Gamma(q) = \tMu{z}{T_0} \and \tTyp{A}{U}{U} \in T_0}
@@ -287,7 +394,12 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \hlPthRule{\infrule[A-Sel]
     {\Gamma \vdash p \rightsquigarrow_a p'}
     {\Gamma \vdash p.a \rightsquigarrow_a p'.a}}
-  \\
+\end{mathpar}
+\par\vspace{-2pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
+\par\vspace{3pt}
+\noindent{\scriptsize\sffamily\bfseries View typing}\hfill\judgbox{\Gamma \vdash w : T}
+\begin{mathpar}
   \infrule[V-Self]
     {\Gamma \vdash_p T \ResStar \Gamma(p)}
     {\Gamma \vdash p : T}

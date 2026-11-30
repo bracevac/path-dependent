@@ -24,16 +24,16 @@ Unions + paths (\texttt{CoPDotFix}) & \textsc{St-DistLPair}, $\formalkw{proj}$ &
 
 Three reduction rules defeat naive AST-size measures:
 \begin{enumerate}[leftmargin=*]
-  \item \emph{Peeling $\formalkw{typ}$ wrappers (\textsc{St-UpTyp}, \textsc{St-DownTyp},
-  \textsc{St-BoxTyp}):}
+  \item \emph{Peeling $\formalkw{typ}$ wrappers (\textup{\textsc{St-UpTyp}}, \textup{\textsc{St-DownTyp}},
+  \textup{\textsc{St-BoxTyp}}):}
   $\eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}} \step
   \eDown{\eRet{w} \coapp c}{A}{\eRet{w'}}$ moves $c$ onto $w$, where $c$ can interact with
   dormant wrappers inside $w$.
-  \item \emph{View duplication in distributivity (\textsc{St-DistLPair}):}
+  \item \emph{View duplication in distributivity (\textup{\textsc{St-DistLPair}}):}
   $\eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL \step
   \eDistL{\eRet{w} \coapp c_1}{\eRet{w} \coapp c_2}$ literally duplicates $w$, doubling
   any additive natural-number measure on $w$.
-  \item \emph{Unfolding guarded fixed points (\textsc{St-Fix}):}
+  \item \emph{Unfolding guarded fixed points (\textup{\textsc{St-Fix}}):}
   $\eRet{w} \coapp \cFix(\alpha.\, c) \step \eRet{w} \coapp c[\cFix(\alpha.\, c)/\alpha]$
   copies $\cFix(\alpha.\, c)$ into every occurrence of $\alpha$ inside constructors and
   $\formalkw{boxDown}$.
