@@ -9,16 +9,16 @@ Standard syntactic proofs~\cite{DBLP:journals/pacmpl/RapoportKHL17,DBLP:journals
 eliminate transitivity globally via tight/precise/invertible judgments; semantic
 proofs~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20} use step-indexing in Iris.
 
-We instead replace subtyping with explicit \emph{coercions} $c : S \sub T$ attached to
-terms via casts ($t \coapp c$), and normalize casts on demand with a \emph{standalone,
+We replace subtyping with explicit \emph{coercions} $c : S \sub T$ attached to terms via
+casts ($t \coapp c$), and normalize casts on demand with a \emph{standalone,
 store-preserving evaluator} into immutable \emph{views} of stored values:
 \begin{itemize}[leftmargin=*]
   \item Unlike proxy-allocating cast reduction (which allocates $y \mapsto x \coapp k$ in
   the store and forces a second runtime typing judgment), our store holds \emph{only bare
   objects and functions}.
-  \item One static term-typing judgment suffices at both compile time and run time;
-  canonical forms are read off the outermost wrapper of a view; and erasing casts yields
-  unmodified \DOT/\pDOT soundness as a direct corollary.
+  \item One static term-typing judgment suffices at compile time and run time; canonical
+  forms are read off the outermost wrapper of a view; and erasing casts yields unmodified
+  \DOT/\pDOT soundness as a direct corollary.
 \end{itemize}
 
 \begin{center}
@@ -40,27 +40,24 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
   evalarr/.style={->, line width=1.0pt, draw=rmeval},
   corarr/.style={->, dashed, line width=0.85pt, draw=gray!60!black}
 ]
-\node[calcbox, text width=4.3cm, minimum height=50pt] (calc) {
+\node[calcbox, text width=4.3cm, minimum height=48pt] (calc) {
   \textbf{\sffamily Coercion Calculus}\\[2pt]
-  \CoDotPlain (\cref{sec:codot}) $\to$ \CoDOT (\cref{sec:cycles})\\
-  $\to$ \CoPDot (\cref{sec:unions,sec:paths})\\
+  Figures~\ref{fig:syntax}--\ref{fig:tmty} (\cref{sec:system})\\
   \emph{One syntax ($t \coapp c$), static $\Gamma \vdash t : T$}
 };
-\node[evalbox, text width=4.8cm, minimum height=50pt, right=0.8cm of calc] (eval) {
+\node[evalbox, text width=4.8cm, minimum height=48pt, right=0.8cm of calc] (eval) {
   \textbf{\sffamily Pure View Evaluator}\\[2pt]
-  $D \vdash e \steps \eRet{w}$ (no allocation)\\
-  Termination: $\mathbb{N} \to \mathbb{N}^3 \to \omega^\omega{\times}\omega^\omega{\times}\omega$\\
-  Canonical views \& alias confluence
+  Figures~\ref{fig:eval}--\ref{fig:vty} (no allocation)\\
+  Termination: $\mathbb{N} \to \mathbb{N}^3 \to \omega^\omega{\times}\omega^\omega{\times}\omega$
 };
-\node[safebox, text width=4.1cm, minimum height=50pt, right=0.8cm of eval] (safe) {
+\node[safebox, text width=4.1cm, minimum height=48pt, right=0.8cm of eval] (safe) {
   \textbf{\sffamily Direct Type Safety}\\[2pt]
   Bare-value stores only\\
-  Preservation + Progress\\
   \emph{Zero proxies, zero inertness}
 };
 \node[rectangle, rounded corners=3pt, draw=gray!55, dashed, fill=gray!4,
       font=\scriptsize, align=center, inner sep=3.5pt, text width=12.4cm,
-      below=0.4cm of eval] (cor) {
+      below=0.38cm of eval] (cor) {
   \textbf{Corollary:} Declarative \DOT/\pDOT derivations elaborate into the calculus, and
   erasing casts recovers unmodified \DOT/\pDOT reduction 1-to-1
   (Corollaries~\ref{cor:codot-dot} and~\ref{cor:copdot-pdot}).
@@ -71,18 +68,26 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
 \end{tikzpicture}
 \end{center}
 
+\paragraph{Four cumulative layers (color-coded throughout \cref{sec:system}).}
+Rather than splitting definitions into deltas across sections, \cref{sec:system} shows the
+complete system in five consecutive figures highlighted by layer:
+
 \begin{center}
 \scriptsize
-\renewcommand{\arraystretch}{1.18}
-\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{3.2pt}
 \begin{tabular}{@{}llllrl@{}}
 \toprule
-\textbf{Section} & \textbf{Lean dir (\texttt{Direct/})} & \textbf{Increment} & \textbf{Termination} & \textbf{LOC} & \textbf{Axioms} \\
+\textbf{Layer} & \textbf{Dir} & \textbf{Added features} & \textbf{Termination} & \textbf{LOC} & \textbf{Axioms} \\
 \midrule
-\cref{sec:codot}  & \texttt{CoDot/}     & Core \DOT coercions \& views & $\mathbb{N}$ (3 lines) & 2,934 & \texttt{propext, Quot.sound, choice} \\
-\cref{sec:cycles} & \texttt{CoDotFix/}  & $\cFix$, $\formalkw{boxDown}$/$\cSealed$, 3-mode guard & $\mathbb{N}^3$ & 7,118 & \texttt{propext, Quot.sound} \\
-\cref{sec:unions} & \texttt{CoPDotFix/} & Unions ($S \tOr T$), $\cDistL$, $\cMu$, $\cUnfoldFree$ & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & \emph{incl.} & \texttt{propext, Quot.sound} \\
-\cref{sec:paths}  & \texttt{CoPDotFix/} & Full \pDOT paths, singletons, \texttt{PathSafe} & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & 13,852 & \texttt{propext, Quot.sound} \\
+\swatch{white}{gray!60}\;\CoDotPlain (\cref{sec:layers:base})
+  & \texttt{CoDot/} & Core \DOT coercions \& views & $\mathbb{N}$ (3 lines) & 2,934 & \texttt{propext, Quot.sound, choice} \\
+\swatch{cycbg}{cycbd}\;\CoDOT (\cref{sec:layers:cycles})
+  & \texttt{CoDotFix/} & $\cFix$, $\formalkw{boxDown}$/$\cSealed$, 3-mode guard & $\mathbb{N}^3$ & 7,118 & \texttt{propext, Quot.sound} \\
+\swatch{unibg}{unibd}\;+ Unions (\cref{sec:layers:unions})
+  & \texttt{CoPDotFix/} & $S \tOr T$, $\cDistL$, $\cMu$, $\cUnfoldFree$, $\cBoth{\cdot}{\cdot}$ & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & \emph{incl.} & \texttt{propext, Quot.sound} \\
+\swatch{pthbg}{pthbd}\;\CoPDot (\cref{sec:layers:paths})
+  & \texttt{CoPDotFix/} & Full \pDOT paths, singletons, \texttt{PathSafe} & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & 13,852 & \texttt{propext, Quot.sound} \\
 \bottomrule
 \end{tabular}
 \end{center}

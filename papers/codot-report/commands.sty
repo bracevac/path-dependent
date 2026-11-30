@@ -128,4 +128,46 @@
 \newcommand{\steps}{\longrightarrow^{*}}
 \newcommand{\lstep}{\rightsquigarrow_{L}}
 \newcommand{\lsteps}{\rightsquigarrow_{L}^{*}}
+\definecolor{cycbg}{RGB}{254, 243, 214}
+\definecolor{cycbd}{RGB}{210, 148, 30}
+\definecolor{unibg}{RGB}{236, 231, 252}
+\definecolor{unibd}{RGB}{120, 88, 198}
+\definecolor{pthbg}{RGB}{218, 244, 238}
+\definecolor{pthbd}{RGB}{24, 136, 118}
+\definecolor{figbd}{gray}{0.78}
+
+\newcommand{\hlCyc}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{cycbg}{$#1$}}}
+\newcommand{\hlUni}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{unibg}{$#1$}}}
+\newcommand{\hlPth}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{pthbg}{$#1$}}}
+\newcommand{\hlCycT}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{cycbg}{#1}}}
+\newcommand{\hlUniT}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{unibg}{#1}}}
+\newcommand{\hlPthT}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{pthbg}{#1}}}
+\newcommand{\hlCycRule}[1]{{\setlength{\fboxsep}{3pt}\colorbox{cycbg}{#1}}}
+\newcommand{\hlUniRule}[1]{{\setlength{\fboxsep}{3pt}\colorbox{unibg}{#1}}}
+\newcommand{\hlPthRule}[1]{{\setlength{\fboxsep}{3pt}\colorbox{pthbg}{#1}}}
+
+\newcommand{\swatch}[2]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.5pt}%
+  \fcolorbox{#2}{#1}{\rule{0pt}{6pt}\rule{8pt}{0pt}}}}
+\newcommand{\layerlegend}{%
+  {\scriptsize\sffamily
+    \swatch{white}{gray!60}\,\CoDotPlain (base)\quad
+    \swatch{cycbg}{cycbd}\,+ Cycles (\CoDOT)\quad
+    \swatch{unibg}{unibd}\,+ Unions \& Flat Export\quad
+    \swatch{pthbg}{pthbd}\,+ Paths \& Singletons (\CoPDot)}}
+
+\newenvironment{deffig}[2]{%
+  \gdef\deffig@cap{#1}\gdef\deffig@lbl{#2}%
+  \par\addvspace{0.55em}%
+  \noindent\begin{minipage}{\linewidth}%
+  \begin{mdframed}[%
+    linecolor=figbd, linewidth=0.55pt, roundcorner=3pt,
+    backgroundcolor=white, innerleftmargin=7pt, innerrightmargin=7pt,
+    innertopmargin=5pt, innerbottommargin=5pt, skipabove=0pt, skipbelow=0pt]%
+}{%
+  \end{mdframed}%
+  \vspace{-2pt}%
+  \captionof{figure}{\deffig@cap}\label{\deffig@lbl}%
+  \end{minipage}\par\addvspace{0.65em}%
+}
+
 \newcommand{\erase}[1]{\lfloor #1 \rfloor}

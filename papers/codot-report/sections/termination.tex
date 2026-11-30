@@ -38,7 +38,7 @@ Three reduction rules defeat naive AST-size measures:
   copies $\cFix(\alpha.\, c)$ into every occurrence of $\alpha$ inside constructors and
   $\formalkw{boxDown}$.
 \end{enumerate}
-Because the productivity guard (\cref{sec:cycles:typing}) forbids eliminators and
+Because the productivity guard (\cref{sec:layers:cycles}) forbids eliminators and
 $\formalkw{typ}$ wrappers inside $\cFix$ bodies, we place all eliminator and
 distributivity work in Component~1 ($\text{EPoly} < \omega^\omega$), all $\cFix$
 unfoldings and field projections in Component~2 ($\text{Poly} < \omega^\omega$), and
@@ -166,7 +166,7 @@ $\text{typShift}$, and $\text{EPoly}$, leaving Component~1 unchanged;
 $\formalkw{fld}$ where $\text{PolyCo}$ does not recurse, so
 $\text{PolyCo}(c[\cFix(\alpha.\, c)/\alpha]) = \text{PolyCo}(c)$;
 (iii)~removing the outer $\cFix$ drops Component~2 by $[0, 1]$ via~\eqref{eq:poly-omega}.
-For field projections $\formalkw{proj}(e, a)$ (\cref{sec:paths}), setting
+For field projections $\formalkw{proj}(e, a)$ (\cref{fig:eval}), setting
 $\text{Poly}(\formalkw{proj}(e, a)) = \text{shift}_2(\text{Poly}(e))$ promotes $[1]$ on
 guarded $\cFld{a}{c}$ to $[0, 0, 1] = \omega^2$; unwrapping replaces $\omega^2$ with
 $\text{PolyCo}(c)$, which satisfies $\text{Bound}(2, \text{PolyCo}(c))$ and drops
@@ -174,7 +174,7 @@ strictly by~\eqref{eq:poly-bound2} (\texttt{lexEv\_projFld}).
 
 \paragraph{Component 3: \texttt{Pend} (administrative steps) and measure skeletons.}
 Component~3 counts remaining structural operations just as in Stage~1
-(\cref{sec:codot:eval}), discharging \textsc{St-Wrap}, \textsc{St-BoxObj}, \textsc{St-Id},
+(\cref{fig:eval}), discharging \textsc{St-Wrap}, \textsc{St-BoxObj}, \textsc{St-Id},
 \textsc{St-Rec}, \textsc{St-Seq}, \textsc{St-DownObj}, and \textsc{St-Mu}.
 To prove that \textsc{St-Mu}'s root substitution $c[\text{root}(w)/z]$ preserves all five
 auxiliary functions ($\text{elimShift}$, $\text{typShift}$, $\text{EPolyCo}$,

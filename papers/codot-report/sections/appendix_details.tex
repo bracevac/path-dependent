@@ -2,10 +2,10 @@
 
 \subsection{Three-Mode Productivity Guard Truth Table}\label{app:guard}
 
-Rule \textsc{Co-Fix} (\cref{sec:cycles:typing}) checks $c$ with the decidable boolean
+Rule \textsc{Co-Fix} (\cref{fig:coty}) checks $c$ with the decidable boolean
 predicate $\text{ProdSpine}_{\Gamma}(c)$, defined mutually with \texttt{ProdPair},
 \texttt{ProdValid}, and witness purity \texttt{PureK} over bareness map
-$b = \Gamma.\text{bare}$ (rows marked $^{\dagger}$ enter in \cref{sec:unions}):
+$b = \Gamma.\text{bare}$ (rows marked $^{\dagger}$ belong to the \hlUniT{unions} layer):
 
 \begin{center}
 \footnotesize
@@ -66,7 +66,7 @@ $\cFix(\alpha.\, c)$
 
 \subsection{Linear Termination Weight for \CoDotPlain}\label{app:linear}
 
-In \CoDotPlain (\cref{sec:codot:eval}), every rule of \texttt{CoDot.Step} strictly
+In \CoDotPlain (\cref{fig:eval}), every rule of \texttt{CoDot.Step} strictly
 decreases $\mu(e) \in \mathbb{N}$ (\texttt{CoDot.Step.measure\_lt}, proved in 3 lines by
 \texttt{induction st <;> simp [...] at * <;> omega}):
 \begin{align*}
@@ -84,7 +84,7 @@ $\mu(\eUp{e}{A}{e_k}) = \mu(\eDown{e}{A}{e_k}) = \mu(e) + \mu(e_k) + 1$.
 
 \subsection{Worked Coercion Evaluation Traces}\label{app:traces}
 
-\begin{example}[Peeling $\formalkw{typ}$ and canceling $\formalkw{down}$/$\formalkw{up}$ (\cref{sec:codot})]
+\begin{example}[Peeling $\formalkw{typ}$ and canceling $\formalkw{down}$/$\formalkw{up}$ (\cref{sec:layers:base})]
 Let store object $m$ define $\{A = F,\, f = \dots\}$ and be widened by
 $k_w = \cUnfold \coseq \cAndL{\cTyp{A}{c_l}{c_u}}$ to $\tTyp{A}{S}{T}$.
 Writing $c_{\downarrow} = \cDownK{m}{A}{k_w}$ and $c_{\uparrow} = \cUpK{m}{A}{k_w}$
@@ -104,7 +104,7 @@ Writing $c_{\downarrow} = \cDownK{m}{A}{k_w}$ and $c_{\uparrow} = \cUpK{m}{A}{k_
 \end{align*}
 \end{example}
 
-\begin{example}[Sealing and unsealing \texttt{ChurchBool} (\cref{sec:cycles})]
+\begin{example}[Sealing and unsealing \texttt{ChurchBool} (\cref{sec:layers:cycles})]
 On module $z$ defining $\{B = z.B \tAnd R\}$ with pure witness $k_B$, let
 $c_{\text{in}} = \cFix(\alpha.\; \cBoxDownK{z}{B}{k_B}{\cPair{\alpha}{\cId}})$ and
 $w_s = \cSealed(z, B, \cPair{c_{\text{in}}}{\cId}) \coapp x$.
@@ -129,7 +129,7 @@ $\cFix(\alpha.\; \cBoxDownK{z}{A}{k_A}{\alpha})$ (\texttt{SelfAlias} in
 \texttt{CoDotFix/Tier2Examples.lean}).
 \end{example}
 
-\begin{example}[Distributing $\tAnd$ over $\tOr$ and flat module export (\cref{sec:unions})]
+\begin{example}[Distributing $\tAnd$ over $\tOr$ and flat module export (\cref{sec:layers:unions})]
 For $x : \text{Left} \tAnd \text{Tag}$, $c_1 = \cAndL{\cInl{\cId}}$, $c_2 = \cAndR{\cId}$,
 and $c_{\text{elim}} = \cCase{\cAndR{\cId}}{\cAndR{\cId}}$
 (\texttt{Runner.Traces.distL\_left\_star}):
@@ -153,7 +153,7 @@ object literal has recursive type $\tMu{s}{T}$ with $s \notin \text{fv}(T)$ and 
 unprovable without \textsc{Co-UnfoldFree}.
 \end{example}
 
-\begin{example}[Singleton-alias conversion on nested modules (\cref{sec:paths})]
+\begin{example}[Singleton-alias conversion on nested modules (\cref{sec:layers:paths})]
 Consider:
 \begin{code}
 val m = new { val core = new { type A = ... }; val alias: core.type = core }

@@ -1,3 +1,4 @@
+\PassOptionsToPackage{table}{xcolor}
 \documentclass[10pt,letterpaper]{article}
 
 \usepackage[margin=1in]{geometry}
@@ -10,6 +11,7 @@
 \usepackage{stmaryrd}
 \usepackage{bcprules}
 \usepackage{commands}
+\usepackage[font=small,labelfont=bf,skip=4pt,hypcap=false]{caption}
 \usepackage{listings}
 \usepackage{enumitem}
 \setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=3pt plus 1pt minus 1pt, parsep=0pt}
@@ -29,6 +31,8 @@
 \Crefname{subsection}{Section}{Sections}
 \Crefformat{subsection}{Section~#2#1#3}
 \crefformat{subsection}{#2\S\,#1#3}
+\crefname{figure}{Figure}{Figures}
+\Crefname{figure}{Figure}{Figures}
 }
 
 \newtheorem{theorem}{Theorem}[section]
@@ -96,17 +100,17 @@ Instead of tight/invertible subtyping or proxy-allocating cast reduction, casts
 immutable \emph{views}.
 One static typing judgment and bare-value stores suffice throughout, and declarative
 \DOT/\pDOT soundness follows by cast erasure.
-Sections~\ref{sec:intro}--\ref{sec:summary} give the complete core system in four
-incremental stages (\CoDotPlain $\to$ \CoDOT $\to$ unions/$\cDistL$ $\to$ \CoPDot);
-termination proofs, guard tables, worked traces, and artifact details are deferred to
+Section~\ref{sec:system} gathers the \emph{entire} formal system into five consecutive
+color-coded reference figures (differentiating \CoDotPlain, guarded cycles, native unions,
+and full paths without fragmented deltas); Sections~\ref{sec:layers}--\ref{sec:summary}
+summarize the proof ideas, trade-offs, and mechanized status, with full termination proofs,
+guard tables, worked traces, and artifact details in
 Appendices~\ref{app:termination}--\ref{app:artifact}.
 \end{abstract}
 
 \input{sections/intro}
-\input{sections/codot}
-\input{sections/cycles}
-\input{sections/unions}
-\input{sections/paths}
+\input{sections/system}
+\input{sections/layers}
 \input{sections/summary}
 
 \bibliographystyle{plainnat}
