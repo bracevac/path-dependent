@@ -5,7 +5,9 @@
 Rule \textsc{Co-Fix} (\cref{fig:coty}) checks $c$ with the decidable boolean
 predicate $\text{ProdSpine}_{\Gamma}(c)$, defined mutually with \texttt{ProdPair},
 \texttt{ProdValid}, and witness purity \texttt{PureK} over bareness map
-$b = \Gamma.\text{bare}$ (rows marked $^{\dagger}$ belong to the \hlUniT{unions} layer):
+$b = \Gamma.\text{bare}$, where $b(P)$ checks that the root variable of $P$ is bare
+($:^{\bare}$); rows marked $^{\dagger}$ belong to \hlUniT{unions} and $^{\ddagger}$ to
+\hlPthT{paths}:
 
 \begin{center}
 \footnotesize
@@ -51,6 +53,11 @@ $\cDown{P}{A}\,c$
   & $b(P) \land \texttt{P}(P) \land \texttt{Pr}(c)$
   & $b(P) \land \texttt{P}(P) \land \texttt{Pr}(c)$
   & $\texttt{V}(P) \land \texttt{V}(c)$ \\
+$\formalkw{conv}^{\pm}(P)^{\ddagger}$
+  & $\texttt{P}(P)$
+  & $\texttt{S}(P)$
+  & $\texttt{Pr}(P)$
+  & $\texttt{V}(P)$ \\
 $\alpha$
   & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ \\
 $\cFix(\alpha.\, c)$
@@ -68,9 +75,11 @@ $\mu(e) \in \mathbb{N}$ (mechanized in 3 lines by
   \text{pend}(\cId) = \text{pend}(\cTop) = \text{pend}(\cBot) = \text{pend}(\cUnfold) = \text{pend}(\cFold) &= 1, \\
   \text{pend}(\formalkw{andL}) = \text{pend}(\formalkw{andR}) = 1, \qquad
   \text{pend}(c \coseq d) &= \text{pend}(c) + \text{pend}(d) + 1, \\
-  \text{pend}(\cFld{a}{c}) = \text{pend}(\cUp{P}{A}) &= \text{pend}(c\text{ or }P) + 2, \\
-  \text{pend}(\cPair{c}{d}) = \text{pend}(\cAll{c}{d}) = \text{pend}(\cDown{P}{A}\,c) &= \text{pend}(c\text{ or }P) + \text{pend}(d\text{ or }c) + 3, \\
-  \text{pend}(\cTyp{A}{c}{d}) &= \text{pend}(c) + \text{pend}(d) + 3,
+  \text{pend}(\cFld{a}{c}) = \text{pend}(c) + 2, \qquad
+  \text{pend}(\cUp{P}{A}) &= \mu(P) + 2, \\
+  \text{pend}(\cPair{c}{d}) = \text{pend}(\cAll{c}{d}) &= \text{pend}(c) + \text{pend}(d) + 2, \\
+  \text{pend}(\cTyp{A}{c}{d}) = \text{pend}(c) + \text{pend}(d) + 3, \qquad
+  \text{pend}(\cDown{P}{A}\,c) &= \mu(P) + \text{pend}(c) + 3,
 \end{align*}
 with $\mu(p) = 0$, $\mu(\kappa \coapp w) = \mu(w) + \text{stored}(\kappa)$
 ($\text{stored}(\cSealed(p,A,c)) = \text{pend}(c) + 1$,

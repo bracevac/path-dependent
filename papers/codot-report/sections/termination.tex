@@ -117,7 +117,7 @@ The key equations of $\text{EPoly}$ are:
     + \text{shift}(\text{typShift}(e),\, \text{EPoly}(c)) \\
   \text{EPoly}(\cDistL) & [2], \qquad
   \text{EPoly}(\eDistL{e_1}{e_2}) = [1] + \text{EPoly}(e_1) + \text{EPoly}(e_2) \\
-  \text{EPoly}(\cAndL{c}) & [1] + \text{EPoly}(c), \qquad
+  \text{EPoly}(\formalkw{andL}) & [1], \qquad
   \text{EPoly}(\cCase{c}{d}) = [1] + \text{EPoly}(c) + \text{EPoly}(d) \\
   \text{EPoly}(\cPair{c}{d} \coapp w) &
     \text{shift}(\max(\text{elimShift}(c), \text{elimShift}(d)),\, \text{EPoly}(w)) \\
@@ -128,12 +128,12 @@ The key equations of $\text{EPoly}$ are:
   \text{EPoly}(\cTyp{A}{c}{d} \coapp w) &
     \text{shift}(\text{elimShift}(d) + \text{typShift}(c),\, [1] + \text{EPoly}(w)) \\
     & {} + \text{shift}(\text{typShift}(w),\, \text{EPoly}(c) + \text{EPoly}(d)) + [1] \\
-  \text{EPoly}(\eUp{e}{A}{e_k}) &
-    \text{shift}(\text{ts}_?(e_k),\, \text{EPoly}(e))
-    + [1] + \text{ep}_?(e_k, \text{typShift}(e)) \\
-  \text{EPoly}(\eDown{e}{A}{e_k}) &
-    \text{shift}(\text{ts}_?(e_k),\, \text{EPoly}(e))
-    + \text{ep}_?(e_k, \text{typShift}(e)), \qquad
+  \text{EPoly}(\eUp{w}{A}{e_k}) &
+    \text{shift}(\text{ts}_?(e_k),\, \text{EPoly}(w))
+    + [1] + \text{ep}_?(e_k, \text{typShift}(w)) \\
+  \text{EPoly}(\formalkw{down}(w, A, c, e_k)) &
+    \text{shift}(\text{ts}_?(e_k),\, \text{EPoly}(w \coapp c))
+    + \text{ep}_?(e_k, \text{typShift}(w)), \qquad
   \text{EPoly}(\cFix(\alpha.\, c)) = []
 \end{array}
 \]

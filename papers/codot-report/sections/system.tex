@@ -168,7 +168,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \end{mathpar}
 \end{deffig}
 
-\begin{deffig}{Complete static typing (used at both compile time and run time; no subsumption): terms ($\Gamma \vdash t : T$), path evidence ($\Gamma\hlCyc{;\Phi} \vdash P : p \triangleright T$), bare values ($\Gamma \vdash v : P$), definitions ($\Gamma \vdash_z ds : T$), and bare-value stores ($\sigma : \Gamma$). In \CoPDot, \textsc{Def-Fld} records exact singleton $\hlPth{\{a = p\} : \tFld{a}{\tSngl{p}}}$ or nested bare value $\hlPth{\{a = v\} : \tFld{a}{P}}$.}{fig:tmty}
+\begin{deffig}{Complete static typing (used at both compile time and run time; no subsumption): terms ($\Gamma \vdash t : T$), path evidence ($\Gamma\hlCyc{;\Phi} \vdash P : p \triangleright T$), bare values ($\Gamma \vdash v : S$), definitions ($\Gamma \vdash_z ds : T$), and bare-value stores ($\sigma : \Gamma$). In \CoPDot, \textsc{Def-Fld} records exact singleton $\hlPth{\{a = p\} : \tFld{a}{\tSngl{p}}}$ or nested bare value $\hlPth{\{a = v\} : \tFld{a}{S}}$.}{fig:tmty}
 \footnotesize
 \mprset{andskip=1.0em plus 0.4fil minus 0.3em}
 \renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.68em plus 0.15em}
@@ -179,7 +179,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash P : T}
   \and
   \infrule[T-Val]
-    {\Gamma \vdash v : P \and \Gamma, z :^{\hlCycS{\bare}} P\hlCyc{;\emptyset} \vdash_{z} c : P \sub T}
+    {\Gamma \vdash v : S \and \Gamma, z :^{\hlCycS{\bare}} S\hlCyc{;\emptyset} \vdash_{z} c : S \sub T}
     {\Gamma \vdash v \coapp (z.\, c) : T}
   \and
   \infrule[T-Cast]
@@ -195,7 +195,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash P.a : T}
   \and
   \infrule[T-Let]
-    {\Gamma \vdash t : T \and \Gamma, x :^{\hlCycS{\coerced}} T \vdash u : U}
+    {\Gamma \vdash t : T \and \Gamma, x :^{\hlCycS{\coerced}} T \vdash u : U \and x \notin \text{fv}(U)}
     {\Gamma \vdash \formalkw{let}\,x = t\,\formalkw{in}\,u : U}
 \end{mathpar}
 \par\vspace{-2pt}
@@ -234,7 +234,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \par\vspace{-2pt}
 \noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
 \par\vspace{3pt}
-\noindent{\scriptsize\sffamily\bfseries Bare values, definitions, and stores}\hfill\judgbox{\Gamma \vdash v : P \quad \Gamma \vdash_z ds : T \quad \sigma : \Gamma}
+\noindent{\scriptsize\sffamily\bfseries Bare values, definitions, and stores}\hfill\judgbox{\Gamma \vdash v : S \quad \Gamma \vdash_z ds : T \quad \sigma : \Gamma}
 \begin{mathpar}
   \infrule[Val-Obj]
     {\Gamma, z :^{\hlCycS{\bare}} \tMu{z}{T} \vdash_z ds : T \and \text{distinct labels}}
@@ -261,8 +261,8 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\emptyset : \emptyset}
   \and
   \infrule[Store-Cons]
-    {\sigma : \Gamma \and \Gamma \vdash v : P}
-    {(\sigma, x \mapsto v) : (\Gamma, x :^{\hlCycS{\bare}} P)}
+    {\sigma : \Gamma \and \Gamma \vdash v : S}
+    {(\sigma, x \mapsto v) : (\Gamma, x :^{\hlCycS{\bare}} S)}
 \end{mathpar}
 \end{deffig}
 
@@ -321,14 +321,14 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \begin{tabularx}{\linewidth}{l c X r}
   $\langle \sigma, E[t] \rangle$ & $\step$ &
     $\langle \sigma', E[t'] \rangle$ \; (if $\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$) & \stepname{R-Ctx} \\
-  $\langle \sigma, (x \coapp c) \coapp d \rangle$ & $\step$ &
-    $\langle \sigma, x \coapp (c \coseq d) \rangle$ \; (and $(v \coapp (z.\, c)) \coapp d \step v \coapp (z.\, c \coseq d)$) & \stepname{R-CastMerge} \\
+  $\langle \sigma, (v \coapp (z.\, c)) \coapp d \rangle$ & $\step$ &
+    $\langle \sigma, v \coapp (z.\, c \coseq d) \rangle$ \; (note: $P \coapp d$ is already a normal form $P'$) & \stepname{R-CastMerge} \\
   $\langle \sigma, \formalkw{let}\,x = (v \coapp (z.\, c))\,\formalkw{in}\,u \rangle$ & $\step$ &
     $\langle (\sigma, x \mapsto v), u[x \coapp c[x/z]/x] \rangle$ \; ($x \notin \text{dom}(\sigma)$) & \stepname{R-LetVal} \\
   $\langle \sigma, \formalkw{let}\,x = P\,\formalkw{in}\,u \rangle$ & $\step$ &
     $\langle \sigma, u[P / x] \rangle$ & \stepname{R-LetPath} \\
   $\langle \sigma, P.a \rangle$ & $\step$ &
-    $\langle \sigma, t[x \coapp \cId / z] \coapp (c_n \coseq \cdots \coseq c_1) \rangle$ & \stepname{R-Sel} \\
+    $\langle \sigma, t[x / z] \coapp (c_n \coseq \cdots \coseq c_1) \rangle$ & \stepname{R-Sel} \\
   \multicolumn{4}{@{}l@{}}{\hspace{1.4em}\emph{where } $\sigma.\text{Oracle} \vdash P \Downarrow \cFld{a}{c_1} \coapp \cdots \coapp \cFld{a}{c_n} \coapp x$,\; $\sigma(x) = \nu(z)\,ds$,\; $(a = t) \in ds$} \\[2pt]
   $\langle \sigma, P\,Q \rangle$ & $\step$ &
     $\langle \sigma, t[Q_n / z] \coapp (d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z]) \rangle$ & \stepname{R-App} \\
@@ -358,7 +358,7 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \noindent{\scriptsize\emph{\CoPDot normal forms:} bare values $v$ and lookup-safe paths $p$ ($\text{PathSafe}(\sigma, p)$: every $r$ with $\sigma \vdash p \lsteps r$ is a value or takes another $\lstep$).}
 \end{deffig}
 
-\begin{deffig}{Soundness proof machinery (used \emph{only} in the type-safety proof in \cref{sec:layers}, not in static typing or execution): store-guided resolution ($\Gamma \vdash_p S \Res T$), alias reduction ($\hlPth{\Gamma \vdash p \rightsquigarrow_a q}$), view typing ($\Gamma \vdash w : T$), and evaluation-state typing ($\Gamma \vdash e : p \triangleright T$). Component membership $C \in T$ means $C = T$ or $C \in T_i$ for $T = T_1 \tAnd T_2$. Concrete heads ($\tBot$, $\forall$, $\{a:T\}$, $\{A:S..U\}$, $\hlUni{S \tOr T}$, $\hlPth{\tSngl{q}}$) are normal forms of $\Res$.}{fig:vty}
+\begin{deffig}{Soundness proof machinery (used \emph{only} in the type-safety proof in \cref{sec:layers}, not in static typing or execution): store-guided resolution ($\Gamma \vdash_p S \Res T$), alias reduction ($\hlPth{\Gamma \vdash p \rightsquigarrow_a q}$), view typing ($\Gamma \vdash w : T$), and evaluation-state typing ($\Gamma \vdash e : p \triangleright T$). Here $C \in T$ means $C = T$ or $C \in T_i$ for $T = T_1 \tAnd T_2$; in \CoPDot, $\Gamma(p)$ resolves aliases $\rightsquigarrow_a^*$ and nested object fields $\{a : U\} \in T_0[r/z]$, and $\equiv_{\Gamma}$ lifts $\simeq_{\Gamma}$ structurally to types. Concrete heads ($\tBot$, $\forall$, $\{a:T\}$, $\{A:S..U\}$, $\hlUni{S \tOr T}$, $\hlPth{\tSngl{q}}$) are normal forms of $\Res$ and preserved by $\equiv_{\Gamma}$.}{fig:vty}
 \footnotesize
 \mprset{andskip=0.95em plus 0.4fil minus 0.3em}
 \renewcommand{\MathparLineskip}{\lineskiplimit=0.5em\lineskip=0.66em plus 0.14em}
@@ -423,6 +423,10 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \hlPthRule{\infrule[V-FldI]
     {\Gamma \vdash w : T \and \text{root}(w) \simeq_{\Gamma} p.a}
     {\Gamma \vdash \formalkw{fldI}(p, a, w) : \tFld{a}{T}}}
+  \and
+  \hlPthRule{\infrule[V-TyEq]
+    {\Gamma \vdash w : S \and S \equiv_{\Gamma} T}
+    {\Gamma \vdash w : T}}
 \end{mathpar}
 \par\vspace{-2pt}
 \noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
