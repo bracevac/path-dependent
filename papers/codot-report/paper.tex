@@ -96,18 +96,19 @@
 A concise technical overview of our Lean~4 coercion calculi for \DOT and full \pDOT,
 mechanized in \texttt{lean/Coercions/Direct/} (23,904~LOC, zero \texttt{sorry}, zero
 \texttt{Classical.choice} in \CoDOT/\CoPDot).
-Instead of tight/invertible subtyping or proxy-allocating cast reduction, casts
-($t \coapp c$) are normalized on demand by a standalone, store-preserving evaluator into
-immutable \emph{views}.
-One static typing judgment and bare-value stores suffice throughout, and declarative
-\DOT/\pDOT soundness follows by cast erasure.
-Section~\ref{sec:system} gathers the \emph{entire} formal system—syntax, typing, pure
-coercion evaluation, term operational semantics, and view typing—into six consecutive
-color-coded reference figures (differentiating \CoDotPlain, guarded cycles, native unions,
-and full paths without fragmented deltas); Sections~\ref{sec:layers}--\ref{sec:summary}
-summarize the proof ideas, trade-offs, and mechanized status, with full termination proofs,
-guard tables, worked traces, and artifact details in
-Appendices~\ref{app:termination}--\ref{app:artifact}.
+Instead of tight/invertible subtyping or proxy-allocating cast reduction, coercions
+($t \coapp c$) act as purely static subtyping witnesses that erase before execution:
+operational semantics runs directly on standard bare-store \DOT/\pDOT terms.
+To prove type safety without transitivity elimination or inert contexts, a standalone,
+store-preserving evaluator normalizes coercions into immutable \emph{views} whose
+canonical forms are read off directly.
+Section~\ref{sec:system} presents the entire formal system in six consecutive color-coded
+reference figures: syntax, typing, and one unified operational semantics
+(Figures~1--4), followed by the soundness proof machinery—pure coercion evaluation and
+view/eval-state typing (Figures~5--6).
+Sections~\ref{sec:layers}--\ref{sec:summary} summarize the proof ideas, trade-offs, and
+mechanized status, with termination proofs, guard tables, worked traces, and artifact
+details in Appendices~\ref{app:termination}--\ref{app:artifact}.
 \end{abstract}
 
 \input{sections/intro}

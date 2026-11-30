@@ -9,16 +9,17 @@ Standard syntactic proofs~\cite{DBLP:journals/pacmpl/RapoportKHL17,DBLP:journals
 eliminate transitivity globally via tight/precise/invertible judgments; semantic
 proofs~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20} use step-indexing in Iris.
 
-We replace subtyping with explicit \emph{coercions} $c : S \sub T$ attached to terms via
-casts ($t \coapp c$), and normalize casts on demand with a \emph{standalone,
-store-preserving evaluator} into immutable \emph{views} of stored values:
+We replace implicit subtyping with explicit \emph{coercions} $c : S \sub T$ attached to
+terms ($t \coapp c$) as purely static witnesses, erase coercions before execution so
+runtime semantics is ordinary bare-store \DOT/\pDOT, and prove type safety with a
+\emph{standalone, store-preserving view evaluator}:
 \begin{itemize}[leftmargin=*]
   \item Unlike proxy-allocating cast reduction (which allocates $y \mapsto x \coapp k$ in
-  the store and forces a second runtime typing judgment), our store holds \emph{only bare
-  objects and functions}.
-  \item One static term-typing judgment suffices at compile time and run time; canonical
-  forms are read off the outermost wrapper of a view; and erasing casts yields unmodified
-  \DOT/\pDOT soundness as a direct corollary.
+  the store and forces a second runtime typing judgment), execution runs directly on
+  erased terms $\erase{t}$ over bare-value stores (zero casts, zero proxies at run time).
+  \item In the soundness proof, coercions normalize purely into immutable \emph{views} $w$
+  whose canonical forms expose the stored $\lambda$/$\nu$ and reconstruct well-typed
+  post-step terms.
 \end{itemize}
 
 \begin{center}
@@ -42,32 +43,32 @@ store-preserving evaluator} into immutable \emph{views} of stored values:
   corarr/.style={->, dashed, line width=0.85pt, draw=gray!60!black}
 ]
 \node[calcbox, text width=4.3cm, minimum height=44pt] (calc) {
-  \textbf{\sffamily Language \& Static Typing}\\[1.5pt]
+  \textbf{\sffamily Calculus \& Static Typing}\\[1.5pt]
   Figures~\ref{fig:syntax}--\ref{fig:tmty} (\cref{sec:system})\\
-  \emph{Syntax, coercions, $\Gamma \vdash t : T$, $\sigma : \Gamma$}
+  \emph{Coercions $t \coapp c$, $\Gamma \vdash t : T$, $\sigma : \Gamma$}
 };
-\node[evalbox, text width=4.8cm, minimum height=44pt, right=0.8cm of calc] (eval) {
-  \textbf{\sffamily Runtime Semantics}\\[1.5pt]
-  Figures~\ref{fig:eval} \& \ref{fig:opsem} (bare stores)\\
-  \emph{Pure view eval $e \step e'$ \& term steps}
+\node[evalbox, text width=4.6cm, minimum height=44pt, right=0.8cm of calc] (eval) {
+  \textbf{\sffamily Operational Semantics}\\[1.5pt]
+  Figure~\ref{fig:opsem} (erased $\erase{t}$, bare $\sigma$)\\
+  \emph{Path lookup $\lstep$ \& small-step $\step$}
 };
-\node[safebox, text width=4.1cm, minimum height=44pt, right=0.8cm of eval] (safe) {
+\node[safebox, text width=4.4cm, minimum height=44pt, right=0.6cm of eval] (safe) {
   \textbf{\sffamily Soundness Proof}\\[1.5pt]
-  Figure~\ref{fig:vty} \& \cref{sec:layers}\\
-  \emph{Views $\Gamma \vdash w : T$, states $\Gamma \vdash e : p \triangleright T$}
+  Figures~\ref{fig:eval} \& \ref{fig:vty} (\cref{sec:layers})\\
+  \emph{View eval $e \step e'$ \& $\Gamma \vdash w : T$}
 };
 \node[rectangle, rounded corners=3pt, draw=gray!55, dashed, fill=gray!4,
       font=\scriptsize, align=center, inner sep=3pt, text width=12.4cm,
-      below=0.24cm of eval] (cor) {
-  \textbf{Corollary:} Declarative \DOT/\pDOT derivations elaborate into the calculus, and
-  erasing casts recovers unmodified \DOT/\pDOT reduction 1-to-1
-  (Corollaries~\ref{cor:codot-dot} and~\ref{cor:copdot-pdot}).
+      below=0.22cm of eval] (cor) {
+  \textbf{Corollary:} Declarative \DOT/\pDOT derivations elaborate into the coercion
+  calculus with $\erase{t'} = t$, so direct safety on \cref{fig:opsem} immediately yields
+  unmodified \DOT/\pDOT soundness (Corollaries~\ref{cor:codot-dot} and~\ref{cor:copdot-pdot}).
 };
 \draw[evalarr] (calc.east) -- (eval.west);
 \draw[arr, draw=rmsound] (eval.east) -- (safe.west);
 \draw[corarr] (safe.south) -- (safe.south |- cor.north);
 \end{tikzpicture}
-\vspace{-4pt}
+\vspace{-6pt}
 \end{center}
 
 \paragraph{Four cumulative layers (color-coded throughout \cref{sec:system}).}
@@ -75,6 +76,7 @@ Rather than splitting definitions into deltas across sections, \cref{sec:system}
 complete system in six consecutive figures highlighted by layer:
 
 \begin{center}
+\vspace{-4pt}
 \scriptsize
 \renewcommand{\arraystretch}{1.2}
 \setlength{\tabcolsep}{3.2pt}
@@ -92,7 +94,7 @@ complete system in six consecutive figures highlighted by layer:
   & \texttt{CoPDotFix/} & Full \pDOT paths, singletons, \texttt{PathSafe} & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & 13,852 & \texttt{propext, Quot.sound} \\
 \bottomrule
 \end{tabular}
+\vspace{-4pt}
 \end{center}
-\noindent
-All Lean~4 code uses intrinsically scoped de Bruijn indices (\texttt{BVar s .var}, no
-Mathlib, \texttt{lake build CoDot CoDotFix CoPDotFix}).
+\noindent{\footnotesize Mechanized with intrinsically scoped de Bruijn indices (\texttt{BVar s .var}, no Mathlib, \texttt{lake build CoDot CoDotFix CoPDotFix}).}
+\clearpage

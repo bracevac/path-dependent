@@ -42,27 +42,38 @@ For part~(3), each rule of \cref{fig:eval} preserves $\Gamma \vdash e : p \trian
 $\mu(e) \in \mathbb{N}$ (Appendix~\ref{app:linear}).
 \end{proof}
 
-\begin{theorem}[Direct Type Safety of \CoDotPlain, \texttt{CoDot.safety}]\label{thm:codot-direct-safety}
-If $\emptyset \vdash t : T$, every configuration $\langle \sigma, t' \rangle$ reachable
-from $\langle \emptyset, t \rangle$ is either a normal form ($P$ or $v \coapp (z.\, c)$)
-or steps (\cref{fig:opsem}) to a statically well-typed configuration of type $T$.
+\begin{theorem}[Type Safety of \CoDotPlain, \texttt{CoDot.safety} \& \texttt{CoDot.source\_safety}]\label{thm:codot-direct-safety}
+If $\emptyset \vdash t : T$, every configuration $\langle \sigma, t_{\text{run}} \rangle$
+reachable from $\langle \emptyset, \erase{t} \rangle$ under \cref{fig:opsem} is either a
+normal form ($p$ or bare value $v$) or steps to a configuration $\langle \sigma', t'_{\text{run}} \rangle$
+backed by a statically well-typed coercion term $\Gamma' \vdash t' : T$ with
+$\sigma' : \Gamma'$ and $\erase{t'} = t'_{\text{run}}$.
 \end{theorem}
 
-\begin{proof}[Proof sketch (Progress \& Preservation via \cref{fig:vty})]
-Maintain the invariant $\sigma : \Gamma$ and $\Gamma \vdash t' : T$ (\cref{fig:tmty}).
-The interesting case is application $P\,Q$ (\textsc{T-App}, with $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ and $\Gamma;\emptyset \vdash Q : q \triangleright S$); selection $P.a$ is analogous:
+\begin{proof}[Proof sketch (Progress \& Preservation via Figures~\ref{fig:eval} and~\ref{fig:vty})]
+Maintain the invariant: there exist $\Gamma$ and a coercion term $t$ such that
+$\sigma : \Gamma$, $\Gamma \vdash t : T$ (\cref{fig:tmty}), and $\erase{t} = t_{\text{run}}$.
+Here \emph{coerced substitution} $u[P/x]$ renames $x \mapsto p$ in types and replaces leaf
+$x$ with $P$ in path evidence ($x[P/x] = P$, $(Q \coapp c)[P/x] = Q[P/x] \coapp c[p/x]$),
+satisfying $\erase{u[P/x]} = \erase{u}[p/x]$.
+The interesting case is application $t = P\,Q$ (\textsc{T-App}, with
+$\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ and
+$\Gamma;\emptyset \vdash Q : q \triangleright S$, so $t_{\text{run}} = p\,q$);
+selection $P.a$ is analogous:
 (1)~\emph{Embed:} Structural induction on $P$ lifts $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ (\cref{fig:tmty}) to evaluation-state typing $\Gamma \vdash P : p \triangleright \tAll{z}{S}{U}$ (\cref{fig:vty}, \textsc{E-View}/\textsc{E-Cast}).
-(2)~\emph{Normalize:} Lemma~\ref{lem:codot-canon}(3) yields $\sigma.\text{Oracle} \vdash P \Downarrow w$ with $\Gamma \vdash w : \tAll{z}{S}{U}$ (\cref{fig:vty}).
-(3)~\emph{Progress:} Iterating Lemma~\ref{lem:codot-canon}(2) peels all outer wrappers to $w = \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f$ with $\Gamma(f) = \tAll{z}{S_0}{U_0}$, so $\sigma(f) = \vLam{z}{S_0}{t_0}$ by $\sigma : \Gamma$ (\textsc{Store-Cons}/\textsc{Val-Lam}); thus \textsc{R-App} (\cref{fig:opsem}) fires.
-(4)~\emph{Preservation:} Each peeled $\cAll{c_i}{d_i}$ is typed by \textsc{Co-All} (\cref{fig:coty}), giving $\Gamma;\emptyset \vdash Q_n : q \triangleright S_0$; coerced substitution yields $\Gamma \vdash t_0[Q_n/z] : U_0[q/z]$, and composing $d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z]$ restores $\Gamma \vdash t'' : U[q/z]$ in the same static judgment (\cref{fig:tmty}).
+(2)~\emph{Normalize:} Lemma~\ref{lem:codot-canon}(3) yields $\sigma.\text{Oracle} \vdash P \Downarrow w$ (\cref{fig:eval}) with $\Gamma \vdash w : \tAll{z}{S}{U}$ (\cref{fig:vty}).
+(3)~\emph{Progress:} Iterating Lemma~\ref{lem:codot-canon}(2) peels all outer wrappers to $w = \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f$ with $\Gamma(f) = \tAll{z}{S_0}{U_0}$ (and $f = p$), so $\sigma \vdash p \lstep \vLam{z}{S_0}{\erase{t_0}}$ by $\sigma : \Gamma$ (\textsc{Store-Cons}/\textsc{Val-Lam}/\textsc{L-Var}); thus \textsc{R-App} (\cref{fig:opsem}) steps $\langle \sigma, p\,q \rangle \step \langle \sigma, \erase{t_0}[q/z] \rangle$.
+(4)~\emph{Preservation:} Setting $Q_0 = Q$ and $Q_i = Q_{i-1} \coapp c_i$, each peeled $\cAll{c_i}{d_i}$ is typed by \textsc{Co-All} (\cref{fig:coty}), giving $\Gamma;\emptyset \vdash Q_n : q \triangleright S_0$.
+Coerced substitution yields $\Gamma \vdash t_0[Q_n/z] : U_0[q/z]$, so
+$t' = t_0[Q_n/z] \coapp (d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z])$ satisfies
+$\Gamma \vdash t' : U[q/z]$ (\cref{fig:tmty}) with literal erasure
+$\erase{t'} = \erase{t_0}[q/z]$.
 \end{proof}
 
 \begin{corollary}[Declarative \DOT Soundness, \texttt{CoDot.elaboration} \& \texttt{CoDot.source\_safety}]\label{cor:codot-dot}
 Every declarative WadlerFest \DOT derivation elaborates into \CoDotPlain by inserting
-casts ($\erase{t'} = t$).
-Cast-merging steps (\textup{\textsc{R-CastMerge}}) leave $\erase{\cdot}$ unchanged and terminate
-unconditionally (\texttt{Admin.lean}), while computation steps erase 1-to-1 to plain \DOT
-(\texttt{Bridge.lean}), giving soundness of unmodified \DOT.
+coercions ($\erase{t'} = t$), so Theorem~\ref{thm:codot-direct-safety} immediately yields
+type soundness for unmodified \DOT.
 \end{corollary}
 
 \subsection{\texorpdfstring{\swatch{cycbg}{cycbd}\;}{}Guarded Cyclic Subtyping: \CoDOT}\label{sec:layers:cycles}
@@ -155,10 +166,9 @@ Four localized lemmas lift direct type safety to full paths:
   Normalizing every prefix of $\Gamma \vdash P : p \triangleright T$ proves $p$ is
   \emph{live}, which directly implies $\text{PathSafe}(\sigma, p)$.
   \item \emph{Direct type safety (\cref{fig:opsem}, \texttt{CoPDotFix/Safety.lean}).}
-  Direct small-step reduction on bare-value stores (\textsc{R-App-Path}, \textsc{R-Ext},
-  plus bare \textsc{R-LetVal}/\textsc{R-LetPath}/\textsc{R-Ctx}) preserves static typing
-  and makes progress: every reachable configuration steps, is a value, or is a
-  lookup-safe path.
+  Small-step reduction on bare-value stores (\textsc{R-Ctx}--\textsc{R-Ext} in
+  \cref{fig:opsem}) preserves static typing up to erasure and makes progress: every
+  reachable configuration steps, is a bare value, or is a lookup-safe path.
 \end{enumerate}
 
 \begin{corollary}[Declarative \pDOT and \texttt{SourceFix} Soundness]\label{cor:copdot-pdot}

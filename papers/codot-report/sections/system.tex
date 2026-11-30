@@ -1,10 +1,12 @@
 \section{The Complete System at a Glance}\label{sec:system}
 
-Figures~\ref{fig:syntax}--\ref{fig:vty} specify the entire system in three groups:
-\textbf{(1)~language and static typing} (Figures~\ref{fig:syntax}--\ref{fig:tmty}),
-\textbf{(2)~runtime semantics} (Figures~\ref{fig:eval}--\ref{fig:opsem}), and
-\textbf{(3)~soundness proof machinery} (Figure~\ref{fig:vty}, used only in \cref{sec:layers}
-to prove Progress and Preservation).
+Figures~\ref{fig:syntax}--\ref{fig:vty} specify the entire system in two clean halves:
+\textbf{(1)~the language and its operational semantics}
+(Figures~\ref{fig:syntax}--\ref{fig:opsem}: syntax, static typing, and one unified
+bare-store small-step semantics on erased terms), and
+\textbf{(2)~the soundness proof machinery}
+(Figures~\ref{fig:eval}--\ref{fig:vty}: a pure view evaluator and view/eval-state typing,
+used \emph{only} in \cref{sec:layers} to prove Progress and Preservation).
 Read unshaded parts alone for plain \CoDotPlain; add amber for guarded cycles (\CoDOT),
 lavender for native unions and flat export, and teal for full \pDOT paths and singletons
 (\CoPDot):
@@ -12,15 +14,15 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \layerlegend
 \end{center}
 
-\paragraph{Syntax (\cref{fig:syntax}).}
-Path evidence $P$ embeds directly into evaluation states $e$ (writing $P.a$ as
-$\formalkw{proj}(P, a)$ in $e$).
+\paragraph{Language syntax (\cref{fig:syntax}).}
+Terms $t$ carry explicit static coercions ($t \coapp c$) and path evidence ($P$);
+erased terms $\erase{t}$ drop all coercions before execution (\cref{fig:opsem}).
 In \CoPDot, object fields restrict to values or paths $\hlPth{\{a = r\}}$ so field
 selection $P.a$ is already path evidence $P$.
 
-\begin{deffig}{Complete syntax.}{fig:syntax}
+\begin{deffig}{Complete language syntax.}{fig:syntax}
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
+\renewcommand{\arraystretch}{1.2}
 \noindent
 \begin{tabularx}{\linewidth}{@{}l@{\;\;}c@{\;\;}X@{\;\;\;}r@{}}
   $p, q$ & $::=$ &
@@ -50,29 +52,15 @@ selection $P.a$ is already path evidence $P$.
   $t, u$ & $::=$ &
     $P \mid v \coapp (z.\, c) \mid P\,Q \mid P.a
      \mid \formalkw{let}\,x = t\,\formalkw{in}\,u \mid t \coapp c$
-    & (terms) \\
+    & (coercion terms) \\
   $v$ & $::=$ &
     $\nu(z)\,ds \mid \vLam{x}{S}{t}$
     & (bare values) \\
   $ds$ & $::=$ &
     $\{A = T\} \mid \{a = t\} \mid \hlPth{\{a = r\}} \mid ds_1 \tAnd ds_2$
     & (defs; $\hlPth{r ::= p \mid v}$) \\
-  $w$ & $::=$ &
-    $p \mid \kappa \coapp w \mid \hlUni{\cBoth{w_1}{w_2}} \mid \hlPth{\formalkw{fldI}(p,a,w)}$
-    & (views) \\
-  $\kappa$ & $::=$ &
-    $\cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d} \mid \cPair{c}{d}
-     \mid \cSealed(p, A, c) \mid \hlUni{\cInl{c} \mid \cInr{c}}$
-    & (view wrappers) \\
-  $e$ & $::=$ &
-    $w \mid e \coapp c \mid \eUp{w}{A}{e_k} \mid \formalkw{down}(w, A, c, e_k)
-     \mid \hlUni{\cBoth{e_1}{e_2} \mid \eDistL{e_1}{e_2}}$
-    & (eval states) \\
-  & $\mid$ &
-    $\hlPth{\formalkw{proj}(e, a) \mid \formalkw{fldI}(p,a,e) \mid \formalkw{sngl}(e_1,e_2)
-     \mid \formalkw{selS}(e,a) \mid \formalkw{conv}(w,e)}$ & \\
   $E$ & $::=$ &
-    $\square \mid \formalkw{let}\,x = E\,\formalkw{in}\,u \mid E \coapp c$
+    $\square \mid \formalkw{let}\,x = E\,\formalkw{in}\,u$
     & (eval contexts) \\
   $\Gamma$ & $::=$ &
     $\emptyset \mid \Gamma, x :^{\hlCycS{\beta}} T \quad (\hlCyc{\beta \in \{\bare, \coerced\}})$
@@ -81,7 +69,7 @@ selection $P.a$ is already path evidence $P$.
     $\hlCyc{\emptyset \mid \Phi, \alpha :_o S \sub T}$
     & (coercion context) \\
   $\sigma$ & $::=$ &
-    $\emptyset \mid \sigma, x \mapsto v$
+    $\emptyset \mid \sigma, x \mapsto \erase{v}$
     & (bare-value store)
 \end{tabularx}
 \end{deffig}
@@ -184,8 +172,9 @@ $\formalkw{conv}^{-1}(P) : T[q/x] \sub T[p/x]$.
 
 \clearpage
 \paragraph{Static typing (\cref{fig:tmty}).}
-The same static typing judgments serve at compile time and run time, with no implicit
-subsumption rule.
+One static typing judgment serves throughout, with no implicit subsumption rule.
+Store typing $\sigma : \Gamma$ binds each stored bare value $\erase{v}$ to the precise type
+$S$ of its well-typed coercion value $v$.
 In \CoPDot, \textsc{Def-Fld} records exact singleton fields
 $\hlPth{\{a = p\} : \tFld{a}{\tSngl{p}}}$ (when $p$ is well-typed) or nested bare values
 $\hlPth{\{a = v\} : \tFld{a}{S}}$.
@@ -284,29 +273,132 @@ $\hlPth{\{a = v\} : \tFld{a}{S}}$.
   \and
   \infrule[Store-Cons]
     {\sigma : \Gamma \and \Gamma \vdash v : S}
-    {(\sigma, x \mapsto v) : (\Gamma, x :^{\hlCycS{\bare}} S)}
+    {(\sigma, x \mapsto \erase{v}) : (\Gamma, x :^{\hlCycS{\bare}} S)}
 \end{mathpar}
 \end{deffig}
 
 \clearpage
-\paragraph{Pure coercion evaluator (\cref{fig:eval}).}
-Evaluation states reduce under a read-only store oracle $O = (D_{\text{typ}}, D_{\text{fld}})$
-telling whether bare object $p$ defines type member $A$ or term field $a$;
-$\sigma.\text{Oracle}$ instantiates $O$ from store $\sigma$.
-Views $w$ are normal forms, with root path defined by $\text{root}(p) = p$,
+\paragraph{Operational semantics (\cref{fig:opsem}).}
+Coercions are purely static witnesses and are erased before execution:
+$\erase{P} = p$ (dropping all casts and evidence combinators; $\erase{P \coapp c} = \erase{P}$,
+$\erase{P.a} = \erase{P}.a$, $\erase{\formalkw{fldI}(p,a,Q)} = p$,
+$\erase{\formalkw{sngl}(P,Q)} = \erase{P}$, $\erase{\formalkw{selS}(P,a,Q)} = \erase{P}.a$,
+$\erase{\cBoth{P}{Q}} = \erase{P}$),
+$\erase{v \coapp (z.\, c)} = \erase{v}$, $\erase{t \coapp c} = \erase{t}$, and
+homomorphically on $P\,Q$, $P.a$, $\formalkw{let}$, $v$, and $ds$.
+Execution runs directly on erased terms $t, u$ and bare values $v$ (with no casts or
+proxies in $\sigma$):
+\begin{itemize}[leftmargin=*]
+  \item \emph{Store/path lookup} ($\sigma \vdash r \lstep r'$): resolves variables in $\sigma$
+  (\textsc{L-Var}) and, in \CoPDot, projects nested path fields (\textsc{L-Sel-P},
+  \textsc{L-Sel-V}). Both \textsc{R-Sel} and \textsc{R-App} invoke $\lstep$ / $\lsteps$
+  directly to locate the target object or function.
+  \item \emph{Small-step reduction} ($\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$):
+  reduces under $E ::= \square \mid \formalkw{let}\,x = E\,\formalkw{in}\,u$ (\textsc{R-Ctx}),
+  allocates bare values (\textsc{R-LetVal}), substitutes paths (\textsc{R-LetPath}),
+  projects term fields in \CoDotPlain/\CoDOT (\textsc{R-Sel}), and applies functions via
+  $\lsteps$ (\textsc{R-App}).
+  Normal forms are bare values $v$ and paths $p$ (in \CoPDot, \textsc{R-Ext} also allows
+  stepping a top-level path along $\lstep$, with $\step \subseteq \step_{\text{ext}}$; a
+  path $p$ is \emph{lookup-safe}, $\text{PathSafe}(\sigma, p)$, if every $r$ with
+  $\sigma \vdash p \lsteps r$ is a value or takes another $\lstep$).
+\end{itemize}
+
+\begin{deffig}{Operational semantics on erased terms and bare-value stores.}{fig:opsem}
+\footnotesize
+\mprset{andskip=1.25em plus 0.4fil minus 0.3em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.6em\lineskip=0.9em plus 0.15em}
+\noindent{\sffamily\bfseries Store \& path lookup}\hfill\judgbox{\sigma \vdash r \lstep r'}
+\begin{mathpar}
+  \infrule[L-Var]
+    {\sigma(x) = v}
+    {\sigma \vdash x \lstep v}
+  \and
+  \hlPthRule{\infrule[L-Sel-P]
+    {\sigma \vdash p \lstep q}
+    {\sigma \vdash p.a \lstep q.a}}
+  \and
+  \hlPthRule{\infrule[L-Sel-V]
+    {\sigma \vdash p \lstep \nu(z)\,ds \and \{a = r\} \in ds}
+    {\sigma \vdash p.a \lstep r[p/z]}}
+\end{mathpar}
+\par\vspace{2pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
+\par\vspace{5pt}
+\noindent{\sffamily\bfseries Small-step \& extended reduction (normal forms: $v$ and $p$)}\hfill\judgbox{\langle \sigma, t \rangle \step \langle \sigma', t' \rangle \quad \hlPth{\step_{\text{ext}}}}
+\begin{mathpar}
+  \infrule[R-Ctx]
+    {\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
+    {\langle \sigma, E[t] \rangle \step \langle \sigma', E[t'] \rangle}
+  \and
+  \infrule[R-LetVal]
+    {x \notin \text{dom}(\sigma)}
+    {\langle \sigma, \formalkw{let}\,x = v\,\formalkw{in}\,u \rangle \step \langle (\sigma, x \mapsto v), u \rangle}
+  \and
+  \infrule[R-LetPath]
+    {\vphantom{x}}
+    {\langle \sigma, \formalkw{let}\,x = p\,\formalkw{in}\,u \rangle \step \langle \sigma, u[p/x] \rangle}
+  \\
+  \infrule[R-Sel]
+    {\sigma \vdash x \lstep \nu(z)\,ds \and \{a = t\} \in ds}
+    {\langle \sigma, x.a \rangle \step \langle \sigma, t[x/z] \rangle}
+  \and
+  \infrule[R-App]
+    {\sigma \vdash p \lsteps \vLam{z}{S}{t}}
+    {\langle \sigma, p\,q \rangle \step \langle \sigma, t[q/z] \rangle}
+  \and
+  \hlPthRule{\infrule[R-Ext]
+    {\sigma \vdash p \lstep r}
+    {\langle \sigma, p \rangle \step_{\text{ext}} \langle \sigma, r \rangle}}
+\end{mathpar}
+\end{deffig}
+
+\clearpage
+\paragraph{Soundness proof machinery I: views and pure coercion evaluator (\cref{fig:eval}).}
+Figures~\ref{fig:eval} and~\ref{fig:vty} are \emph{not} part of static typing or runtime
+execution; they are the proof device that replaces tight/invertible typing and
+transitivity elimination in \cref{sec:layers}.
+To prove Progress and Preservation for an erased step (\cref{fig:opsem}), we embed static
+path evidence $P$ directly into an evaluation state $e$ (writing $P.a$ as
+$\formalkw{proj}(P, a)$) and normalize $e$ under a read-only store oracle
+$O = (D_{\text{typ}}, D_{\text{fld}})$ telling whether bare object $p$ defines type member
+$A$ or term field $a$ ($\sigma.\text{Oracle}$ instantiates $O$ from $\sigma$).
+Views $w$ are normal forms, with $\text{root}(p) = p$,
 $\text{root}(\kappa \coapp w) = \text{root}(w)$,
 $\text{root}(\cBoth{w_1}{w_2}) = \text{root}(w_1)$, and
 $\text{root}(\formalkw{fldI}(p, a, w)) = p$.
 We write $O \vdash e \Downarrow w$ when $O \vdash e \steps w$; \cref{fig:eval} omits
-standard left-to-right congruence rules and symmetric $\formalkw{andR}$/$\formalkw{inr}$
-rules.
+left-to-right congruence and symmetric $\formalkw{andR}$/$\formalkw{inr}$ rules.
 
-\begin{deffig}{Pure coercion evaluator.}{fig:eval}
+\begin{deffig}{Soundness proof machinery I: views, evaluation states, and pure coercion evaluator.}{fig:eval}
 \footnotesize
-\renewcommand{\arraystretch}{1.24}
-\setlength{\tabcolsep}{3.5pt}
-\noindent{\sffamily\bfseries Coercion reduction}\hfill\judgbox{O \vdash e \step e'}
+\renewcommand{\arraystretch}{1.18}
+\noindent{\sffamily\bfseries Views, wrappers, and evaluation states (proof syntax)}
+\par\vspace{2pt}
+\noindent
+\begin{tabularx}{\linewidth}{@{}l@{\;\;}c@{\;\;}X@{\;\;\;}r@{}}
+  $w$ & $::=$ &
+    $p \mid \kappa \coapp w \mid \hlUni{\cBoth{w_1}{w_2}} \mid \hlPth{\formalkw{fldI}(p,a,w)}$
+    & (views) \\
+  $\kappa$ & $::=$ &
+    $\cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d} \mid \cPair{c}{d}
+     \mid \cSealed(p, A, c) \mid \hlUni{\cInl{c} \mid \cInr{c}}$
+    & (view wrappers) \\
+  $e$ & $::=$ &
+    $w \mid e \coapp c \mid \eUp{w}{A}{e_k} \mid \formalkw{down}(w, A, c, e_k)
+     \mid \hlUni{\cBoth{e_1}{e_2} \mid \eDistL{e_1}{e_2}}$
+    & (eval states) \\
+  & $\mid$ &
+    $\hlPth{\formalkw{proj}(e, a) \mid \formalkw{fldI}(p,a,e) \mid \formalkw{sngl}(e_1,e_2)
+     \mid \formalkw{selS}(e,a) \mid \formalkw{conv}(w,e)}$ &
+\end{tabularx}
+\par\vspace{3pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
 \par\vspace{4pt}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{3.5pt}
+\noindent{\sffamily\bfseries Pure coercion reduction}\hfill\judgbox{O \vdash e \step e'}
+\par\vspace{3pt}
 \noindent
 \begin{tabularx}{\linewidth}{l c l X r}
   $w \coapp c$ & $\step$ & $w$ & $c \in \{\cId, \cUnfold, \cFold\}$ & \stepname{St-Triv} \\
@@ -356,100 +448,24 @@ rules.
 \end{deffig}
 
 \clearpage
-\paragraph{Term operational semantics (\cref{fig:opsem}).}
-In \CoDotPlain and \CoDOT, normal forms are path evidence $P$ (so $P \coapp d$ is already
-a normal form) and cast values $v \coapp (z.\, c)$.
-Coerced substitution $u[P/x]$ renames $x \mapsto p$ in types and replaces leaf $x$ with
-$P$ in path evidence ($x[P/x] = P$, $(Q \coapp c)[P/x] = Q[P/x] \coapp c[p/x]$); empty
-coercion compositions denote $\cId$.
-In \CoPDot, safety holds directly on erased terms: bare \textsc{R-Ctx},
-\textsc{R-LetVal}, and \textsc{R-LetPath} combine with deterministic path lookup
-$\sigma \vdash r \lstep r'$ and extended reduction $\step_{\text{ext}}$ (including
-$\step \subseteq \step_{\text{ext}}$), reaching either a bare value $v$ or a
-\emph{lookup-safe} path $p$ ($\text{PathSafe}(\sigma, p)$: every $r$ with
-$\sigma \vdash p \lsteps r$ is a value or takes another $\lstep$).
-
-\begin{deffig}{Term operational semantics.}{fig:opsem}
-\footnotesize
-\mprset{andskip=1.2em plus 0.4fil minus 0.3em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.6em\lineskip=0.85em plus 0.15em}
-\noindent{\sffamily\bfseries \CoDotPlain/\CoDOT small-step reduction}\hfill\judgbox{\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
-\begin{mathpar}
-  \infrule[R-Ctx]
-    {\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
-    {\langle \sigma, E[t] \rangle \step \langle \sigma', E[t'] \rangle}
-  \and
-  \infrule[R-CastMerge]
-    {\vphantom{\langle}}
-    {\langle \sigma, (v \coapp (z.\, c)) \coapp d \rangle \step \langle \sigma, v \coapp (z.\, c \coseq d) \rangle}
-  \\
-  \infrule[R-LetVal]
-    {x \notin \text{dom}(\sigma)}
-    {\langle \sigma, \formalkw{let}\,x = (v \coapp (z.\, c))\,\formalkw{in}\,u \rangle \step \langle (\sigma, x \mapsto v), u[x \coapp c[x/z]/x] \rangle}
-  \and
-  \infrule[R-LetPath]
-    {\vphantom{x}}
-    {\langle \sigma, \formalkw{let}\,x = P\,\formalkw{in}\,u \rangle \step \langle \sigma, u[P/x] \rangle}
-  \\
-  \infrule[R-Sel]
-    {\sigma.\text{Oracle} \vdash P \Downarrow \cFld{a}{c_1} \coapp \cdots \coapp \cFld{a}{c_n} \coapp x
-     \and \sigma(x) = \nu(z)\,ds \and \{a = t\} \in ds}
-    {\langle \sigma, P.a \rangle \step \langle \sigma, t[x/z] \coapp (c_n \coseq \cdots \coseq c_1) \rangle}
-  \\
-  \infrule[R-App]
-    {\sigma.\text{Oracle} \vdash P \Downarrow \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f
-     \and \sigma(f) = \vLam{z}{S}{t} \and Q_0 = Q \and Q_i = Q_{i-1} \coapp c_i}
-    {\langle \sigma, P\,Q \rangle \step \langle \sigma, t[Q_n/z] \coapp (d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z]) \rangle}
-\end{mathpar}
-\par\vspace{1pt}
-\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
-\par\vspace{4pt}
-\noindent{\sffamily\bfseries \CoPDot path lookup \& erased reduction}\hfill\judgbox{\hlPth{\sigma \vdash r \lstep r' \quad \langle \sigma, t \rangle \step \langle \sigma', t' \rangle \quad \step_{\text{ext}}}}
-\begin{mathpar}
-  \hlPthRule{\infrule[L-Var]
-    {\sigma(x) = v}
-    {\sigma \vdash x \lstep v}}
-  \and
-  \hlPthRule{\infrule[L-Sel-P]
-    {\sigma \vdash p \lstep q}
-    {\sigma \vdash p.a \lstep q.a}}
-  \and
-  \hlPthRule{\infrule[L-Sel-V]
-    {\sigma \vdash p \lstep \vNew{z}{T}{ds} \and \{a = r\} \in ds}
-    {\sigma \vdash p.a \lstep r[p/z]}}
-  \\
-  \hlPthRule{\infrule[R-App-Path]
-    {\sigma \vdash q \lsteps \vLam{z}{T}{t}}
-    {\langle \sigma, q\,p \rangle \step \langle \sigma, t[p/z] \rangle}}
-  \and
-  \hlPthRule{\infrule[R-Ext]
-    {\sigma \vdash p \lstep r}
-    {\langle \sigma, p \rangle \step_{\text{ext}} \langle \sigma, r \rangle}}
-\end{mathpar}
-\end{deffig}
-
-\clearpage
-\paragraph{Soundness proof machinery (\cref{fig:vty}).}
-The judgments in \cref{fig:vty} are \emph{not} part of static typing or runtime
-execution; they exist solely for the type-safety proof (\cref{sec:layers}).
-To prove Progress for $P\,Q$ or $P.a$ (\cref{fig:opsem}), we embed static
-$\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{T}$ (\cref{fig:tmty}) into
-evaluation-state typing $\Gamma \vdash P : p \triangleright \tAll{z}{S}{T}$, preserve it
-across \cref{fig:eval} until termination at a view $\Gamma \vdash w : \tAll{z}{S}{T}$,
-and invert view typing directly to obtain the $\formalkw{all}$-wrapped bare $\lambda$ in
-$\sigma$.
-Here $C \in T$ denotes component membership ($C = T$, or $C \in T_i$ for
-$T = T_1 \tAnd T_2$); in \CoDotPlain/\CoDOT, $p \simeq_{\Gamma} q$ is simply $p = q$;
-in \CoPDot, $\Gamma(p)$ resolves aliases $\rightsquigarrow_a^*$ and nested object fields
-$\{a : U\} \in T_0[r/z]$, and $\equiv_{\Gamma}$ lifts $\simeq_{\Gamma}$ structurally to
-types (preserving every concrete head).
+\paragraph{Soundness proof machinery II: resolution, view typing, and evaluation-state typing (\cref{fig:vty}).}
+Evaluation-state typing $\Gamma \vdash e : p \triangleright T$ tracks types across
+\cref{fig:eval}: lifting static $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$
+(\cref{fig:tmty}), preserving it across \cref{fig:eval} to a view
+$\Gamma \vdash w : \tAll{z}{S}{U}$, and inverting view typing yields the bare $\lambda$ in
+$\sigma$ so \textsc{R-App} (\cref{fig:opsem}) fires and preserves static typing
+(\cref{sec:layers:base}).
+Here $C \in T$ means $C = T$ or $C \in T_i$ for $T = T_1 \tAnd T_2$; in
+\CoDotPlain/\CoDOT, $p \simeq_{\Gamma} q$ is $p = q$; in \CoPDot, $\Gamma(p)$ resolves
+$\rightsquigarrow_a^*$ and nested fields $\{a : U\} \in T_0[r/z]$, and $\equiv_{\Gamma}$
+lifts $\simeq_{\Gamma}$ structurally to types.
 Teal rules \textsc{E-FldI}, \textsc{E-Sngl}, and \textsc{E-SelS} mirror \textsc{P-FldI},
 \textsc{P-Sngl}, and \textsc{P-SelS} of \cref{fig:tmty}.
 
-\begin{deffig}{Soundness proof machinery: resolution, alias reduction, view typing, and evaluation-state typing.}{fig:vty}
+\begin{deffig}{Soundness proof machinery II: resolution, alias reduction, view typing, and evaluation-state typing.}{fig:vty}
 \footnotesize
 \mprset{andskip=1.05em plus 0.4fil minus 0.3em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.5em\lineskip=0.64em plus 0.12em}
 \noindent{\sffamily\bfseries Resolution \& alias reduction}\hfill\judgbox{\Gamma \vdash_p S \Res T \quad \hlPth{\Gamma \vdash p \rightsquigarrow_a q}}
 \begin{mathpar}
   \infrule[Res-Mu]
@@ -556,8 +572,9 @@ Teal rules \textsc{E-FldI}, \textsc{E-Sngl}, and \textsc{E-SelS} mirror \textsc{
 \paragraph{Presentation vs.\ mechanization.}
 The Lean~4 code (\texttt{lean/Coercions/Direct/}) uses minor de Bruijn choices
 compared to Figures~\ref{fig:syntax}--\ref{fig:vty}: explicit
-\texttt{ret}/$\langle p, \overline{\kappa} \rangle$, a 14-rule machine in
-\texttt{CoDot}/\texttt{CoDotFix}, separate \texttt{down}/\texttt{boxDown},
-\texttt{unfoldFree}, \texttt{convSel}/\texttt{convSngl}, and inlined $\ResStar$ in
-\texttt{VTy} (Appendix~\ref{app:artifact}).
+\texttt{ret}/$\langle p, \overline{\kappa} \rangle$, a 14-rule cast-bearing machine in
+\texttt{CoDot}/\texttt{CoDotFix} (erased via \texttt{Bridge.lean}; \texttt{CoPDotFix}
+already proves safety directly on \cref{fig:opsem}), separate
+\texttt{down}/\texttt{boxDown}, \texttt{unfoldFree}, \texttt{convSel}/\texttt{convSngl},
+and inlined $\ResStar$ in \texttt{VTy} (Appendix~\ref{app:artifact}).
 \clearpage
