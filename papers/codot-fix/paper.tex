@@ -34,6 +34,7 @@
 \newtheorem{theorem}{Theorem}[section]
 \newtheorem{lemma}[theorem]{Lemma}
 \newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
 \theoremstyle{definition}
 \newtheorem{definition}[theorem]{Definition}
 \newtheorem{example}[theorem]{Example}
@@ -90,27 +91,28 @@
 This report documents a Lean~4 development of direct coercion calculi for Dependent Object
 Types (\DOT) and full path-dependent \DOT (\pDOT) in \texttt{lean/Coercions/Direct/}.
 Everything stated as a theorem is mechanized without \texttt{sorry}.
-Rather than eliminating transitivity through tight and invertible subtyping, or
-interleaving cast reduction with term reduction via runtime proxy values, we factor cast
-normalization into a standalone, store-preserving evaluator that reduces coerced references
-on demand into immutable \emph{views} of stored values.
-As a consequence, there is only one static term-typing judgment (no proxy store, no
-runtime-only term forms), canonical forms are read directly off the outermost wrapper of a
-normalized view, and cast-bearing execution stays in 1-to-1 lockstep with unmodified \DOT
-and \pDOT reduction under literal erasure.
+Instead of eliminating transitivity via tight and invertible subtyping, or interleaving
+cast reduction with term reduction via runtime proxy values, we study a single
+coercion-first calculus with explicit casts ($t \coapp c$) and factor cast normalization
+into a standalone, store-preserving evaluator that reduces coerced references on demand
+into immutable \emph{views} of stored values.
+Because the store holds only real objects and functions (never proxies), there is only one
+static term-typing judgment (no subsumption, no runtime-only term forms), canonical forms
+are read directly off the outermost wrapper of a normalized view, and erasing casts
+recovers unmodified \DOT and \pDOT soundness as a direct corollary.
 
-We present the development in four stages matching the Lean~4 formalizations:
-(1)~\CoDotPlain, plain WadlerFest \DOT with 14 coercions, 4 wrappers, and a 3-line linear
-$\mathbb{N}$ termination proof;
+We present the calculus in four incremental layers matching the Lean~4 formalizations:
+(1)~\CoDotPlain, the core coercion calculus for WadlerFest \DOT with 14 coercions, 4 view
+wrappers, and a 3-line linear $\mathbb{N}$ termination proof;
 (2)~\CoDOT, adding guarded cyclic subtyping via $\cFix$, lazy sealing ($\formalkw{boxDown}$ /
 $\cSealed$), bare vs.\ coerced variables, and a three-mode syntactic guard, terminating
 unconditionally in $\mathbb{N}^3$;
 (3)~native union types with left distributivity ($\cDistL$), recursive covariance ($\cMu$),
 and non-dependent unfolding ($\cUnfoldFree$), where view duplication in $\cDistL$ lifts
 termination to constructive polynomial ordinals below $\omega^\omega$; and
-(4)~\CoPDot, scaling the architecture to all 33 rules of full \pDOT (multi-step paths,
-nested literals, singleton aliases, and \texttt{PathSafe}) plus unified source typing
-(\texttt{SourceFix}) and proved-sound computable runners.
+(4)~\CoPDot, extending variables to arbitrary \pDOT paths, nested literals, singleton
+aliases, and lookup safety (\texttt{PathSafe}), with proved-sound computable runners and
+elaboration from all 33 rules of declarative \pDOT.
 All theorems in \CoDOT and \CoPDot depend strictly on \texttt{propext} and
 \texttt{Quot.sound} (zero \texttt{Classical.choice}).
 \end{abstract}

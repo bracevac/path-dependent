@@ -60,11 +60,11 @@ $\cFix(\alpha.\, c)$ & Productive recursive coercion (body $c$ checked under $\t
 \end{tabular}
 \end{center}
 Store locations, object self-variables, and the self-binder of a value cast
-$v_a \coapp (z.\, c)$ are marked \emph{bare} ($x :^{\bare} P$): they are never substituted
+$v \coapp (z.\, c)$ are marked \emph{bare} ($x :^{\bare} P$): they are never substituted
 by a coerced reference carrying a $\formalkw{typ}$ wrapper.
 Lambda and $\formalkw{let}$ parameters are marked \emph{coerced} ($x :^{\coerced} T$).
 
-\judgheader{Typing Delta for Guarded Cycles (\CoDOT)}{\Gamma; \Phi \vdash_o c : S \sub T \qquad \Gamma \vdash a : T}
+\judgheader{Typing Delta for Guarded Cycles (\CoDOT)}{\Gamma; \Phi \vdash_o c : S \sub T \qquad \Gamma \vdash t : T}
 \begin{mathpar}
   \infrule[Co-BoxDown]
     {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T} \and \Gamma; \Phi \vdash_o c : S' \sub S}
@@ -79,14 +79,14 @@ Lambda and $\formalkw{let}$ parameters are marked \emph{coerced} ($x :^{\coerced
     {\Gamma; \Phi \vdash_o \cFix(\alpha.\, c) : S \sub T}
   \and
   \infrule[T-Val]
-    {\Gamma \vdash v_a : P \and \Gamma, z :^{\bare} P; \emptyset \vdash_z c : P \sub T}
-    {\Gamma \vdash v_a \coapp (z.\, c) : T}
+    {\Gamma \vdash v : P \and \Gamma, z :^{\bare} P; \emptyset \vdash_z c : P \sub T}
+    {\Gamma \vdash v \coapp (z.\, c) : T}
 \end{mathpar}
 
-All 14 rules of \cref{sec:codot:coercions} carry $\Phi$ along unchanged.
+All 14 rules of \cref{sec:codot:syntax} carry $\Phi$ along unchanged.
 Here $o' \sqsubseteq o$ holds when $o' = \cdot$ or $o' = o$.
-Rule \textsc{T-Val} generalizes Stage~1's $v_a \coapp c$ to a self-bound cast
-$v_a \coapp (z.\, c)$ so an object literal can package itself at an abstract public
+Rule \textsc{T-Val} generalizes Stage~1's $v \coapp c$ to a self-bound cast
+$v \coapp (z.\, c)$ so an object literal can package itself at an abstract public
 interface using $\cFix$ and $\formalkw{boxDown}$ on its own bare self $z$.
 
 \paragraph{The three-mode productivity guard.}

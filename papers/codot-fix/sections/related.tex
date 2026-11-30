@@ -14,7 +14,7 @@ development from alternative coercion calculi:
   and an administrative simulation proof back to source reduction.
   Factoring cast evaluation into a standalone, store-preserving evaluator into views
   avoids all four: there is one static term-typing judgment, no proxy bindings in the
-  store, and 1-to-1 lockstep erasure directly to unmodified \DOT and \pDOT reduction.
+  store, and unmodified \DOT/\pDOT soundness follows as a direct corollary of cast erasure.
   \item \emph{Linear coercion lists vs.\ views.}
   In a small core without intersections ($\tAnd$) or unions ($\tOr$), coercions can be
   represented as linear snoc-lists $c \cdot e$ whose composition is meta-level append,

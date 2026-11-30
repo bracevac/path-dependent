@@ -116,7 +116,8 @@ returned path resolves directly to the stored identity function \texttt{idTop}
   \item \emph{Receiver-free \texttt{Co.mu}.}
   \textsc{Co-Mu} requires that the recursive binder $z$ not appear as a coercion receiver
   inside $c$ (\texttt{okRoots}); when an object export must project $z.B$ on self, it uses
-  \textsc{T-NewPub} instead, which binds $z$ as a bare variable at subject $z$.
+  self-bound value casts \textsc{T-Val} (\cref{sec:cycles:typing}, or \textsc{T-NewPub} in
+  \texttt{SourceFix}), which bind $z$ as a bare variable at subject $z$.
   \item \emph{Pure, immutable calculus.}
   Mutable fields, exceptions, and runtime type tests are outside the current calculus.
   \item \emph{Declarative typing only and erased union annotations.}
