@@ -51,3 +51,5 @@ lambda_p.synctex.gz
 /papers/presentation/*.vrb
 /papers/codot-fix/latex.out/
 /papers/codot-fix/latexmk.log
+/papers/codot-report/latex.out/
+/papers/codot-report/latexmk.log

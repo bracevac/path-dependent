@@ -1,0 +1,183 @@
+\section{How the Four Layers Work}\label{sec:layers}
+
+With the complete definitions in Figures~\ref{fig:syntax}--\ref{fig:vty}, we now walk
+through the key proof ideas and headline theorems for each layer.
+
+\subsection{\texorpdfstring{\swatch{white}{gray!60}\;}{}Base Layer: \CoDotPlain (Plain \DOT)}\label{sec:layers:base}
+
+In the unshaded base calculus (\texttt{CoDot/}, 2,934~LOC), path evidence is simply a cast
+variable $x \coapp c$ and variables never reduce to proxies, so \emph{coerced
+substitution} (\texttt{CoDot.CoSub}) renames $x \mapsto y$ in types and prepends $c$ onto
+every coercion on $x$ (giving narrowing for free when $y = x$).
+Evaluating a coercion on a store variable (\cref{fig:eval}) peels any $\cTyp{A}{c'}{d'}$
+wrappers onto the subject (accumulating $c'$ lazily under $\formalkw{down}$ into
+$\cSealed(p, A, c)$, and applying $d'$ after $\formalkw{up}$), then opens seals on demand
+at the bare store object (\textsc{St-UpSeal}/\textsc{St-UpObj}; worked trace in
+Appendix~\ref{app:traces}).
+Evaluation terminates \emph{unconditionally} by a single linear weight
+$\mu(e) \in \mathbb{N}$ proved in three lines of Lean (\texttt{Step.measure\_lt};
+Appendix~\ref{app:linear}).
+
+In a well-formed store $\sigma : \Gamma$ (every location bound to its precise value type),
+every concrete type head is a normal form of $\Res$ (\cref{fig:vty}), so inverting view
+typing (\textsc{V-Res}) takes four lines with zero transitivity elimination:
+
+\begin{lemma}[Canonical Views \& Normalization, \texttt{VTy.canon\_*} \& \texttt{EvTy.eval}]\label{lem:codot-canon}
+In a well-formed store $\sigma : \Gamma$ (\cref{fig:tmty}):
+(1)~no view satisfies $\Gamma \vdash w : \tBot$;
+(2)~any view $\Gamma \vdash w : \tAll{y}{S}{U}$ (resp.\ $\tFld{a}{U}$, $\tTyp{A}{S}{U}$)
+is either a bare location $x$ with matching precise type in $\Gamma$, or an outermost
+$\formalkw{all}$ (resp.\ $\formalkw{fld}$, $\formalkw{typ}$) wrapper; and
+(3)~every well-typed evaluation state $\Gamma \vdash e : p \triangleright T$ (\cref{fig:vty})
+normalizes ($\sigma.\text{Oracle} \vdash e \steps w$) to a view $\Gamma \vdash w : T$
+with $\text{root}(w) = p$.
+\end{lemma}
+
+\begin{proof}[Proof idea (how \cref{fig:vty} connects static typing to reduction)]
+Part~(2) is a four-line inversion of \cref{fig:vty}: concrete heads ($\tBot$, $\forall$,
+$\{a:T\}$, $\{A:S..U\}$) are normal forms of $\Res$, so \textsc{V-Res} fixes $N$ and
+leaves only \textsc{V-Self}, \textsc{V-Comp}, or \textsc{V-Wrap}.
+For part~(3), each rule of \cref{fig:eval} preserves $\Gamma \vdash e : p \triangleright T$
+(using part~(2) on $\formalkw{up}$/$\formalkw{down}$ witnesses) and strictly decreases
+$\mu(e) \in \mathbb{N}$ (Appendix~\ref{app:linear}).
+\end{proof}
+
+\begin{theorem}[Type Safety of \CoDotPlain, \texttt{CoDot.safety} \& \texttt{CoDot.source\_safety}]\label{thm:codot-direct-safety}
+If $\emptyset \vdash t : T$, every configuration $\langle \sigma, t_{\text{run}} \rangle$
+reachable from $\langle \emptyset, \erase{t} \rangle$ under \cref{fig:opsem} is either a
+normal form ($p$ or bare value $v$) or steps to a configuration $\langle \sigma', t'_{\text{run}} \rangle$
+backed by a statically well-typed coercion term $\Gamma' \vdash t' : T$ with
+$\sigma' : \Gamma'$ and $\erase{t'} = t'_{\text{run}}$.
+\end{theorem}
+
+\begin{proof}[Proof sketch (Progress \& Preservation via Figures~\ref{fig:eval} and~\ref{fig:vty})]
+Maintain the invariant: there exist $\Gamma$ and a coercion term $t$ such that
+$\sigma : \Gamma$, $\Gamma \vdash t : T$ (\cref{fig:tmty}), and $\erase{t} = t_{\text{run}}$.
+Here \emph{coerced substitution} $u[P/x]$ renames $x \mapsto p$ in types and replaces leaf
+$x$ with $P$ in path evidence ($x[P/x] = P$, $(Q \coapp c)[P/x] = Q[P/x] \coapp c[p/x]$),
+satisfying $\erase{u[P/x]} = \erase{u}[p/x]$.
+The interesting case is application $t = P\,Q$ (\textsc{T-App}, with
+$\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ and
+$\Gamma;\emptyset \vdash Q : q \triangleright S$, so $t_{\text{run}} = p\,q$);
+selection $P.a$ is analogous:
+(1)~\emph{Embed:} Structural induction on $P$ lifts $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{U}$ (\cref{fig:tmty}) to evaluation-state typing $\Gamma \vdash P : p \triangleright \tAll{z}{S}{U}$ (\cref{fig:vty}, \textsc{E-View}/\textsc{E-Cast}).
+(2)~\emph{Normalize:} Lemma~\ref{lem:codot-canon}(3) yields $\sigma.\text{Oracle} \vdash P \Downarrow w$ (\cref{fig:eval}) with $\Gamma \vdash w : \tAll{z}{S}{U}$ (\cref{fig:vty}).
+(3)~\emph{Progress:} Iterating Lemma~\ref{lem:codot-canon}(2) peels all outer wrappers to $w = \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f$ with $\Gamma(f) = \tAll{z}{S_0}{U_0}$ (and $f = p$), so $\sigma \vdash p \lstep \vLam{z}{S_0}{\erase{t_0}}$ by $\sigma : \Gamma$ (\textsc{Store-Cons}/\textsc{Val-Lam}/\textsc{L-Var}); thus \textsc{R-App} (\cref{fig:opsem}) steps $\langle \sigma, p\,q \rangle \step \langle \sigma, \erase{t_0}[q/z] \rangle$.
+(4)~\emph{Preservation:} Setting $Q_0 = Q$ and $Q_i = Q_{i-1} \coapp c_i$, each peeled $\cAll{c_i}{d_i}$ is typed by \textsc{Co-All} (\cref{fig:coty}), giving $\Gamma;\emptyset \vdash Q_n : q \triangleright S_0$.
+Coerced substitution yields $\Gamma \vdash t_0[Q_n/z] : U_0[q/z]$, so
+$t' = t_0[Q_n/z] \coapp (d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z])$ satisfies
+$\Gamma \vdash t' : U[q/z]$ (\cref{fig:tmty}) with literal erasure
+$\erase{t'} = \erase{t_0}[q/z]$.
+\end{proof}
+
+\begin{corollary}[Declarative \DOT Soundness, \texttt{CoDot.elaboration} \& \texttt{CoDot.source\_safety}]\label{cor:codot-dot}
+Every declarative WadlerFest \DOT derivation elaborates into \CoDotPlain by inserting
+coercions ($\erase{t'} = t$), so Theorem~\ref{thm:codot-direct-safety} immediately yields
+type soundness for unmodified \DOT.
+\end{corollary}
+
+\subsection{\texorpdfstring{\swatch{cycbg}{cycbd}\;}{}Guarded Cyclic Subtyping: \CoDOT}\label{sec:layers:cycles}
+
+Adding \hlCycT{amber} constructs (\texttt{CoDotFix/}, 7,118~LOC) supports cyclic abstract
+type members such as a Church-Boolean module defining \lstinline|type B = this.B & R| and
+exporting \lstinline|type B = R| (needing a cyclic coercion $R \sub z.B$) without
+step-indexing or later modalities.
+Naive $\cFix(\alpha.\, c)$ diverges in three ways:
+(1)~direct or construct-then-eliminate loops ($\cFix(\alpha.\, \alpha)$ or
+$\cFix(\alpha.\, \cPair{\alpha}{\cId} \coseq \formalkw{andL})$);
+(2)~eager lower-bound cancellation on self-aliases (\lstinline|type A = this.A|); and
+(3)~coerced-receiver smuggling (\texttt{ChurchBool.counterexample\_blocked}), where a
+$\cFix$ body uses $\formalkw{down}$ on a non-bare parameter carrying a $\formalkw{typ}$
+wrapper hiding another $\cFix$ or eliminator.
+
+Because $\cDown{P}{A}\,c$ already seals lazily into $\cSealed(p, A, c)$, \CoDOT blocks all
+three with bare vs.\ coerced binders ($:^{\bare}$ on store locations, object self, and
+\textsc{T-Val} self; $:^{\coerced}$ on $\lambda$/$\formalkw{let}$) and the decidable
+three-mode guard $\text{ProdSpine}_{\Gamma}(c)$ (full truth table in
+Appendix~\ref{app:guard}):
+(i)~in \emph{spine} mode ($\cFix$ body), $\alpha$ and eliminators are forbidden until
+crossing a constructor ($\formalkw{pair}$, $\formalkw{fld}$, $\formalkw{inl}$,
+$\formalkw{inr}$) or bare $\formalkw{down}$ into \emph{pair} mode;
+(ii)~in \emph{pair} mode, $\alpha$ is allowed while eliminators remain forbidden;
+(iii)~inside $\formalkw{all}$, \emph{valid} mode allows everything; and
+(iv)~inside spine/pair mode, every $\formalkw{down}$ targets a bare variable with a pure
+witness (\texttt{PureK}).
+Because sealed views only resolve to $q.A$, Lemma~\ref{lem:codot-canon} is unchanged.
+On \texttt{ChurchBool}, $c_{\text{in}} = \cFix(\alpha.\; \cDown{P_B}{B}\,\cPair{\alpha}{\cId})$
+stops immediately in $\cSealed(z, B, \cPair{c_{\text{in}}}{\cId}) \coapp x$ and opens only
+on demand under \textsc{St-UpSeal} (trace in Appendix~\ref{app:traces}).
+Evaluation terminates unconditionally in $\mathbb{N}^3$ via
+$(\text{Elim}(e), \text{Unf}(e), \text{Pend}(e))$ (\texttt{CoDotFix.Step.wf}), and
+decidable syntax matching removes \texttt{Classical.choice} completely, yielding
+constructive direct safety (\texttt{CoDotFix.safety}) and cyclic source safety
+(\texttt{SourceFix.dot\_safety\_fix}).
+
+\subsection{\texorpdfstring{\swatch{unibg}{unibd}\;}{}Native Unions, Distributivity, and Flat Export}\label{sec:layers:unions}
+
+Adding \hlUniT{lavender} constructs (inside \texttt{CoPDotFix/}) supports native binary
+unions $S \tOr T$ with left distributivity $\cDistL$ (right distributivity is derivable,
+\texttt{union\_distR\_typed}) and flat module export via $\cMu(c)$ and subjectless
+\textsc{Co-Unfold} ($z \notin \text{fv}(T)$).
+Allowing $o = \cdot$ in \textsc{Co-Unfold} when $z \notin \text{fv}(T)$ closes a real
+expressiveness gap for WadlerFest Version-2 \texttt{Option}/\texttt{List} constructors
+that return a flat refinement outside $\mu$ (Appendix~\ref{app:traces}):
+$T[\text{root}(w)/z] = T$, so \textsc{Res-Mu} preserves view typing in one step.
+Canonical views gain two direct clauses (\texttt{VTy.canon\_or}, \texttt{canon\_and\_or}):
+a view of type $S_1 \tOr S_2$ is $\cInl{c} \coapp w'$ or $\cInr{c} \coapp w'$; a view of
+type $(S_1 \tOr S_2) \tAnd U$ cannot be a bare record, so it is $\cPair{c_1}{c_2} \coapp w'$
+or $\cBoth{w_1}{w_2}$.
+
+\paragraph{Why $\cDistL$ lifts termination to $\omega^\omega$.}
+In \textsc{St-DistLPair} (\cref{fig:eval}), view $w$ is literally \emph{duplicated} into
+both branches ($w \coapp c_1$ and $w \coapp c_2$), defeating any additive natural-number
+count $\text{Elim}(e) \in \mathbb{N}$.
+Replacing Component~1 with constructive polynomial ordinals below $\omega^\omega$ (finite
+lists of $\mathbb{N}$ representing $\sum_i a_i \omega^i$) resolves this algebraically:
+shifting by $\omega$ strictly dominates doubling ($p + p \le_{\text{P}} \text{shift}(1, p)$),
+absorbing view duplication and $\formalkw{typ}$-peeling unconditionally (complete proof in
+Appendix~\ref{app:termination}).
+
+\subsection{\texorpdfstring{\swatch{pthbg}{pthbd}\;}{}Full Paths and Singletons: \CoPDot}\label{sec:layers:paths}
+
+Adding \hlPthT{teal} constructs (\texttt{CoPDotFix/}, 13,852~LOC) scales the calculus to
+full \pDOT~\cite{DBLP:journals/pacmpl/RapoportL19}: arbitrary paths $p.a$, nested objects,
+singleton types $\tSngl{p}$, path evidence $P$, and singleton conversion \textsc{Co-Conv}
+(mechanized compositionally via \texttt{Repl.elab}).
+Four localized lemmas lift direct type safety to full paths:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Functional-graph alias confluence (\texttt{AliasEq.node\_eq}).}
+  Deterministic alias reduction $\rightsquigarrow_a$ (\cref{fig:vty}) with equivalence
+  closure $\simeq_{\Gamma}$ forms a functional graph whose concrete canonical nodes are
+  terminal: even under cyclic aliases, $p \simeq_{\Gamma} q$ implies
+  $p \rightsquigarrow_a^* r \iff q \rightsquigarrow_a^* r$, so equivalent canonical nodes
+  are equal ($r_1 = r_2$).
+  \item \emph{Alias-up-to views and materialization (\texttt{TyEq.toCo}).}
+  Resolution $\Res$ follows $\rightsquigarrow_a$ before expanding nodes; a canonical view
+  of type $\tSngl{q}$ is a bare path $r \simeq_{\Gamma} q$.
+  When $\beta$-reduction matches a lambda's stored type up to semantic equivalence
+  $S \equiv_{\Gamma} T$ (structural lifting of $\simeq_{\Gamma}$), \texttt{TyEq.toCo}
+  materializes $S \equiv_{\Gamma} T$ back into a static coercion $\Gamma \vdash c : S \sub T$
+  (one \textsc{Co-Conv} step per alias), preserving static typing.
+  \item \emph{Path liveness and lookup safety (\texttt{PathCoTy.live} \& \texttt{StoreTy.path\_safe}).}
+  Because cyclic aliases ($a = z.a$) can diverge under path lookup
+  $\sigma \vdash r \lstep r'$, safety requires \emph{lookup safety}
+  ($\text{PathSafe}(\sigma, p)$: every $r$ reachable from $p$ via $\lsteps$ is a value or
+  steps further).
+  Normalizing every prefix of $\Gamma \vdash P : p \triangleright T$ proves $p$ is
+  \emph{live}, which directly implies $\text{PathSafe}(\sigma, p)$.
+  \item \emph{Direct type safety (\cref{fig:opsem}, \texttt{CoPDotFix/Safety.lean}).}
+  Small-step reduction on bare-value stores (\textsc{R-Ctx}--\textsc{R-Ext} in
+  \cref{fig:opsem}) preserves static typing up to erasure and makes progress: every
+  reachable configuration steps, is a bare value, or is a lookup-safe path.
+\end{enumerate}
+
+\begin{corollary}[Declarative \pDOT and \texttt{SourceFix} Soundness]\label{cor:copdot-pdot}
+All 33 rules of \pDOT (\texttt{PDot.Source}~\cite{DBLP:journals/pacmpl/RapoportL19},
+\texttt{elaboration}) and its 7-rule cyclic/union extension (\texttt{SourceFix},
+Appendix~\ref{app:sourcefix}, \texttt{elaborationFix}) elaborate into \CoPDot with literal
+cast erasure ($\erase{t'} = t$).
+Hence closed terms typed in plain \pDOT or \texttt{SourceFix} are type-safe
+(\texttt{pdot\_source\_safety} and \texttt{pdotfix\_source\_safety}) under both standard
+\pDOT reduction (\texttt{Reds}, reaching values or $\text{PathSafe}$ paths) and extended
+reduction (\texttt{ExtRed}, stepping paths along $\lstep$).
+\end{corollary}

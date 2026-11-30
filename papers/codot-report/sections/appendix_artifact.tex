@@ -1,0 +1,119 @@
+\section{Artifact Map, Computable Runners, and \texttt{SourceFix}}\label{app:artifact}
+
+\subsection{File Map of \texttt{CoPDotFix/} and Axiom Audit}\label{app:artifact:files}
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.16}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Module} & \textbf{LOC} & \textbf{Primary contents} \\
+\midrule
+\texttt{Types.lean}     &   439 & \pDOT types with native unions (\texttt{Ty.or}), erasure to \texttt{PDot.Source.Ty} \\
+\texttt{Core.lean}      &   766 & \texttt{AliasEq} confluence, \texttt{Co}/\texttt{PathCo}, guards, \texttt{CoTy}/\texttt{PathCoTy}, \texttt{View}/\texttt{Ev}/\texttt{Step} \\
+\texttt{Subst.lean}     & 2,381 & \texttt{CoSkel} guard laws, \texttt{psubst}, \texttt{Repl.elab}, \texttt{ESub} evidence substitution \\
+\texttt{Eval.lean}      & 4,801 & Constructive \texttt{Poly}, \texttt{CoMSkel}, \texttt{Step.wf}, \texttt{VTy}/\texttt{EvTy}, \texttt{EvTy.eval}, \texttt{Live}, \texttt{TyEq.toCo} \\
+\texttt{Term.lean}      &   689 & Annotated terms \texttt{ATm}, literal erasure, \texttt{ESub.narrow}, \texttt{TypedTm} \\
+\texttt{Elab.lean}      &   464 & Plain \pDOT (33 rules) elaboration and computable \texttt{SubFix.elabCo} \\
+\texttt{Safety.lean}    & 1,073 & \texttt{StoreTy}, \texttt{NodeAt}, \texttt{StoreTy.path\_safe}, \texttt{peel\_co\_all}, \texttt{TypedTm.safety} \\
+\texttt{SourceFix.lean} &   922 & Unified source calculus, \texttt{embedding}, \texttt{ChurchBool}, \texttt{FlatOption}, \texttt{UnionDist} \\
+\texttt{FlatList.lean}  &   240 & WadlerFest Version-2 flat covariant \texttt{List} module and closed client \\
+\texttt{Runner.lean}    & 1,182 & Proved-sound \texttt{PDot.Source} and \texttt{Ev} runners; kernel-checked traces \\
+\texttt{Examples.lean}  &   761 & \texttt{E1}--\texttt{E8}, cyclic nested aliases, covariant \texttt{Option} and cyclic \texttt{List}, \texttt{distR} \\
+\texttt{Axioms.lean} + root & 133 & 98 \texttt{\#print axioms} checks and module root \\
+\midrule
+\textbf{Total}          & \textbf{13,852} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent
+Auditing all 98 headline declarations in \texttt{CoPDotFix/Axioms.lean} (and all 3,863
+compiled theorem declarations in \texttt{CoPDotFix}) confirms strict dependence on
+\texttt{[propext, Quot.sound]} (zero \texttt{Classical.choice}, \texttt{sorryAx},
+\texttt{unsafe}, \texttt{partial}, or \texttt{native\_decide}).
+Two skeleton factorizations keep substitution and termination concise: \texttt{CoSkel} in
+\texttt{Subst.lean} unifies all four productivity guard laws, and \texttt{CoMSkel} in
+\texttt{Eval.lean} unifies path-substitution invariance across all five termination
+measures.
+For intrinsically scoped de Bruijn proofs, the Lean files wrap views in an explicit
+\texttt{Ev.ret} constructor ($\langle p, \overline{\kappa} \rangle$), implement
+\texttt{CoDot}/\texttt{CoDotFix} operational semantics via a 14-rule continuation machine
+(\texttt{Machine.lean}), split eager \texttt{down}/\texttt{boxDown},
+\texttt{unfold}/\texttt{unfoldFree}, and \texttt{convSel}/\texttt{convSngl} (plus
+backward variants), and inline $\ResStar$ into each \texttt{VTy} constructor.
+
+\subsection{Computable Runners and Kernel-Checked Traces}\label{app:artifact:runners}
+
+\texttt{CoPDotFix/Runner.lean} defines two proved-sound computable interpreters checked
+inside Lean's kernel via \texttt{rfl} or \texttt{decide +kernel}:
+(1)~a source interpreter (\texttt{LStep?}, \texttt{Red?}, \texttt{run},
+\texttt{pathSafeB}, proved sound via \texttt{run\_safe\_nf}); and
+(2)~a coercion evaluator (\texttt{Ctx.boracle}, \texttt{Ev.step?}, \texttt{Ev.run},
+proved sound via \texttt{Ev.run\_sound\_ctx}).
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Benchmark} & \textbf{Features exercised} & \textbf{Safety} & \textbf{Kernel trace} \\
+\midrule
+\texttt{E1}--\texttt{E8} (\pDOT suite)
+  & Nested literals, singletons, \texttt{E3} compiler, \texttt{E4} list
+  & Proved & \texttt{E5}, \texttt{E7}, \texttt{E8} ($\le 40$) \\
+\texttt{cyclic\_nested\_alias}
+  & Guarded \texttt{fix} + \texttt{boxDown} across singleton aliases
+  & Proved & (type-level subtyping) \\
+\texttt{ChurchBool}
+  & Self-ref.\ \texttt{B = z.B \& R} exported at \texttt{B : R..R}
+  & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 30$) \\
+\texttt{Option} \& cyclic \texttt{List}
+  & Native unions, \texttt{case}, cyclic \texttt{List} via \texttt{elabCo}
+  & Proved & \texttt{Ev.run} on \texttt{Cons} view \\
+\texttt{UnionDist} \& \texttt{distR}
+  & Left distributivity \texttt{distL}, \texttt{distR}, \texttt{or\_case}
+  & Proved & \texttt{Ev.run} (L/R) + \texttt{Source} ($\le 20$) \\
+\texttt{FlatOption} (WadlerFest V2)
+  & Abstract \texttt{Option} + flat refinements (\texttt{unfoldFree})
+  & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 50$) \\
+\texttt{FlatList} (WadlerFest V2)
+  & Flat covariant \texttt{List}, widening + \texttt{head} lookup
+  & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 30$) + \texttt{idTop} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Declarative \texttt{SourceFix} Rules}\label{app:sourcefix}
+
+Beyond all 33 rules of declarative \pDOT (\texttt{PDot.Source}), \texttt{SourceFix} adds
+seven coercion-free rules that elaborate into \CoPDot via \texttt{elaborationFix}
+(Corollary~\ref{cor:copdot-pdot}):
+
+\judgheader{Declarative Rules Added Beyond Plain \pDOT (\texttt{SourceFix})}{\Gamma \vdash t : T \qquad \Gamma \vdash S \sub T}
+\begin{mathpar}
+  \infrule[S-OrInl]{}{\Gamma \vdash S \sub S \tOr T}
+  \and
+  \infrule[S-OrInr]{}{\Gamma \vdash T \sub S \tOr T}
+  \and
+  \infrule[S-DistL]
+    {}
+    {\Gamma \vdash (S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)}
+  \\
+  \infrule[S-OrCase]
+    {\Gamma \vdash S \sub U \and \Gamma \vdash T \sub U}
+    {\Gamma \vdash S \tOr T \sub U}
+  \and
+  \infrule[S-UnfoldFree]
+    {z \notin \text{fv}(T)}
+    {\Gamma \vdash \tMu{z}{T} \sub T}
+  \and
+  \infrule[S-Fix]
+    {\Gamma \vdash^{\text{fix}} S \sub T}
+    {\Gamma \vdash S \sub T}
+  \\
+  \infrule[T-NewPub]
+    {\Gamma, z :^{\bare} T \vdash_{z} ds :: T \and
+     \Gamma, z :^{\bare} \tMu{z}{T} \vdash^{\text{fix}}_{z} \tMu{z}{T} \sub U}
+    {\Gamma \vdash \vNew{z}{T}{ds} : U}
+\end{mathpar}

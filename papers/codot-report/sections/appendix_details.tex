@@ -1,0 +1,176 @@
+\section{Productivity Guard Table, Linear Weights, and Worked Traces}\label{app:details}
+
+\subsection{Three-Mode Productivity Guard Truth Table}\label{app:guard}
+
+Rule \textsc{Co-Fix} (\cref{fig:coty}) checks $c$ with the decidable boolean
+predicate $\text{ProdSpine}_{\Gamma}(c)$, defined mutually with \texttt{ProdPair},
+\texttt{ProdValid}, and witness purity \texttt{PureK} over bareness map
+$b = \Gamma.\text{bare}$, where $b(P)$ checks that the root variable of $P$ is bare
+($:^{\bare}$); rows marked $^{\dagger}$ belong to \hlUniT{unions} and $^{\ddagger}$ to
+\hlPthT{paths}:
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Coercion form} & \textbf{\texttt{PureK} (\texttt{P})} & \textbf{\texttt{ProdSpine} (\texttt{S})} & \textbf{\texttt{ProdPair} (\texttt{Pr})} & \textbf{\texttt{ProdValid} (\texttt{V})} \\
+\midrule
+$\cId, \cTop, \cBot, \cUnfold, \cFold$
+  & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+$c \coseq d$
+  & $\texttt{P}(c) \land \texttt{P}(d)$
+  & $\texttt{S}(c) \land \texttt{S}(d)$
+  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\formalkw{andL}, \formalkw{andR}$
+  & $\checkmark$ & $\times$ & $\times$ & $\checkmark$ \\
+$\cPair{c}{d}$
+  & $\texttt{P}(c) \land \texttt{P}(d)$
+  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
+  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cInl{c}^{\dagger}, \cInr{c}^{\dagger}, \cFld{a}{c}$
+  & $\texttt{P}(c)$ & $\texttt{Pr}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
+$\cCase{c}{d}^{\dagger}$
+  & $\texttt{P}(c) \land \texttt{P}(d)$ & $\times$ & $\times$ & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cDistL^{\dagger}$
+  & $\times$ & $\times$ & $\times$ & $\checkmark$ \\
+$\cTyp{A}{c}{d}$
+  & $\times$ & $\times$ & $\times$ & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cAll{c}{d}$
+  & $\texttt{P}(c) \land \texttt{P}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cMu(c)^{\dagger}$
+  & $\texttt{P}(c)$ & $\texttt{S}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
+$\cUp{P}{A}$
+  & $\texttt{P}(P)$ & $\times$ & $\times$ & $\texttt{V}(P)$ \\
+$\cDown{P}{A}\,c$
+  & $\times$
+  & $b(P) \land \texttt{P}(P) \land \texttt{Pr}(c)$
+  & $b(P) \land \texttt{P}(P) \land \texttt{Pr}(c)$
+  & $\texttt{V}(P) \land \texttt{V}(c)$ \\
+$\formalkw{conv}^{\pm}(P)^{\ddagger}$
+  & $\texttt{P}(P)$
+  & $\texttt{S}(P)$
+  & $\texttt{Pr}(P)$
+  & $\texttt{V}(P)$ \\
+$\alpha$
+  & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ \\
+$\cFix(\alpha.\, c)$
+  & $\times$ & $\texttt{S}(c)$ & $\texttt{S}(c)$ & $\texttt{S}(c)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Linear Termination Weight for \CoDotPlain}\label{app:linear}
+
+In \CoDotPlain (\cref{fig:eval}), every evaluation rule strictly decreases a linear weight
+$\mu(e) \in \mathbb{N}$ (mechanized in 3 lines by
+\texttt{induction st <;> simp [...] at * <;> omega} in \texttt{CoDot.Step.measure\_lt}):
+\begin{align*}
+  \text{pend}(\cId) = \text{pend}(\cTop) = \text{pend}(\cBot) = \text{pend}(\cUnfold) = \text{pend}(\cFold) &= 1, \\
+  \text{pend}(\formalkw{andL}) = \text{pend}(\formalkw{andR}) = 1, \qquad
+  \text{pend}(c \coseq d) &= \text{pend}(c) + \text{pend}(d) + 1, \\
+  \text{pend}(\cFld{a}{c}) = \text{pend}(c) + 2, \qquad
+  \text{pend}(\cUp{P}{A}) &= \mu(P) + 2, \\
+  \text{pend}(\cPair{c}{d}) = \text{pend}(\cAll{c}{d}) &= \text{pend}(c) + \text{pend}(d) + 2, \\
+  \text{pend}(\cTyp{A}{c}{d}) = \text{pend}(c) + \text{pend}(d) + 3, \qquad
+  \text{pend}(\cDown{P}{A}\,c) &= \mu(P) + \text{pend}(c) + 3,
+\end{align*}
+with $\mu(p) = 0$, $\mu(\kappa \coapp w) = \mu(w) + \text{stored}(\kappa)$
+($\text{stored}(\cSealed(p,A,c)) = \text{pend}(c) + 1$,
+$\text{stored}(\cTyp{A}{c}{d}) = \text{pend}(c) + \text{pend}(d) + 2$, and
+$\text{pend}(\kappa) - 1$ for other wrappers),
+$\mu(e \coapp c) = \mu(e) + \text{pend}(c)$,
+$\mu(\eUp{w}{A}{e_k}) = \mu(w) + \mu(e_k) + 1$, and
+$\mu(\formalkw{down}(w, A, c, e_k)) = \mu(w) + \text{pend}(c) + \mu(e_k) + 2$.
+
+\subsection{Worked Coercion Evaluation Traces}\label{app:traces}
+
+\begin{example}[Peeling $\formalkw{typ}$ and unsealing $\formalkw{down}$/$\formalkw{up}$ (\cref{sec:layers:base})]
+Let store object $m$ define $\{A = F,\, f = \dots\}$ and be widened by
+$P_w = m \coapp (\cUnfold \coseq \formalkw{andL} \coseq \cTyp{A}{c_l}{c_u})$ to $\tTyp{A}{S}{T}$.
+Writing $c_{\downarrow} = \cDown{P_w}{A}\,\cId$ and $c_{\uparrow} = \cUp{P_w}{A}$
+(where $P_w \steps \cTyp{A}{c_l}{c_u} \coapp m$):
+\begin{align*}
+  &x \coapp (c_{\downarrow} \coseq c_{\uparrow}) \\
+  &\quad\steps \formalkw{down}(x, A, \cId, \cTyp{A}{c_l}{c_u} \coapp m) \coapp c_{\uparrow}
+    && \stepname{St-DownStart} \text{ + witness} \\
+  &\quad\step \formalkw{down}(x, A, \cId \coseq c_l, m) \coapp c_{\uparrow}
+    && \stepname{St-DownTyp} \\
+  &\quad\step (\cSealed(m, A, \cId \coseq c_l) \coapp x) \coapp c_{\uparrow}
+    && \stepname{St-DownObj} \\
+  &\quad\steps \eUp{\cSealed(m, A, \cId \coseq c_l) \coapp x}{A}{\cTyp{A}{c_l}{c_u} \coapp m}
+    && \stepname{St-UpStart} \text{ + witness} \\
+  &\quad\step \eUp{\cSealed(m, A, \cId \coseq c_l) \coapp x}{A}{m} \coapp c_u
+    \;\step\; (x \coapp (\cId \coseq c_l)) \coapp c_u \;\steps\; w.
+    && \stepname{St-UpTyp}, \stepname{St-UpSeal}
+\end{align*}
+\end{example}
+
+\begin{example}[Sealing and unsealing \texttt{ChurchBool} (\cref{sec:layers:cycles})]
+On module $z$ defining $\{B = z.B \tAnd R\}$ with pure witness $P_B$, let
+$c_{\text{in}} = \cFix(\alpha.\; \cDown{P_B}{B}\,\cPair{\alpha}{\cId})$ and
+$w_s = \cSealed(z, B, \cPair{c_{\text{in}}}{\cId}) \coapp x$.
+Sealing stops immediately in $w_s$, and eliminating $z.B$ opens the seal on demand:
+\begin{align*}
+  &x \coapp c_{\text{in}}
+    \;\step\; x \coapp \cDown{P_B}{B}\,\cPair{c_{\text{in}}}{\cId}
+    && \stepname{St-Fix} \\
+  &\quad\steps \formalkw{down}(x, B, \cPair{c_{\text{in}}}{\cId}, z)
+    \;\step\; w_s,
+    && \stepname{St-DownStart}, \stepname{St-DownObj} \\[4pt]
+  &w_s \coapp (\cUp{P_B}{B} \coseq \formalkw{andR}) \\
+  &\quad\steps \eUp{w_s}{B}{z} \coapp \formalkw{andR}
+    \;\step\; (x \coapp \cPair{c_{\text{in}}}{\cId}) \coapp \formalkw{andR}
+    && \stepname{St-UpStart}, \stepname{St-UpSeal} \\
+  &\quad\step (\cPair{c_{\text{in}}}{\cId} \coapp x) \coapp \formalkw{andR}
+    \;\step\; x \coapp \cId \;\step\; x.
+    && \stepname{St-Wrap}, \stepname{St-AndRPair}
+\end{align*}
+The exact same trace handles unguarded self-aliases \lstinline|type A = this.A| via
+$\cFix(\alpha.\; \cDown{P_A}{A}\,\alpha)$ (\texttt{SelfAlias} in
+\texttt{CoDotFix/Tier2Examples.lean}).
+\end{example}
+
+\begin{example}[Distributing $\tAnd$ over $\tOr$ and flat module export (\cref{sec:layers:unions})]
+For $x : \text{Left} \tAnd \text{Tag}$, $c_1 = \formalkw{andL} \coseq \cInl{\cId}$,
+$c_2 = \formalkw{andR}$, and $c_{\text{elim}} = \cCase{\formalkw{andR}}{\formalkw{andR}}$
+(\texttt{Runner.Traces.distL\_left\_star}):
+\begin{align*}
+  &x \coapp (\cPair{c_1}{c_2} \coseq \cDistL \coseq c_{\text{elim}}) \\
+  &\quad\steps \eDistL{x \coapp c_1}{x \coapp c_2} \coapp c_{\text{elim}}
+    && \stepname{St-DistLPair} \\
+  &\quad\steps \eDistL{\cInl{\cId} \coapp x}{x \coapp c_2} \coapp c_{\text{elim}}
+    && \text{(normalize left)} \\
+  &\quad\step (\cBoth{x \coapp \cId}{x \coapp c_2} \coapp \cInl{\cId}) \coapp c_{\text{elim}}
+    && \stepname{St-DistLInl} \\
+  &\quad\steps (\cInl{\cId} \coapp \cBoth{x}{x}) \coapp c_{\text{elim}}
+    && \stepname{St-Triv}, \stepname{St-Inl} \\
+  &\quad\step (\cBoth{x}{x} \coapp \cId) \coapp \formalkw{andR} \;\steps\; x.
+    && \stepname{St-Case}, \stepname{St-BothAndR}
+\end{align*}
+For WadlerFest Version-2 \texttt{OptionPub}
+(\lstinline|mkSome(a)(x: a.A): Option & { type T = a.A; val get: x.type }|), the fresh
+object literal has recursive type $\tMu{s}{T}$ with $s \notin \text{fv}(T)$ and no subject
+($o = \cdot$); a two-element model of fix-free coercions confirms $\tMu{s}{T} \sub T$ is
+unprovable without subjectless \textsc{Co-Unfold}.
+\end{example}
+
+\begin{example}[Singleton-alias conversion on nested modules (\cref{sec:layers:paths})]
+Consider:
+\begin{code}
+val m = new { val core = new { type A = ... }; val alias: core.type = core }
+\end{code}
+Here $m.\text{alias} \rightsquigarrow_a m.\text{core}$, so
+$m.\text{alias} \simeq_{\Gamma} m.\text{core}$.
+Using $\formalkw{conv}(P_{\text{alias}})$ to convert $w$ from
+$m.\text{alias}.A$ to $m.\text{core}.A$ evaluates
+$\formalkw{proj}(m, \text{alias}) \step m.\text{alias}$ and returns
+$w$ unchanged, preserving view typing because $\Res$ follows
+$m.\text{alias} \rightsquigarrow_a m.\text{core}$ before looking up $A$.
+\end{example}

@@ -1,0 +1,128 @@
+\PassOptionsToPackage{table}{xcolor}
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{stmaryrd}
+\usepackage{bcprules}
+\usepackage{commands}
+\usepackage[font=small,labelfont=bf,skip=4pt,hypcap=false]{caption}
+\usepackage{listings}
+\usepackage{enumitem}
+\setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=3pt plus 1pt minus 1pt, parsep=0pt}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=kwcolor,citecolor=kwcolor,urlcolor=kwcolor]{hyperref}
+\usepackage{cleveref}
+
+\AtBeginDocument{
+\crefname{section}{\S}{\S\S}
+\Crefname{section}{Section}{Sections}
+\Crefformat{section}{Section~#2#1#3}
+\crefformat{section}{#2\S\,#1#3}
+\crefname{subsection}{\S}{\S\S}
+\Crefname{subsection}{Section}{Sections}
+\Crefformat{subsection}{Section~#2#1#3}
+\crefformat{subsection}{#2\S\,#1#3}
+\crefname{figure}{Figure}{Figures}
+\Crefname{figure}{Figure}{Figures}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\lstdefinelanguage{dotty}{
+  basicstyle=\footnotesize\ttfamily,
+  keywords={val, var, if, then, else, def, match, case, new, type, trait,
+    package, object, class, extends, sealed, override, private, protected,
+    this, final, abstract, opaque, transparent, inline, Any, Nothing},
+  keywordstyle=\bfseries\color{magenta!75!black},
+  sensitive=true,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  commentstyle=\color{green!40!black},
+  stringstyle=\color{green!60!black},
+  morestring=[b]',
+  morestring=[b]",
+  columns=fullflexible,
+}
+\lstset{
+  language=dotty,
+  aboveskip=3pt,
+  belowskip=3pt,
+  xleftmargin=2pt,
+}
+
+\lstnewenvironment{code}[1][]
+  {\lstset{language=dotty,
+    basicstyle=\footnotesize\ttfamily,
+    backgroundcolor=\color{gray!4},
+    frame=trbL, framerule=0.0pt, rulecolor=\color{blue!20!gray!40},
+    rulesep=1.5pt, rulesepcolor=\color{blue!20!gray!40},
+    framesep=0pt,
+    framexleftmargin=5pt, framexrightmargin=1pt,
+    framextopmargin=3pt, framexbottommargin=3pt,
+    xleftmargin=6pt,
+    columns=flexible, keepspaces=true, showstringspaces=false,
+    extendedchars=true, breaklines=false,
+    aboveskip=4pt, belowskip=4pt, #1}}
+  {}
+
+\title{\bfseries Direct Coercion Calculi for DOT and pDOT\\[3pt]
+\large Essentials of \CoDotPlain, \CoDOT, and \CoPDot}
+\author{Oliver Bra\v{c}evac\\[-2pt]{\small EPFL, Lausanne, Switzerland \quad \texttt{oliver.bracevac@epfl.ch}}}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+A concise technical overview of our Lean~4 coercion calculi for \DOT and full \pDOT,
+mechanized in \texttt{lean/Coercions/Direct/} (23,904~LOC, zero \texttt{sorry}, zero
+\texttt{Classical.choice} in \CoDOT/\CoPDot).
+Instead of tight/invertible subtyping or proxy-allocating cast reduction, coercions
+($t \coapp c$) act as purely static subtyping witnesses that erase before execution:
+operational semantics runs directly on standard bare-store \DOT/\pDOT terms.
+To prove type safety without transitivity elimination or inert contexts, a standalone,
+store-preserving evaluator normalizes coercions into immutable \emph{views} whose
+canonical forms are read off directly.
+Section~\ref{sec:system} presents the entire formal system in six consecutive color-coded
+reference figures: syntax, typing, and one unified operational semantics
+(Figures~1--4), followed by the soundness proof machinery—pure coercion evaluation and
+view/eval-state typing (Figures~5--6).
+Sections~\ref{sec:layers}--\ref{sec:summary} summarize the proof ideas, trade-offs, and
+mechanized status, with termination proofs, guard tables, worked traces, and artifact
+details in Appendices~\ref{app:termination}--\ref{app:artifact}.
+\end{abstract}
+
+\input{sections/intro}
+\input{sections/system}
+\input{sections/layers}
+\input{sections/summary}
+
+\bibliographystyle{plainnat}
+{\small\setlength{\bibsep}{2pt plus 1pt}\bibliography{references}}
+
+\clearpage
+\appendix
+\input{sections/termination}
+\input{sections/appendix_details}
+\input{sections/appendix_artifact}
+
+\end{document}

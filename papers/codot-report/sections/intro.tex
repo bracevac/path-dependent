@@ -1,0 +1,100 @@
+\section{Core Idea and Roadmap}\label{sec:intro}
+
+In \DOT~\cite{DBLP:conf/birthday/AminGORS16,DBLP:conf/oopsla/RompfA16} and
+\pDOT~\cite{DBLP:journals/pacmpl/RapoportL19}, transitive subtyping and abstract type
+members $\tTyp{A}{S}{U}$ let bad bounds under binders ($x : \tTyp{A}{\tTop}{\tBot}$)
+derive $\tTop \sub x.A \sub \tBot$, even though every allocated store object defines
+exact bounds $\{A = T\} : \tTyp{A}{T}{T}$.
+Standard syntactic proofs~\cite{DBLP:journals/pacmpl/RapoportKHL17,DBLP:journals/pacmpl/RapoportL19}
+eliminate transitivity globally via tight/precise/invertible judgments; semantic
+proofs~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20} use step-indexing in Iris.
+
+We replace implicit subtyping with explicit \emph{coercions} $c : S \sub T$ attached to
+terms ($t \coapp c$) as purely static witnesses, erase coercions before execution so
+runtime semantics is ordinary bare-store \DOT/\pDOT, and prove type safety with a
+\emph{standalone, store-preserving view evaluator}:
+\begin{itemize}[leftmargin=*]
+  \item Unlike proxy-allocating cast reduction (which allocates $y \mapsto x \coapp k$ in
+  the store and forces a second runtime typing judgment), execution runs directly on
+  erased terms $\erase{t}$ over bare-value stores (zero casts, zero proxies at run time).
+  \item In the soundness proof, coercions normalize purely into immutable \emph{views} $w$
+  whose canonical forms expose the stored $\lambda$/$\nu$ and reconstruct well-typed
+  post-step terms.
+\end{itemize}
+
+\begin{center}
+\vspace{-4pt}
+\definecolor{rmboxbg}{RGB}{247, 249, 253}
+\definecolor{rmevalbg}{RGB}{244, 248, 246}
+\definecolor{rmsrcbg}{RGB}{252, 248, 248}
+\definecolor{rmsound}{RGB}{165, 36, 68}
+\definecolor{rmeval}{RGB}{28, 104, 82}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >=Stealth,
+  calcbox/.style={
+    rectangle, rounded corners=4pt, draw=kwcolor!70!black, line width=0.7pt,
+    fill=rmboxbg, align=center, inner sep=4.5pt
+  },
+  evalbox/.style={calcbox, draw=rmeval!75!black, fill=rmevalbg},
+  safebox/.style={calcbox, draw=rmsound!70!black, fill=rmsrcbg},
+  arr/.style={->, line width=1.0pt, draw=kwcolor},
+  evalarr/.style={->, line width=1.0pt, draw=rmeval},
+  corarr/.style={->, dashed, line width=0.85pt, draw=gray!60!black}
+]
+\node[calcbox, text width=4.3cm, minimum height=44pt] (calc) {
+  \textbf{\sffamily Calculus \& Static Typing}\\[1.5pt]
+  Figures~\ref{fig:syntax}--\ref{fig:tmty} (\cref{sec:system})\\
+  \emph{Coercions $t \coapp c$, $\Gamma \vdash t : T$, $\sigma : \Gamma$}
+};
+\node[evalbox, text width=4.6cm, minimum height=44pt, right=0.8cm of calc] (eval) {
+  \textbf{\sffamily Operational Semantics}\\[1.5pt]
+  Figure~\ref{fig:opsem} (erased $\erase{t}$, bare $\sigma$)\\
+  \emph{Path lookup $\lstep$ \& small-step $\step$}
+};
+\node[safebox, text width=4.4cm, minimum height=44pt, right=0.6cm of eval] (safe) {
+  \textbf{\sffamily Soundness Proof}\\[1.5pt]
+  Figures~\ref{fig:eval} \& \ref{fig:vty} (\cref{sec:layers})\\
+  \emph{View eval $e \step e'$ \& $\Gamma \vdash w : T$}
+};
+\node[rectangle, rounded corners=3pt, draw=gray!55, dashed, fill=gray!4,
+      font=\scriptsize, align=center, inner sep=3pt, text width=12.4cm,
+      below=0.22cm of eval] (cor) {
+  \textbf{Corollary:} Declarative \DOT/\pDOT derivations elaborate into the coercion
+  calculus with $\erase{t'} = t$, so direct safety on \cref{fig:opsem} immediately yields
+  unmodified \DOT/\pDOT soundness (Corollaries~\ref{cor:codot-dot} and~\ref{cor:copdot-pdot}).
+};
+\draw[evalarr] (calc.east) -- (eval.west);
+\draw[arr, draw=rmsound] (eval.east) -- (safe.west);
+\draw[corarr] (safe.south) -- (safe.south |- cor.north);
+\end{tikzpicture}
+\vspace{-6pt}
+\end{center}
+
+\paragraph{Four cumulative layers (color-coded throughout \cref{sec:system}).}
+Rather than splitting definitions into deltas across sections, \cref{sec:system} shows the
+complete system in six consecutive figures highlighted by layer:
+
+\begin{center}
+\vspace{-4pt}
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}llllrl@{}}
+\toprule
+\textbf{Layer} & \textbf{Dir} & \textbf{Added features} & \textbf{Termination} & \textbf{LOC} & \textbf{Axioms} \\
+\midrule
+\swatch{white}{gray!60}\;\CoDotPlain (\cref{sec:layers:base})
+  & \texttt{CoDot/} & Core \DOT coercions, lazy $\formalkw{down}$/$\cSealed$, views & $\mathbb{N}$ (3 lines) & 2,934 & \texttt{propext, Quot.sound, choice} \\
+\swatch{cycbg}{cycbd}\;\CoDOT (\cref{sec:layers:cycles})
+  & \texttt{CoDotFix/} & $\cFix$, bare/coerced binders, 3-mode guard & $\mathbb{N}^3$ & 7,118 & \texttt{propext, Quot.sound} \\
+\swatch{unibg}{unibd}\;+ Unions (\cref{sec:layers:unions})
+  & \texttt{CoPDotFix/} & $S \tOr T$, $\cDistL$, $\cMu$, flat $\cUnfold$, $\cBoth{\cdot}{\cdot}$ & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & \emph{incl.} & \texttt{propext, Quot.sound} \\
+\swatch{pthbg}{pthbd}\;\CoPDot (\cref{sec:layers:paths})
+  & \texttt{CoPDotFix/} & Full \pDOT paths, singletons, \texttt{PathSafe} & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & 13,852 & \texttt{propext, Quot.sound} \\
+\bottomrule
+\end{tabular}
+\vspace{-4pt}
+\end{center}
+\noindent{\footnotesize Mechanized with intrinsically scoped de Bruijn indices (\texttt{BVar s .var}, no Mathlib, \texttt{lake build CoDot CoDotFix CoPDotFix}).}
+\clearpage
