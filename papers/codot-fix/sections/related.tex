@@ -1,74 +1,79 @@
-\section{Design Trade-offs and Related Work}\label{sec:related}
-
-\subsection{Design Space Within Coercion Calculi for \DOT}\label{sec:related:design}
-
-Even within the explicit-coercion approach, three design choices distinguish our
-development from alternative coercion calculi:
-
-\begin{enumerate}[leftmargin=*]
-  \item \emph{Pure view evaluation vs.\ proxy-allocating cast reduction.}
-  Interleaving cast reduction with term reduction and allocating proxy values
-  ($y \mapsto x \coapp k$) on the store breaks static preservation (reducing a lower-bound
-  cast strips $x.A$ from the value's static type), requiring a second runtime typing
-  judgment with store-relative subtyping, proxy representatives, runtime-only term forms,
-  and an administrative simulation proof back to source reduction.
-  Factoring cast evaluation into a standalone, store-preserving evaluator into views
-  avoids all four: there is one static term-typing judgment, no proxy bindings in the
-  store, and unmodified \DOT/\pDOT soundness follows as a direct corollary of cast erasure.
-  \item \emph{Linear coercion lists vs.\ views.}
-  In a small core without intersections ($\tAnd$) or unions ($\tOr$), coercions can be
-  represented as linear snoc-lists $c \cdot e$ whose composition is meta-level append,
-  avoiding both reassociation steps and view data structures.
-  Once intersections ($\formalkw{pair}$/$\formalkw{andL}$/$\formalkw{andR}$) and unions
-  ($\formalkw{inl}$/$\formalkw{inr}$/$\formalkw{case}$/$\cDistL$) are present, coercions
-  branch and distribute over pairs; views ($\kappa \coapp w$ and $\cBoth{w_1}{w_2}$) give
-  the canonical normal forms needed to invert every type head uniformly.
-  \item \emph{Flat/locked linear weights vs.\ non-flat guarded cycles and polynomial ordinals.}
-  Restricting object bound evidence to be \emph{flat} (no structural object coercions in
-  bound evidence) and \emph{locked} (no self-reference in bound evidence) admits a compact
-  linear natural-number weight on a single-member core, at the cost of excluding non-flat
-  structural widenings on type members and self-referential bound evidence.
-  In our four-stage ladder (Appendix~\ref{app:termination}), termination complexity scales
-  strictly with the features present: $\mathbb{N}$ (3 lines) for plain \DOT (\CoDotPlain),
-  $\mathbb{N}^3$ for non-flat guarded cycles with lazy sealing (\CoDOT), and constructive
-  polynomial ordinals below $\omega^\omega$ once $\cDistL$ (view duplication) and
-  multi-step field projection enter (\CoPDot).
-\end{enumerate}
-
-\subsection{Related Work}\label{sec:related:lit}
+\section{Related Work}\label{sec:related}
 
 \rwpar{Syntactic soundness for \DOT and \pDOT}
-\citet{DBLP:conf/oopsla/AminRO14}, \citet{DBLP:conf/birthday/AminGORS16}, and
-\citet{DBLP:conf/oopsla/RompfA16} established the \DOT family and its first mechanized
-soundness proofs; \citet{DBLP:conf/popl/AminR17} gave concise big-step proofs via
-definitional interpreters.
-\citet{DBLP:journals/pacmpl/RapoportKHL17} simplified small-step syntactic soundness via
-tight, precise, and invertible typing, extended to full \pDOT by
-\citet{DBLP:journals/pacmpl/RapoportL19}.
-Our work proves safety for the exact same \pDOT semantics (including \texttt{PathSafe} and
-\texttt{ExtRed}), replacing tight/invertible subtyping with explicit coercions and pure
-view evaluation so guarded cycles, native unions with distributivity, and non-dependent
-unfolding add locally without a global transitivity-elimination proof.
+\citet{DBLP:conf/oopsla/AminRO14} introduced the \DOT family and identified the bad-bounds
+obstacle caused by combining subtyping transitivity with abstract type members.
+\citet{DBLP:conf/birthday/AminGORS16} and \citet{DBLP:conf/oopsla/RompfA16} established
+the first mechanized soundness proofs for WadlerFest \DOT, and
+\citet{DBLP:conf/popl/AminR17} showed how definitional interpreters yield concise
+big-step proofs.
+\citet{DBLP:journals/pacmpl/RapoportKHL17} simplified small-step syntactic soundness by
+introducing tight and invertible subtyping to eliminate transitivity in consistent store
+contexts, and \citet{DBLP:journals/pacmpl/RapoportL19} extended that strategy to full
+\pDOT with multi-step paths, nested literals, and singleton types.
+Our work targets the same \pDOT source semantics (including \texttt{PathSafe} and
+\texttt{ExtRed}), but replaces tight/invertible subtyping and global transitivity
+elimination with explicit coercions and a terminating coercion evaluator.
+Because evaluation cancels type-member coercions locally against concrete store objects,
+it accommodates guarded coinductive subtyping, native unions with distributivity, and
+non-dependent unfolding without restructuring a global tightening proof.
 
 \rwpar{Semantic soundness and step-indexed models}
-Step-indexed logical relations~\cite{DBLP:conf/lics/AhmedAV02} and
-Iris~\cite{DBLP:journals/jfp/JungKJBBD18} yield semantic soundness for guarded \DOT
-(\gDOT~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20}) and interval/recursive
-subtyping~\cite{DBLP:journals/pacmpl/StuckiG21}.
-Our approach is complementary: purely syntactic and constructive (no step-indexing, no
-$\triangleright$ modality, no impredicative semantic model, zero \texttt{Classical.choice}),
-trading Iris's arbitrary contravariant recursion and mutable state for our syntactic
-productivity guard on $\cFix$.
+Step-indexed logical relations~\cite{DBLP:conf/lics/AhmedAV02} and their mechanization in
+Iris~\cite{DBLP:journals/jfp/JungKJBBD18} give a powerful semantic route to \DOT
+soundness.
+\gDOT~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20} proves semantic soundness for a
+guarded \DOT calculus with cyclic type members and higher-kinded features using Iris's
+later modality ($\triangleright$).
+\citet{DBLP:journals/pacmpl/StuckiG21} study subtyping with type-member intervals and
+recursive types semantically.
+Compared to Iris-based semantic proofs, \CoPDot is purely syntactic and constructive: it
+requires no step-indexing, no guarded logic, no impredicative semantic models, and zero
+classical choice.
+The tradeoff is complementary: semantic models in Iris handle arbitrary contravariant
+recursion and mutable state under a later modality, whereas our syntactic productivity
+guard restricts $\cFix$ bodies to constructor- and $\formalkw{boxDown}$-guarded spines.
 
-\rwpar{Explicit coercions and coinductive subtyping}
-Reifying subtyping as coercions goes back to
-\citet{DBLP:journals/iandc/Breazu-TannenCGS91} and \citet{DBLP:conf/icfp/Crary00};
-\SystemFC~\cite{DBLP:conf/tldi/SulzmannCJD07} uses explicit equality coercions in GHC, and
-\citet{martres2023compilation} studies path-dependent evidence in Scala~3 compilation.
-Our $\cFix(\alpha.\, c)$ rule adapts coinductive recursive
-subtyping~\cite{DBLP:journals/toplas/AmadioC93,DBLP:journals/fuin/BrandtH98} to
-path-dependent type members via lazy sealing ($\formalkw{boxDown}$ / $\cSealed$).
-\citet{DBLP:conf/scala/ParreauxBG19} and
-\citet{DBLP:journals/pacmpl/Boruch-GruszeckiWXP22} study unions and GADTs in \DOT-family
-calculi; \CoPDot integrates native unions and left distributivity directly with full \pDOT
-paths, singletons, and guarded cyclic subtyping in one unified constructive proof.
+\rwpar{Explicit coercions and subtyping compilation}
+Interpreting subtyping via explicit coercions dates back to
+\citet{DBLP:journals/iandc/Breazu-TannenCGS91} and \citet{DBLP:conf/icfp/Crary00}.
+\SystemFC~\cite{DBLP:conf/tldi/SulzmannCJD07} uses explicit equality coercions in GHC's
+intermediate language to reconcile GADTs and type families with syntactic progress and
+preservation.
+\citet{martres2023compilation} studies path-dependent types and explicit evidence in the
+compilation of Scala~3.
+Our coercion calculus adapts the \SystemFC discipline from symmetric type equalities to
+directed subtyping with path-dependent type members, union distributivity, and guarded
+coinductive fixed points, while erasing all coercions before execution so runtime
+semantics remain unmodified.
+
+\rwpar{Coinductive subtyping for recursive types}
+\citet{DBLP:journals/toplas/AmadioC93} gave the classic coinductive characterization of
+subtyping on recursive types, and \citet{DBLP:journals/fuin/BrandtH98} axiomatized it via
+a syntactic coinduction rule that resembles our $\cFix(\alpha.\, c)$ coercion.
+We adapt this coinductive presentation to path-dependent type members by making
+type-member introduction lazy ($\formalkw{boxDown}$ / $\cSealed$) and enforcing
+productivity with the three-mode guard and bare-receiver discipline, allowing
+unconditional constructive termination without step-indexing.
+
+\rwpar{Unions, pattern matching, and GADTs in \DOT}
+\citet{DBLP:conf/scala/ParreauxBG19} and \citet{DBLP:journals/pacmpl/Boruch-GruszeckiWXP22}
+investigate GADTs, pattern matching, and union/intersection reasoning in \DOT-family
+calculi.
+Our work contributes native union types ($S \tOr T$) and intersection-over-union
+distributivity ($\cDistL$) integrated directly with full \pDOT paths, singletons, and
+guarded cyclic subtyping in one unified, constructive soundness proof.
+
+\section{Conclusion}\label{sec:conclusion}
+
+We have shown that explicit coercions paired with coercion evaluation provide a purely
+syntactic, constructive proof of type soundness for path-dependent types with cyclic type
+members, native unions, intersection-over-union distributivity, and non-dependent
+recursive unfolding.
+Evaluating coercions against a store oracle replaces tight and invertible subtyping with
+local canonical-forms proofs on views, while literal erasure preserves unmodified \pDOT
+source reduction.
+Coercion evaluation terminates unconditionally and constructively with zero classical
+choice, and the entire 13,851-line Lean~4 mechanization, including proved-sound
+computable runners and kernel-checked execution traces for cyclic modules and flat
+WadlerFest encodings, compiles cleanly on Lean's constructive core.

@@ -1,0 +1,139 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{stmaryrd}
+\usepackage{bcprules}
+\usepackage{commands}
+\usepackage{listings}
+\usepackage{enumitem}
+\setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=3pt plus 1pt minus 1pt, parsep=0pt}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=kwcolor,citecolor=kwcolor,urlcolor=kwcolor]{hyperref}
+\usepackage{cleveref}
+
+\AtBeginDocument{
+\crefname{section}{\S}{\S\S}
+\Crefname{section}{Section}{Sections}
+\Crefformat{section}{Section~#2#1#3}
+\crefformat{section}{#2\S\,#1#3}
+\crefname{subsection}{\S}{\S\S}
+\Crefname{subsection}{Section}{Sections}
+\Crefformat{subsection}{Section~#2#1#3}
+\crefformat{subsection}{#2\S\,#1#3}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\lstdefinelanguage{dotty}{
+  basicstyle=\footnotesize\ttfamily,
+  keywords={val, var, if, then, else, def, match, case, new, type, trait,
+    package, object, class, extends, sealed, override, private, protected,
+    this, final, abstract, opaque, transparent, inline, Any, Nothing},
+  keywordstyle=\bfseries\color{magenta!75!black},
+  sensitive=true,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  commentstyle=\color{green!40!black},
+  stringstyle=\color{green!60!black},
+  morestring=[b]',
+  morestring=[b]",
+  columns=fullflexible,
+}
+\lstset{
+  language=dotty,
+  aboveskip=3pt,
+  belowskip=3pt,
+  xleftmargin=2pt,
+}
+
+\lstnewenvironment{code}[1][]
+  {\lstset{language=dotty,
+    basicstyle=\footnotesize\ttfamily,
+    backgroundcolor=\color{gray!4},
+    frame=trbL, framerule=0.0pt, rulecolor=\color{blue!20!gray!40},
+    rulesep=1.5pt, rulesepcolor=\color{blue!20!gray!40},
+    framesep=0pt,
+    framexleftmargin=5pt, framexrightmargin=1pt,
+    framextopmargin=3pt, framexbottommargin=3pt,
+    xleftmargin=6pt,
+    columns=flexible, keepspaces=true, showstringspaces=false,
+    extendedchars=true, breaklines=false,
+    aboveskip=4pt, belowskip=4pt, #1}}
+  {}
+
+\title{\bfseries Evaluating Subtyping:\\ Direct Coercion Calculi for DOT and pDOT\\[4pt]
+\large Technical Report on \CoDotPlain, \CoDOT, and \CoPDot}
+\author{Oliver Bra\v{c}evac\\[-2pt]{\small EPFL, Lausanne, Switzerland \quad \texttt{oliver.bracevac@epfl.ch}}}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report documents a Lean~4 development of direct coercion calculi for Dependent Object
+Types (\DOT) and full path-dependent \DOT (\pDOT) in \texttt{lean/Coercions/Direct/}.
+Everything stated as a theorem is mechanized without \texttt{sorry}.
+Instead of eliminating transitivity via tight and invertible subtyping, or interleaving
+cast reduction with term reduction via runtime proxy values, we study a single
+coercion-first calculus with explicit casts ($t \coapp c$) and factor cast normalization
+into a standalone, store-preserving evaluator that reduces coerced references on demand
+into immutable \emph{views} of stored values.
+Because the store holds only real objects and functions (never proxies), there is only one
+static term-typing judgment (no subsumption, no runtime-only term forms), canonical forms
+are read directly off the outermost wrapper of a normalized view, and erasing casts
+recovers unmodified \DOT and \pDOT soundness as a direct corollary.
+
+We present the calculus in four incremental layers matching the Lean~4 formalizations:
+(1)~\CoDotPlain, the core coercion calculus for WadlerFest \DOT with 14 coercions, 4 view
+wrappers, and a 3-line linear $\mathbb{N}$ termination proof;
+(2)~\CoDOT, adding guarded cyclic subtyping via $\cFix$, lazy sealing ($\formalkw{boxDown}$ /
+$\cSealed$), bare vs.\ coerced variables, and a three-mode syntactic guard, terminating
+unconditionally in $\mathbb{N}^3$;
+(3)~native union types with left distributivity ($\cDistL$), recursive covariance ($\cMu$),
+and non-dependent unfolding ($\cUnfoldFree$), where view duplication in $\cDistL$ lifts
+termination to constructive polynomial ordinals below $\omega^\omega$; and
+(4)~\CoPDot, extending variables to arbitrary \pDOT paths, nested literals, singleton
+aliases, and lookup safety (\texttt{PathSafe}), with proved-sound computable runners and
+elaboration from all 33 rules of declarative \pDOT.
+All theorems in \CoDOT and \CoPDot depend strictly on \texttt{propext} and
+\texttt{Quot.sound} (zero \texttt{Classical.choice}).
+\end{abstract}
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\clearpage
+
+\input{sections/intro}
+\input{sections/codot}
+\input{sections/cycles}
+\input{sections/unions}
+\input{sections/paths}
+\input{sections/evaluation}
+\input{sections/related}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+\input{sections/termination}
+
+\end{document}

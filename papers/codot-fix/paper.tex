@@ -1,52 +1,35 @@
-\documentclass[10pt,letterpaper]{article}
+\documentclass[acmsmall,screen,review,nonacm]{acmart}
 
-\usepackage[margin=1in]{geometry}
-\usepackage[T1]{fontenc}
-\usepackage[utf8]{inputenc}
-\usepackage{lmodern}
-\usepackage{microtype}
-\usepackage{amsmath,amssymb,amsthm}
+\setcopyright{acmlicensed}
+\copyrightyear{2027}
+\acmYear{2027}
+\acmDOI{XXXXXXX.XXXXXXX}
+
+\acmJournal{PACMPL}
+\acmVolume{11}
+\acmNumber{POPL}
+\acmArticle{1}
+\acmMonth{1}
+
+\citestyle{acmauthoryear}
+
 \usepackage{mathtools}
 \usepackage{stmaryrd}
 \usepackage{bcprules}
 \usepackage{commands}
 \usepackage{listings}
 \usepackage{enumitem}
-\setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=3pt plus 1pt minus 1pt, parsep=0pt}
+\setlist[itemize,enumerate]{topsep=6pt plus 2pt minus 1pt, itemsep=4pt plus 1pt minus 1pt, parsep=0pt}
 \usepackage{booktabs}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
-\usepackage[numbers,sort&compress]{natbib}
-\usepackage[colorlinks=true,linkcolor=kwcolor,citecolor=kwcolor,urlcolor=kwcolor]{hyperref}
-\usepackage{cleveref}
-
-\AtBeginDocument{
-\crefname{section}{\S}{\S\S}
-\Crefname{section}{Section}{Sections}
-\Crefformat{section}{Section~#2#1#3}
-\crefformat{section}{#2\S\,#1#3}
-\crefname{subsection}{\S}{\S\S}
-\Crefname{subsection}{Section}{Sections}
-\Crefformat{subsection}{Section~#2#1#3}
-\crefformat{subsection}{#2\S\,#1#3}
-}
-
-\newtheorem{theorem}{Theorem}[section]
-\newtheorem{lemma}[theorem]{Lemma}
-\newtheorem{proposition}[theorem]{Proposition}
-\newtheorem{corollary}[theorem]{Corollary}
-\theoremstyle{definition}
-\newtheorem{definition}[theorem]{Definition}
-\newtheorem{example}[theorem]{Example}
-\theoremstyle{remark}
-\newtheorem{remark}[theorem]{Remark}
 
 \lstdefinelanguage{dotty}{
   basicstyle=\footnotesize\ttfamily,
   keywords={val, var, if, then, else, def, match, case, new, type, trait,
     package, object, class, extends, sealed, override, private, protected,
     this, final, abstract, opaque, transparent, inline, Any, Nothing},
-  keywordstyle=\bfseries\color{magenta!75!black},
+  keywordstyle=\bfseries\color{magenta!80!black},
   sensitive=true,
   comment=[l]{//},
   morecomment=[s]{/*}{*/},
@@ -58,8 +41,8 @@
 }
 \lstset{
   language=dotty,
-  aboveskip=3pt,
-  belowskip=3pt,
+  aboveskip=2pt,
+  belowskip=2pt,
   xleftmargin=2pt,
 }
 
@@ -75,65 +58,76 @@
     xleftmargin=6pt,
     columns=flexible, keepspaces=true, showstringspaces=false,
     extendedchars=true, breaklines=false,
-    aboveskip=4pt, belowskip=4pt, #1}}
+    aboveskip=3pt, belowskip=1pt, #1}}
   {}
 
-\title{\bfseries Evaluating Subtyping:\\ Direct Coercion Calculi for DOT and pDOT\\[4pt]
-\large Technical Report on \CoDotPlain, \CoDOT, and \CoPDot}
-\author{Oliver Bra\v{c}evac\\[-2pt]{\small EPFL, Lausanne, Switzerland \quad \texttt{oliver.bracevac@epfl.ch}}}
-\date{}
+\usepackage{cleveref}
+\AtBeginDocument{
+\crefname{section}{\S}{\S\S}
+\Crefname{section}{Section}{Sections}
+\Crefformat{section}{Section~#2#1#3}
+\crefformat{section}{#2\S\,#1#3}
+\crefname{subsection}{\S}{\S\S}
+\Crefname{subsection}{Section}{Sections}
+\Crefformat{subsection}{Section~#2#1#3}
+\crefformat{subsection}{#2\S\,#1#3}
+}
 
 \begin{document}
 
-\maketitle
+\title{Evaluating Subtyping: Constructive Type Soundness for Path-Dependent Types with Cycles and Unions}
+
+\author{Oliver Bra\v{c}evac}
+\email{oliver.bracevac@epfl.ch}
+\affiliation{
+  \institution{EPFL}
+  \city{Lausanne}
+  \country{Switzerland}
+}
 
 \begin{abstract}
-This report documents a Lean~4 development of direct coercion calculi for Dependent Object
-Types (\DOT) and full path-dependent \DOT (\pDOT) in \texttt{lean/Coercions/Direct/}.
-Everything stated as a theorem is mechanized without \texttt{sorry}.
-Instead of eliminating transitivity via tight and invertible subtyping, or interleaving
-cast reduction with term reduction via runtime proxy values, we study a single
-coercion-first calculus with explicit casts ($t \coapp c$) and factor cast normalization
-into a standalone, store-preserving evaluator that reduces coerced references on demand
-into immutable \emph{views} of stored values.
-Because the store holds only real objects and functions (never proxies), there is only one
-static term-typing judgment (no subsumption, no runtime-only term forms), canonical forms
-are read directly off the outermost wrapper of a normalized view, and erasing casts
-recovers unmodified \DOT and \pDOT soundness as a direct corollary.
+Type soundness proofs for Dependent Object Types (\DOT) and its path-dependent extension (\pDOT)
+are notoriously delicate because subtyping combines transitivity with abstract type members
+whose bounds may be inconsistent in dead code, cyclic across recursive modules, or aliased
+through singleton paths.
+Existing syntactic proofs rely on pushing transitivity out of derivations through tight and
+invertible subtyping, a strategy that resists coinductive cycles and native union types with
+distributivity.
+Semantic proofs in Iris accommodate cycles and richer features, at the cost of step-indexing,
+guarded modalities, and impredicative models.
 
-We present the calculus in four incremental layers matching the Lean~4 formalizations:
-(1)~\CoDotPlain, the core coercion calculus for WadlerFest \DOT with 14 coercions, 4 view
-wrappers, and a 3-line linear $\mathbb{N}$ termination proof;
-(2)~\CoDOT, adding guarded cyclic subtyping via $\cFix$, lazy sealing ($\formalkw{boxDown}$ /
-$\cSealed$), bare vs.\ coerced variables, and a three-mode syntactic guard, terminating
-unconditionally in $\mathbb{N}^3$;
-(3)~native union types with left distributivity ($\cDistL$), recursive covariance ($\cMu$),
-and non-dependent unfolding ($\cUnfoldFree$), where view duplication in $\cDistL$ lifts
-termination to constructive polynomial ordinals below $\omega^\omega$; and
-(4)~\CoPDot, extending variables to arbitrary \pDOT paths, nested literals, singleton
-aliases, and lookup safety (\texttt{PathSafe}), with proved-sound computable runners and
-elaboration from all 33 rules of declarative \pDOT.
-All theorems in \CoDOT and \CoPDot depend strictly on \texttt{propext} and
-\texttt{Quot.sound} (zero \texttt{Classical.choice}).
+We present a third, purely syntactic and constructive approach based on \emph{explicit
+coercions} and \emph{coercion evaluation}.
+Source subtyping derivations elaborate into coercion terms that erase completely before
+execution; soundness is established by evaluating coercions against a store oracle into
+canonical views.
+On concrete store values, type-member introductions and eliminations cancel directly, making
+transitivity benign without a separate tight-subtyping phase.
+The same evaluator handles guarded coinductive subtyping (via sealed views and a three-mode
+productivity guard), native unions with intersection-over-union distributivity, non-dependent
+recursive unfolding for flat module export, and full \pDOT paths and singleton types.
+Coercion evaluation terminates unconditionally and constructively without typing assumptions.
+The entire development, including both the variable-based core (\CoDOT) and full path-dependent
+calculus (\CoPDot), is mechanized in Lean~4 using zero classical choice, zero \texttt{sorry},
+and proved-sound computable runners that kernel-check concrete reduction traces.
 \end{abstract}
 
-\setcounter{tocdepth}{1}
-\tableofcontents
-\clearpage
+\maketitle
 
 \input{sections/intro}
-\input{sections/codot}
-\input{sections/cycles}
-\input{sections/unions}
+\input{sections/overview}
+\input{sections/core}
 \input{sections/paths}
 \input{sections/evaluation}
 \input{sections/related}
 
-\bibliographystyle{plainnat}
+\bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
 
 \clearpage
 \appendix
+\input{sections/appendix_rules}
+\clearpage
 \input{sections/termination}
 
 \end{document}

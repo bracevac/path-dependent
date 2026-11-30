@@ -2,7 +2,9 @@
 
 Write-ups, tutorials, and slides explaining the calculi and proofs in [`lean/`](../lean/README.md).
 
-- **[`codot-fix/`](codot-fix/)** — *Direct coercion evaluation for DOT and pDOT* (`CoDotFix` and `CoPDotFix`: views, guarded cyclic subtyping, native union types, constructive termination).
+- **[`codot-report/`](codot-report/)** — *Technical Report on `CoDot`, `CoDOT-Fix`, and `CoPDot-Fix`* (coercion-first, inline-rule presentation with worked traces and constructive termination).
+  → Code: [`lean/Coercions/Direct/`](../lean/Coercions/Direct/README.md) · Build: `make -C papers/codot-report`
+- **[`codot-fix/`](codot-fix/)** — *Direct coercion evaluation for DOT and pDOT* (original conference-style `acmart` paper draft covering `CoDotFix` and `CoPDotFix`).
   → Code: [`lean/Coercions/Direct/`](../lean/Coercions/Direct/README.md) · Build: `make -C papers/codot-fix`
 - **[`fcdot/`](fcdot/)** — *Tutorial on DOT-MNF → FCdot*: compiling DOT into an explicit-evidence System FC-style calculus, aimed at readers who know System F but not DOT.
   → Code: [`lean/Coercions/FC/`](../lean/Coercions/FC/README.md) · Build: `make -C papers/fcdot`

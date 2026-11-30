@@ -10,6 +10,6 @@ The three developments build on each other:
 2. **[`CoDotFix/`](CoDotFix/README.md)** — **Guarded cyclic subtyping + constructive termination.** Adds productive recursive coercions (`fix`) and lazy lower-bound sealing (`boxDown`) to support both guarded and unguarded cyclic abstract type members (`BoolModule`, `Figure2`, `Option`, `List`), with unconditional constructive termination (zero `Classical.choice`) and a proved-sound computable runner.
 3. **[`CoPDotFix/`](CoPDotFix/README.md)** — **Full pDOT + cycles + native union types.** Scales `CoDotFix` to all 33 rules of pDOT (multi-step paths, nested literals, singleton aliases, `PathSafe`) plus guarded cycles, native union types with distributivity (`distL`), non-dependent unfolding (`unfoldFree`), and kernel-checked execution traces.
 
-**Report:** [`papers/codot-fix/`](../../../papers/codot-fix/) (covers `CoDotFix` and `CoPDotFix`).
+**Write-ups:** [`papers/codot-report/`](../../../papers/codot-report/) (coercion-first technical report covering `CoDot`, `CoDotFix`, and `CoPDotFix`) and [`papers/codot-fix/`](../../../papers/codot-fix/) (original `acmart` paper draft).
 
 **Build:** `lake build CoDot CoDotFix CoPDotFix`

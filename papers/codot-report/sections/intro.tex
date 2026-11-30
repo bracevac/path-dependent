@@ -1,0 +1,137 @@
+\section{Motivation and Overview}\label{sec:intro}
+
+In Dependent Object Types (\DOT)~\cite{DBLP:conf/birthday/AminGORS16,DBLP:conf/oopsla/RompfA16}
+and path-dependent \DOT (\pDOT)~\cite{DBLP:journals/pacmpl/RapoportL19}, subtyping is
+transitive and types include abstract type members $\tTyp{A}{S}{U}$ selected via
+$x.A$ (or $p.A$).
+Inside a function whose parameter assumes bad bounds such as
+$x : \tTyp{A}{\tTop}{\tBot}$, transitivity derives $\tTop \sub x.A \sub \tBot$, so any
+type becomes a subtype of any other type.
+Soundness still holds because no allocated runtime object can satisfy contradictory
+bounds: every concrete object defines each type member with an exact alias
+$\{A = T\} : \tTyp{A}{T}{T}$.
+The difficulty of a soundness proof is extracting that fact from an arbitrary subtyping
+derivation.
+
+Standard syntactic proofs~\cite{DBLP:journals/pacmpl/RapoportKHL17,DBLP:journals/pacmpl/RapoportL19}
+introduce auxiliary \emph{tight}, \emph{precise}, and \emph{invertible} judgments to push
+transitivity out of derivations in inert store contexts.
+That works for plain \DOT and \pDOT, but every new subtyping feature (coinductive cycles,
+native union types, intersection-over-union distributivity) has to be threaded through the
+global tightening proof.
+Semantic proofs in Iris~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20} handle cycles via
+step-indexing and a later modality ($\triangleright$), at the cost of a full
+separation-logic model.
+
+\paragraph{Coercions evaluated purely into views.}
+Rather than eliminating transitivity globally, we replace subtyping with explicit
+\emph{coercions} $c : S \sub T$ attached directly to terms via casts ($t \coapp c$):
+transitivity becomes sequential composition $c \coseq d$, and type-member selection
+becomes explicit coercions $\cDown{x}{A}$ and $\cUp{x}{A}$.
+When $\cUp{x}{A}$ meets $\cDown{x}{A}$ on a concrete store object $x$, they cancel locally
+against $x$'s exact definition, so bad bounds under binders never affect closed runtime
+values.
+
+There are two ways to run coercions:
+\begin{itemize}[leftmargin=*]
+  \item \emph{Interleaved with term reduction (proxy store):} casts step inside terms and
+  allocate proxy values ($y \mapsto x \coapp k$) on the store.
+  Because reducing a lower-bound cast strips $x.A$ from a value's static type, static
+  preservation fails, requiring a second runtime typing judgment with store-relative
+  subtyping, proxy representatives, and runtime-only term forms.
+  \item \emph{Pure evaluation into views (this report):} casts stay attached to
+  references and are normalized on demand at eliminations (application and selection) by a
+  standalone, store-preserving evaluator into immutable \emph{views}.
+  The store holds only real objects and functions (never proxies), one static typing
+  judgment suffices for both compile time and run time, and canonical forms are read
+  directly off the outermost wrapper of a view.
+\end{itemize}
+
+\begin{center}
+\definecolor{rmboxbg}{RGB}{247, 249, 253}
+\definecolor{rmevalbg}{RGB}{244, 248, 246}
+\definecolor{rmsrcbg}{RGB}{252, 248, 248}
+\definecolor{rmsound}{RGB}{165, 36, 68}
+\definecolor{rmeval}{RGB}{28, 104, 82}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >=Stealth,
+  calcbox/.style={
+    rectangle, rounded corners=4pt, draw=kwcolor!70!black, line width=0.7pt,
+    fill=rmboxbg, align=center, inner sep=6pt
+  },
+  evalbox/.style={
+    calcbox, draw=rmeval!75!black, fill=rmevalbg
+  },
+  safebox/.style={
+    calcbox, draw=rmsound!70!black, fill=rmsrcbg
+  },
+  arr/.style={->, line width=1.0pt, draw=kwcolor},
+  evalarr/.style={->, line width=1.0pt, draw=rmeval},
+  corarr/.style={->, dashed, line width=0.85pt, draw=gray!60!black},
+  alabel/.style={font=\scriptsize, align=center, inner sep=2pt}
+]
+
+\node[calcbox, text width=4.4cm, minimum height=58pt] (calc) {
+  \textbf{\sffamily Coercion Calculus}\\[2pt]
+  \CoDotPlain (\cref{sec:codot}) $\to$ \CoDOT (\cref{sec:cycles})\\
+  $\to$ \CoPDot (\cref{sec:unions,sec:paths})\\[2pt]
+  \emph{One syntax ($t \coapp c$), one static $\Gamma \vdash t : T$}
+};
+
+\node[evalbox, text width=4.8cm, minimum height=58pt, right=0.85cm of calc] (eval) {
+  \textbf{\sffamily Pure View Evaluator}\\[2pt]
+  $D \vdash e \steps \eRet{w}$ (no store allocation)\\
+  Termination: $\mathbb{N} \to \mathbb{N}^3 \to \omega^\omega{\times}\omega^\omega{\times}\omega$\\
+  Canonical views \& alias confluence
+};
+
+\node[safebox, text width=4.2cm, minimum height=58pt, right=0.85cm of eval] (safe) {
+  \textbf{\sffamily Direct Type Safety}\\[2pt]
+  Store holds bare values only\\
+  Preservation + Progress\\
+  \emph{Zero proxies, zero inertness}
+};
+
+\node[rectangle, rounded corners=3pt, draw=gray!55, dashed, fill=gray!4,
+      font=\scriptsize, align=center, inner sep=4pt, text width=12.6cm,
+      below=0.55cm of eval] (cor) {
+  \textbf{Corollary (Declarative \DOT / \pDOT Soundness):}
+  Every declarative \DOT or \pDOT derivation elaborates into the calculus by inserting casts,
+  and erasing casts ($\erase{t}$) recovers unmodified \DOT / \pDOT reduction 1-to-1
+  (Corollaries~\ref{cor:codot-dot} and~\ref{cor:copdot-pdot}).
+};
+
+\draw[evalarr] (calc.east) -- (eval.west);
+\draw[arr, draw=rmsound] (eval.east) -- (safe.west);
+\draw[corarr] (safe.south) -- (safe.south |- cor.north);
+
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Overview of the Lean~4 developments.}
+We present the coercion calculus itself as the primary object of study in four incremental
+layers under \texttt{lean/Coercions/Direct/} (built via
+\texttt{lake build CoDot CoDotFix CoPDotFix}, no Mathlib); declarative \DOT and \pDOT
+soundness follow as short corollaries of cast erasure at the end of \cref{sec:codot,sec:paths}.
+
+\begin{center}
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llllrl@{}}
+\toprule
+\textbf{Section} & \textbf{Directory} & \textbf{What is added} & \textbf{Termination} & \textbf{LOC} & \textbf{Axioms} \\
+\midrule
+\cref{sec:codot}  & \texttt{CoDot/}     & Core \DOT coercions \& views & $\mathbb{N}$ (3 lines) & 2,934 & \texttt{propext, Quot.sound, choice} \\
+\cref{sec:cycles} & \texttt{CoDotFix/}  & $\cFix$, $\formalkw{boxDown}$/$\cSealed$, 3-mode guard & $\mathbb{N}^3$ & 7,118 & \texttt{propext, Quot.sound} \\
+\cref{sec:unions} & \texttt{CoPDotFix/} & Unions ($S \tOr T$), $\cDistL$, $\cMu$, $\cUnfoldFree$ & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & \emph{incl.} & \texttt{propext, Quot.sound} \\
+\cref{sec:paths}  & \texttt{CoPDotFix/} & Full \pDOT paths, singletons, \texttt{PathSafe} & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & 13,852 & \texttt{propext, Quot.sound} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Every section gives its rules inline, works through a concrete coercion trace, sketches
+the proof ideas, and closes with \emph{what is proved} and \emph{what is not}.
+All syntax uses intrinsically scoped de Bruijn indices (\texttt{BVar s .var} over
+\texttt{s : Sig}), avoiding freshness side conditions.

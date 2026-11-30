@@ -52,11 +52,11 @@
   \setlength{\fboxrule}{0.35pt}%
   \fcolorbox{judgline}{judgbg}{\color{black}$\mathstrut#1$}}}
 \newcommand{\judgheader}[3][]{%
-  \par\addvspace{0.75em}%
+  \par\addvspace{0.9em}%
   \noindent\judgtitle{#2}%
   \if\relax\detokenize{#1}\relax\else\quad #1\fi
-  \hfill{\setlength{\fboxsep}{2.5pt}\judgbox{#3}}\par
-  \nobreak\addvspace{0.4em}%
+  \hfill{\setlength{\fboxsep}{3pt}\judgbox{#3}}\par
+  \nobreak\addvspace{0.55em}%
 }
 
 \newcommand{\rwpar}[1]{\par\addvspace{0.3\baselineskip}%
@@ -66,7 +66,6 @@
 \newcommand{\pDOT}{\textsf{pDOT}\xspace}
 \newcommand{\gDOT}{\textsf{gDOT}\xspace}
 \newcommand{\SystemFC}{\textsf{System F}\ensuremath{_\textsf{C}}\xspace}
-\newcommand{\CoDotPlain}{\textsf{CoDot}\xspace}
 \newcommand{\CoDOT}{\textsf{CoDOT-Fix}\xspace}
 \newcommand{\CoPDot}{\textsf{CoPDot-Fix}\xspace}
 

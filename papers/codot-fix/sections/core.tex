@@ -1,0 +1,573 @@
+\section{The Variable-Based Core Calculus: \CoDOT}\label{sec:core}
+
+To show how explicit coercions and coercion evaluation establish type soundness without
+the bookkeeping of multi-step field paths and singleton aliases, we first formalize
+\CoDOT: the variable-based core calculus with guarded coinductive subtyping, union types
+with distributivity, and non-dependent recursive unfolding.
+\Cref{sec:paths} then lifts both the source calculus and the coercion proof to full \pDOT
+paths and singletons.
+
+\subsection{Source Language and Operational Semantics}\label{sec:core:source}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Source Syntax}{t, v, ds, T, \sigma}
+\[
+\begin{array}{@{}l@{\;\;}c@{\;\;}l@{\quad}l@{}}
+  t, u & ::= & x \mid v \mid x\,y \mid x.a \mid \formalkw{let}\,x = t\,\formalkw{in}\,u
+             & \text{(terms in ANF)} \\
+  v    & ::= & \nu(z)\,ds \mid \vLam{x}{S}{t}
+             & \text{(values)} \\
+  ds   & ::= & \{A = T\} \mid \{a = t\} \mid ds_1 \tAnd ds_2
+             & \text{(object definitions)} \\
+  S, T, U & ::= & \tTop \mid \tBot \mid \tTyp{A}{S}{U} \mid \tFld{a}{T} \mid \tAll{x}{S}{T}
+             & \text{(types)} \\
+       & \mid & \tMu{z}{T} \mid S \tAnd T \mid S \tOr T \mid x.A
+             & \\
+  \sigma & ::= & \emptyset \mid \sigma, x \mapsto v
+             & \text{(stores)}
+\end{array}
+\]
+
+\judgheader{Small-Step Source Reduction}{\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
+\begin{mathpar}
+  \infrule[E-App]
+    {\sigma(x) = \vLam{z}{S}{t}}
+    {\langle \sigma, x\,y \rangle \step \langle \sigma, t[y/z] \rangle}
+  \and
+  \infrule[E-Sel]
+    {\sigma(x) = \nu(z)\,ds \and (a = t) \in ds}
+    {\langle \sigma, x.a \rangle \step \langle \sigma, t[x/z] \rangle}
+  \and
+  \infrule[E-LetVal]
+    {x \notin \text{dom}(\sigma)}
+    {\langle \sigma, \formalkw{let}\,x = v\,\formalkw{in}\,u \rangle \step \langle (\sigma, x \mapsto v), u \rangle}
+  \and
+  \infrule[E-LetVar]
+    {}
+    {\langle \sigma, \formalkw{let}\,x = y\,\formalkw{in}\,u \rangle \step \langle \sigma, u[y/x] \rangle}
+  \and
+  \infrule[E-LetCtx]
+    {\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
+    {\langle \sigma, \formalkw{let}\,x = t\,\formalkw{in}\,u \rangle \step \langle \sigma', \formalkw{let}\,x = t'\,\formalkw{in}\,u \rangle}
+\end{mathpar}
+\caption{Source syntax and small-step operational semantics of \CoDOT (WadlerFest \DOT
+in monadic normal form extended with binary union types $S \tOr T$). Normal forms are
+values $v$ and store references $x$. Coercions never appear in source terms.}
+\label{fig:codot-source}
+\end{figure}
+
+\Cref{fig:codot-source} defines the source language and its small-step operational
+semantics.
+Terms are in monadic normal form (ANF), matching WadlerFest
+\DOT~\cite{DBLP:conf/birthday/AminGORS16}: applications $x\,y$ and field selections $x.a$
+operate on variables, and $\formalkw{let}\,x = t\,\formalkw{in}\,u$ sequences evaluation.
+Values are object literals $\nu(z)\,ds$ (binding self-variable $z$ across disjoint type
+definitions $\{A = T\}$ and field definitions $\{a = t\}$) and lambdas $\vLam{x}{S}{t}$.
+Reduction is completely standard: \textsc{E-LetVal} allocates a value in the store
+$\sigma$, \textsc{E-LetVar} substitutes a variable, \textsc{E-App} $\beta$-reduces a
+stored lambda, and \textsc{E-Sel} opens a stored field with its receiver $x$.
+Types extend \DOT with binary unions $S \tOr T$.
+
+\subsection{The Coercion Calculus: Terms with Explicit Casts}\label{sec:core:typing}
+
+Rather than proving soundness directly on implicit subtyping, we elaborate source typing
+derivations into a coercion calculus whose terms apply explicit coercion casts
+($\coapp c$) wherever subtyping is used, with \emph{no subsumption rule}.
+\Cref{fig:codot-syntax} defines cast-bearing terms $a$, literal erasure $\erase{a} = t$,
+and term typing; \cref{fig:codot-co-syntax,fig:codot-co-typing} define coercion terms,
+contexts, and the non-standard coercion typing rules.
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Cast-Bearing Terms and Literal Erasure}{a, v_a \quad \erase{a} = t}
+\[
+\begin{array}{@{}l@{\;\;}c@{\;\;}l@{\qquad}l@{\;=\;}l@{}}
+  a, b & ::= & x \coapp c \mid v_a \coapp (z.\, c) \mid (x \coapp c)\,(y \coapp d)
+             & \erase{x \coapp c} & x \\
+       & \mid & (x \coapp c).a \mid \formalkw{let}\,x = a\,\formalkw{in}\,b \mid a \coapp c
+             & \erase{v_a \coapp (z.\, c)} & \erase{v_a} \\
+  v_a  & ::= & \nu(z)\,ds_a \mid \vLam{x}{S}{a}
+             & \erase{(x \coapp c)\,(y \coapp d)} & x\,y \\
+       &     &
+             & \erase{(x \coapp c).a} & x.a \\
+       &     &
+             & \erase{a \coapp c} & \erase{a}
+\end{array}
+\]
+
+\judgheader{Cast-Bearing Term Typing}{\Gamma \vdash a : T}
+\begin{mathpar}
+  \infrule[T-Ref]
+    {\Gamma \vdash_x c : \Gamma(x) \sub T}
+    {\Gamma \vdash x \coapp c : T}
+  \and
+  \infrule[T-Val]
+    {\Gamma \vdash v_a : P \and \Gamma, z :^{\bare} P \vdash_z c : P \sub T}
+    {\Gamma \vdash v_a \coapp (z.\, c) : T}
+  \\
+  \infrule[T-App]
+    {\Gamma \vdash_x c : \Gamma(x) \sub \tAll{z}{S}{T} \and
+     \Gamma \vdash_y d : \Gamma(y) \sub S}
+    {\Gamma \vdash (x \coapp c)\,(y \coapp d) : T[y/z]}
+  \and
+  \infrule[T-Sel]
+    {\Gamma \vdash_x c : \Gamma(x) \sub \tFld{a}{T}}
+    {\Gamma \vdash (x \coapp c).a : T}
+  \\
+  \infrule[T-Let]
+    {\Gamma \vdash a : T \and \Gamma, x :^{\coerced} T \vdash b : U}
+    {\Gamma \vdash \formalkw{let}\,x = a\,\formalkw{in}\,b : U}
+  \and
+  \infrule[T-Cast]
+    {\Gamma \vdash a : S \and \Gamma \vdash c : S \sub T}
+    {\Gamma \vdash a \coapp c : T}
+\end{mathpar}
+\caption{Cast-bearing terms, literal erasure $\erase{\cdot}$ (descending structurally
+through $\formalkw{let}$, lambdas, and definitions), and term typing for \CoDOT. Value
+typing $\Gamma \vdash v_a : P$ is standard (\textsc{T-Lam} binds $x :^{\coerced} S$;
+\textsc{T-Obj} binds $z :^{\bare} \tMu{z}{T}$ with exact type members
+$\{A = T\} : \tTyp{A}{T}{T}$ and disjoint labels).}
+\label{fig:codot-syntax}
+\end{figure}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Coercion Terms and Contexts}{c, d \quad \Gamma \quad \Phi}
+\[
+\begin{array}{@{}l@{\;\;}c@{\;\;}l@{\quad}l@{}}
+  c, d & ::= & \cId \mid \cTop \mid \cBot \mid c \coseq d
+             \mid \cAndL{c} \mid \cAndR{c} \mid \cPair{c}{d}
+             & \text{(structural \& intersections)} \\
+       & \mid & \cInl{c} \mid \cInr{c} \mid \cCase{c}{d} \mid \cDistL
+             & \text{(unions \& distributivity)} \\
+       & \mid & \cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d} \mid \cMu(c)
+             & \text{(members \& binders)} \\
+       & \mid & \cUnfold \mid \cUnfoldFree \mid \cFold
+             & \text{(recursive unfolding/folding)} \\
+       & \mid & \cUp{x}{A} \mid \cDown{x}{A} \mid \cBoxDown{x}{A}{c}
+             \mid \alpha \mid \cFix(\alpha.\, c)
+             & \text{(selections \& recursion)} \\[5pt]
+  \Gamma & ::= & \emptyset \mid \Gamma, x :^{\beta} T \quad (\beta \in \{\bare, \coerced\})
+             & \text{(term contexts)} \\
+  \Phi & ::= & \emptyset \mid \Phi, \alpha :_o S \sub T \quad (o \in \{x, \cdot\})
+             & \text{(coercion assumptions)}
+\end{array}
+\]
+\caption{Coercion proof terms and typing contexts for \CoDOT. For clarity, $\cUp{x}{A}$,
+$\cDown{x}{A}$, and $\cBoxDown{x}{A}{c}$ omit the explicit receiver witness
+$k : \Gamma(x) \sub \tTyp{A}{S}{T}$ carried in the Lean mechanization
+(Appendix~\ref{app:rules}).}
+\label{fig:codot-co-syntax}
+\end{figure}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Core Coercion Typing Rules (selected)}{\Gamma; \Phi \vdash_o c : S \sub T}
+\begin{mathpar}
+  \infrule[Co-Unfold]{}{\Gamma; \Phi \vdash_x \cUnfold : \tMu{z}{T} \sub T[x/z]}
+  \and
+  \infrule[Co-DistL]
+    {}
+    {\Gamma; \Phi \vdash_o \cDistL : (S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)}
+  \\
+  \infrule[Co-UnfoldFree]
+    {z \notin \text{fv}(T)}
+    {\Gamma; \Phi \vdash_o \cUnfoldFree : \tMu{z}{T} \sub T}
+  \and
+  \infrule[Co-Mu]
+    {\Gamma, z :^{\coerced} \tTop; \Phi \vdash c : S \sub T \and z \text{ not a receiver in } c}
+    {\Gamma; \Phi \vdash_o \cMu(c) : \tMu{z}{S} \sub \tMu{z}{T}}
+  \\
+  \infrule[Co-Inl]
+    {\Gamma; \Phi \vdash_o c : S \sub T}
+    {\Gamma; \Phi \vdash_o \cInl{c} : S \sub T \tOr U}
+  \and
+  \infrule[Co-Case]
+    {\Gamma; \Phi \vdash_o c : S_1 \sub T \and \Gamma; \Phi \vdash_o d : S_2 \sub T}
+    {\Gamma; \Phi \vdash_o \cCase{c}{d} : S_1 \tOr S_2 \sub T}
+  \\
+  \infrule[Co-Seq]
+    {\Gamma; \Phi \vdash_o c : S \sub T \and \Gamma; \Phi \vdash_o d : T \sub U}
+    {\Gamma; \Phi \vdash_o c \coseq d : S \sub U}
+  \and
+  \infrule[Co-Up]
+    {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T}}
+    {\Gamma; \Phi \vdash_o \cUp{x}{A} : x.A \sub T}
+  \\
+  \infrule[Co-Down]
+    {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T}}
+    {\Gamma; \Phi \vdash_o \cDown{x}{A} : S \sub x.A}
+  \and
+  \infrule[Co-BoxDown]
+    {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T} \and \Gamma; \Phi \vdash_o c : S' \sub S}
+    {\Gamma; \Phi \vdash_o \cBoxDown{x}{A}{c} : S' \sub x.A}
+  \\
+  \infrule[Co-CVar]
+    {(\alpha :_{o'} S \sub T) \in \Phi \and o' \sqsubseteq o}
+    {\Gamma; \Phi \vdash_o \alpha : S \sub T}
+  \and
+  \infrule[Co-Fix]
+    {\text{guarded}_{\Gamma}(c) \and \Gamma; \Phi, \alpha :_{o'} S \sub T \vdash_{o'} c : S \sub T \and o' \sqsubseteq o}
+    {\Gamma; \Phi \vdash_o \cFix(\alpha.\, c) : S \sub T}
+\end{mathpar}
+\caption{Non-standard coercion typing rules of \CoDOT. Here $o \in \{x, \cdot\}$ is an
+optional subject variable (omitted when $o = \cdot$), and $o' \sqsubseteq o$ holds when
+$o' = \cdot$ or $o' = o$. Standard lattice and structural rules appear in
+Appendix~\ref{app:rules}.}
+\label{fig:codot-co-typing}
+\end{figure}
+
+Deleting all casts from a cast-bearing term $a$ recovers a plain source term
+$\erase{a} = t$ of \cref{fig:codot-source}.
+Conversely, let $\Gamma \vdash_{\text{src}} t : T$ denote standard WadlerFest \DOT source
+typing~\cite{DBLP:conf/birthday/AminGORS16} on plain terms $t$ (with implicit
+subsumption, recursive introduction/elimination, and intersection introduction on
+variables), extended with union types, left distributivity, non-dependent unfolding,
+guarded cyclic subtyping, and self-bound object packaging.
+Source derivations connect to cast-bearing terms by a purely syntactic elaboration that
+inserts casts without altering the underlying term:
+
+\begin{theorem}[Source Elaboration and Literal Erasure]\label{thm:codot-elab}
+If $\Gamma \vdash_{\text{src}} t : T$, then there exists a cast-bearing term $a$ such
+that $\Gamma \vdash a : T$ and $\erase{a} = t$.
+\end{theorem}
+
+\noindent
+Elaboration proceeds by structural induction on $\Gamma \vdash_{\text{src}} t : T$:
+\begin{itemize}[leftmargin=*]
+  \item A variable typing $x : T$ (using recursive folding/unfolding, intersection
+  introduction, or subsumption) elaborates to $x \coapp c$ for the witnessing coercion
+  $c : \Gamma(x) \sub T$.
+  \item An application $x\,y$ elaborates to $(x \coapp c)\,(y \coapp d)$, and a field
+  selection $x.a$ elaborates to $(x \coapp c).a$.
+  \item A value $v$ elaborates to $v_a \coapp (z.\, \cId)$ (or $v_a \coapp (z.\, c)$ under
+  self-bound object packaging), and subsumption on a general term $t$ elaborates to
+  $a \coapp c$.
+\end{itemize}
+Because every clause only attaches coercions, literal erasure immediately satisfies
+$\erase{a} = t$.
+
+Three design features of \cref{fig:codot-syntax,fig:codot-co-syntax,fig:codot-co-typing}
+carry the weight of the calculus:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Self-bound value casts (\textsc{T-Val}).}
+  A cast value $v_a \coapp (z.\, c)$ types $v_a$ at its precise value type $P$
+  ($\tMu{z}{T}$ or $\tAll{x}{S}{U}$) and coerces it via $c : P \sub T$ under a fresh
+  \emph{bare} self-binding $z :^{\bare} P$ at subject $z$.
+  This allows a module literal to package itself at an abstract public interface using
+  $\cUnfold$, $\cFix$, and $\formalkw{boxDown}$ on its own bare self $z$.
+  Store entries and object self-variables are marked bare ($\bare$), while lambda and
+  $\formalkw{let}$ parameters are marked coerced ($\coerced$).
+  \item \emph{Optional subject $o \in \{x, \cdot\}$.}
+  Coercion typing $\Gamma; \Phi \vdash_o c : S \sub T$ writes $\vdash_x$ when coercing a
+  specific variable $x$ (enabling dependent \textsc{Co-Unfold} and \textsc{Co-Fold}) and
+  omits the subscript when $o = \cdot$ (subject-free coercions such as \textsc{T-Cast} or
+  the body of \textsc{Co-Mu}).
+  A subject-free assumption $\alpha :_{\cdot} S \sub T$ may be used at any subject
+  ($o' \sqsubseteq o$).
+  \item \emph{Unrestricted transitivity and non-dependent unfolding.}
+  There is only one subtyping judgment: \textsc{Co-Seq} and
+  \textsc{Co-Up}/\textsc{Co-Down} are unrestricted everywhere.
+  Unlike \textsc{Co-Unfold}, \textsc{Co-UnfoldFree} drops a non-dependent $\mu$-binder
+  ($z \notin \text{fv}(T)$) at any subject, while \textsc{Co-Mu} lifts a coercion under
+  $\mu$ provided $c$ does not use $z$ as a type-member receiver.
+\end{enumerate}
+
+\subsection{Guarded Recursion and Productivity}\label{sec:core:guards}
+
+Rule \textsc{Co-Fix} allows a coercion $c$ to assume itself under $\alpha$, provided $c$
+passes the syntactic productivity guard $\text{guarded}_{\Gamma}(c)$.
+Three failure modes must be excluded:
+\begin{itemize}[leftmargin=*]
+  \item \emph{Direct loops} such as $\cFix(\alpha.\, \alpha)$, which unfold without
+  producing any constructor.
+  \item \emph{Construct-then-eliminate loops} such as
+  $\cFix(\alpha.\, \cPair{\alpha}{\cId} \coseq \cAndL{\cId})$, which wrap $\alpha$ in a
+  constructor only to project it back out immediately.
+  \item \emph{Coerced-receiver smuggling}, where a $\cFix$ body uses $\formalkw{down}$ or
+  $\formalkw{boxDown}$ on a coerced variable $x :^{\coerced} \tTyp{A}{L}{U}$: at runtime,
+  $x$ might carry a $\cTyp{A}{c'}{d'}$ wrapper hiding another unguarded $\cFix$.
+\end{itemize}
+We exclude all three with three syntactic modes (Table~\ref{tab:codot-guards} in
+Appendix~\ref{app:rules} gives the full boolean truth table):
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Spine mode} (the direct body of $\cFix$) forbids $\alpha$ and forbids all
+  eliminators ($\formalkw{andL}$, $\formalkw{andR}$, $\formalkw{case}$, $\cDistL$,
+  $\formalkw{typ}$, $\formalkw{up}$).
+  Crossing a view-producing constructor ($\formalkw{pair}$, $\formalkw{inl}$,
+  $\formalkw{inr}$, $\formalkw{fld}$) or a $\formalkw{boxDown}$ switches into pair mode;
+  crossing $\formalkw{all}$ (whose body never runs during coercion evaluation) switches
+  into valid mode.
+  \item \emph{Pair mode} permits $\alpha$, while continuing to forbid all eliminators so
+  a suspended coercion can never undo an outer constructor.
+  \item \emph{Valid mode} permits all coercions, checking any nested $\cFix$ in spine
+  mode.
+  \item \emph{Pure bare witnesses}: any $\formalkw{down}$ or $\formalkw{boxDown}$ inside
+  spine or pair mode must target a bare variable ($x :^{\bare} P \in \Gamma$) whose
+  receiver witness $k$ is free of $\formalkw{typ}$, $\cDistL$, $\formalkw{boxDown}$,
+  $\alpha$, and $\cFix$.
+\end{enumerate}
+Substituting any pair-mode coercion for $\alpha$ preserves both spine mode and pair mode,
+so unfolding a $\cFix$ never breaks productivity.
+
+\subsection{Pure Coercion Evaluation into Views}\label{sec:core:eval}
+
+There are two ways to evaluate casts $x \coapp c$ in a coercion calculus.
+One approach interleaves cast reduction with term reduction and allocates intermediate
+proxy bindings ($y \mapsto x \coapp k$) on the runtime store; this requires a separate
+runtime term-typing judgment and a simulation proof relating proxy-allocated runs back to
+plain source reduction.
+We instead factor cast normalization into a \emph{pure, store-preserving coercion
+evaluator} (\cref{fig:codot-step}) that reduces $\eRet{x} \coapp c$ into an immutable
+\emph{view} $w$ rooted at $\text{root}(w) = x$, without ever allocating in $\sigma$.
+As we show in \cref{sec:core:safety}, keeping casts out of the store preserves static
+term typing directly and keeps cast-bearing term reduction in exact 1-to-1 lockstep with
+plain source reduction.
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Wrappers, Views, and Evaluation States}{\kappa \quad w \quad e}
+\[
+\begin{array}{@{}l@{\;\;}c@{\;\;}l@{\quad}l@{}}
+  \kappa & ::= & \cFld{a}{c} \mid \cTyp{A}{c}{d} \mid \cAll{c}{d} \mid \cPair{c}{d}
+               \mid \cInl{c} \mid \cInr{c} \mid \cSealed(y, A, c)
+               & \text{(wrappers)} \\
+  w      & ::= & x \mid \kappa \coapp w \mid \cBoth{w_1}{w_2}
+               & \text{(views)} \\
+  e      & ::= & \eRet{w} \mid e \coapp c \mid \cBoth{e_1}{e_2} \mid \eDistL{e_1}{e_2}
+               & \text{(eval.\ states)} \\
+         & \mid & \eUp{e}{A}{e_k} \mid \eDown{e}{A}{e_k} \mid \eBox{e}{A}{c}{e_k}
+               &
+\end{array}
+\]
+
+\judgheader{Core Coercion Evaluation Rules (selected)}{\sigma \vdash e \step e'}
+\[
+\begin{array}{@{}l@{\;\step\;}l@{\;\;}r@{}}
+  \eUp{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}} & \eUp{\eRet{w}}{A}{\eRet{w'}} \coapp d & \stepname{St-UpTyp} \\
+  \eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}} & \eDown{\eRet{w} \coapp c}{A}{\eRet{w'}} & \stepname{St-DownTyp} \\
+  \eBox{\eRet{w}}{A}{c}{\eRet{(\cTyp{A}{c'}{d'} \coapp w')}} & \eBox{\eRet{w}}{A}{c \coseq c'}{\eRet{w'}} & \stepname{St-BoxTyp} \\
+  \eUp{\eRet{(\cSealed(y, A, c) \coapp w)}}{A}{\eRet{y}} & \eRet{w} \coapp c & \stepname{St-UpSeal} \\
+  \eUp{\eRet{w}}{A}{\eRet{y}} & \eRet{w} \;\; (\text{unsealed at } y.A) & \stepname{St-UpObj} \\
+  \eDown{\eRet{w}}{A}{\eRet{y}} & \eRet{w} & \stepname{St-DownObj} \\
+  \eBox{\eRet{w}}{A}{c}{\eRet{y}} & \eRet{(\cSealed(y, A, c) \coapp w)} & \stepname{St-BoxObj} \\[6pt]
+  \eRet{(\cInl{c} \coapp w)} \coapp \cCase{c_1}{c_2} & (\eRet{w} \coapp c) \coapp c_1 & \stepname{St-CaseInl} \\
+  \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL & \eDistL{\eRet{w} \coapp c_1}{\eRet{w} \coapp c_2} & \stepname{St-DistLPair} \\
+  \eRet{\cBoth{w_1}{w_2}} \coapp \cDistL & \eDistL{\eRet{w_1}}{\eRet{w_2}} & \stepname{St-DistLBoth} \\
+  \eDistL{\eRet{(\cInl{c} \coapp w_1)}}{e_2} & \cBoth{\eRet{w_1} \coapp c}{e_2} \coapp \cInl{\cId} & \stepname{St-DistLInl} \\[6pt]
+  \eRet{w} \coapp \cUnfoldFree & \eRet{w} & \stepname{St-UnfoldFree} \\
+  \eRet{w} \coapp \cMu(c) & (\eRet{w} \coapp c[\text{root}(w)/z]) \coapp \cFold & \stepname{St-Mu} \\
+  \eRet{w} \coapp \cFix(\alpha.\, c) & \eRet{w} \coapp c[\cFix(\alpha.\, c)/\alpha] & \stepname{St-Fix}
+\end{array}
+\]
+\caption{Coercion-evaluation syntax and core reduction rules for \CoDOT. Rules
+\textsc{St-UpSeal}, \textsc{St-UpObj}, \textsc{St-DownObj}, and \textsc{St-BoxObj}
+require $A \in \sigma(y)$ (testing only whether store object $y$ declares type member
+$A$); \textsc{St-Fix} requires a guarded spine body. Administrative rules appear in
+Appendix~\ref{app:rules}.}
+\label{fig:codot-step}
+\end{figure}
+
+Evaluation inspects the store only through membership tests $A \in \sigma(y)$ checking
+whether object $y$ declares type member $A$; it never reads term definitions or types.
+Each of our four features resolves locally in \cref{fig:codot-step}:
+\begin{itemize}[leftmargin=*]
+  \item \emph{Direct type-member cancellation and $\formalkw{typ}$ peeling.}
+  Evaluating $\cUp{x}{A}$ first normalizes $x$'s receiver witness to a view of type
+  $\tTyp{A}{S}{U}$.
+  Any outer $\cTyp{A}{c}{d}$ wrappers peel away, transferring their covariant upper-bound
+  coercion $d$ (or contravariant lower-bound coercion $c$ in
+  \textsc{St-DownTyp}/\textsc{St-BoxTyp}) onto the subject.
+  Once evaluation reaches the bare object $y$, the store defines $A$ with an exact alias
+  $\tTyp{A}{U_0}{U_0}$, so \textsc{St-UpObj} and \textsc{St-DownObj} simply return $w$.
+  Notice there is no reduction rule for $\cBot$: canonical forms ensure no closed view ever
+  inhabits $\tBot$.
+  \item \emph{Lazy sealing for cycles.}
+  \textsc{St-Fix} unfolds a guarded body once; every recursive occurrence $\alpha$ stops
+  behind a wrapper or a seal $\cSealed(y, A, c)$ (\textsc{St-BoxObj}), waiting until a
+  matching \textsc{St-UpSeal} opens it.
+  \item \emph{Unions, distributivity, and non-dependent unfolding.}
+  \textsc{St-CaseInl} dispatches on a union tag; \textsc{St-DistLPair}/\textsc{St-DistLBoth}
+  evaluate the left half of a pair until a tag appears and push the right half underneath
+  it (\textsc{St-DistLInl}); \textsc{St-UnfoldFree} is a one-step identity on views.
+\end{itemize}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Store-Guided Resolution}{\Gamma \vdash_x S \Res T}
+\begin{mathpar}
+  \infrule[Res-Mu]{}{\Gamma \vdash_x \tMu{z}{T} \Res T[x/z]}
+  \and
+  \infrule[Res-Sel]
+    {\Gamma(y) = \tMu{z}{T_0} \and \tTyp{A}{U}{U} \in T_0}
+    {\Gamma \vdash_x y.A \Res U[y/z]}
+\end{mathpar}
+
+\judgheader{View Typing}{\Gamma \vdash w : T}
+\begin{mathpar}
+  \infrule[V-Self]
+    {\Gamma \vdash_x T \ResStar \Gamma(x)}
+    {\Gamma \vdash x : T}
+  \and
+  \infrule[V-Comp]
+    {\Gamma(x) = \tMu{z}{T_0} \and C \in T_0[x/z] \and \Gamma \vdash_x T \ResStar C}
+    {\Gamma \vdash x : T}
+  \and
+  \infrule[V-Top]
+    {\Gamma \vdash_x T \ResStar \tTop}
+    {\Gamma \vdash x : T}
+  \\
+  \infrule[V-Wrap]
+    {\Gamma \vdash w : S \and \Gamma \vdash_{\text{root}(w)} \kappa : S \sub N \and \Gamma \vdash_{\text{root}(w)} T \ResStar N}
+    {\Gamma \vdash \kappa \coapp w : T}
+  \\
+  \infrule[V-Sealed]
+    {\Gamma \vdash w : S \and \Gamma \vdash_{\text{root}(w)} c : S \sub U[y/z] \\
+     \Gamma(y) = \tMu{z}{T_0} \and \tTyp{A}{U}{U} \in T_0 \and \Gamma \vdash_{\text{root}(w)} T \ResStar y.A}
+    {\Gamma \vdash \cSealed(y, A, c) \coapp w : T}
+  \\
+  \infrule[V-Both]
+    {\Gamma \vdash w_1 : T_1 \and \Gamma \vdash w_2 : T_2 \and \text{root}(w_1) = \text{root}(w_2) \and
+     \Gamma \vdash_{\text{root}(w_1)} T \ResStar T_1 \tAnd T_2}
+    {\Gamma \vdash \cBoth{w_1}{w_2} : T}
+\end{mathpar}
+\caption{Store-guided type resolution $\Res$ (with reflexive-transitive closure $\ResStar$)
+and view typing $\Gamma \vdash w : T$ for \CoDOT. Here $C \in R$ holds when $C$ is a
+conjunct of record intersection $R$.}
+\label{fig:codot-vty}
+\end{figure}
+
+\Cref{fig:codot-vty} defines store-guided resolution $\ResStar$ and view typing
+$\Gamma \vdash w : T$ against a closed, well-formed store context $\Gamma$ (where every
+variable is bound either to a record $\tMu{z}{T_0}$ with exact type members
+$\tTyp{A}{U}{U}$ and disjoint labels, or to a function $\tAll{y}{S}{T}$).
+Because $\ResStar$ resolves the assigned type $T$ \emph{downward} (only unfolding $\mu$
+and expanding concrete store selections $y.A$), any concrete type head such as $\tBot$,
+$\tAll{y}{S}{U}$, $\tFld{a}{U}$, $\tTyp{A}{S}{U}$, or $S_1 \tOr S_2$ is irreducible under
+$\Res$, immediately inverting the outermost view constructor without transitivity
+elimination:
+
+\begin{lemma}[Canonical Forms for Views]\label{lem:codot-canon}
+In a well-formed store context $\Gamma$, suppose $\Gamma \vdash w : T$.
+\begin{enumerate}[leftmargin=*]
+  \item \emph{(No bottom)} $T \neq \tBot$.
+  \item \emph{(Functions)} If $T = \tAll{y}{S}{U}$, then either $w = x$ with
+  $\Gamma(x) = \tAll{y}{S}{U}$, or $w = \cAll{c}{d} \coapp w'$ with
+  $\Gamma \vdash w' : \tAll{y}{S_1}{U_1}$, $\Gamma \vdash c : S \sub S_1$, and
+  $\Gamma, y :^{\coerced} S \vdash d : U_1 \sub U$.
+  \item \emph{(Fields)} If $T = \tFld{a}{U}$, then either $w = x$ with
+  $\Gamma(x) = \tMu{z}{T_0}$ defining field $a : U$, or $w = \cFld{a}{c} \coapp w'$ with
+  $\Gamma \vdash w' : \tFld{a}{U_1}$ and $\Gamma \vdash c : U_1 \sub U$.
+  \item \emph{(Type members)} If $T = \tTyp{A}{S}{U}$, then either $w = x$ with
+  $\Gamma(x) = \tMu{z}{T_0}$ defining $\tTyp{A}{S_0}{S_0}$ where $S = U = S_0[x/z]$, or
+  $w = \cTyp{A}{c}{d} \coapp w'$ peeling into $\tTyp{A}{S_1}{U_1}$.
+  \item \emph{(Unions and distributivity)} If $T = S_1 \tOr S_2$, then
+  $w = \cInl{c} \coapp w'$ or $w = \cInr{c} \coapp w'$.
+  If $T = (S_1 \tOr S_2) \tAnd U$, then $w = \cPair{c_1}{c_2} \coapp w'$ or
+  $w = \cBoth{w_1}{w_2}$.
+\end{enumerate}
+\end{lemma}
+
+Lifting $\Gamma \vdash w : T$ structurally to evaluation states gives
+$\Gamma \vdash e : x \triangleright T$.
+Together with unconditional termination, preservation and progress yield total
+normalization:
+
+\begin{theorem}[Unconditional Constructive Termination]\label{thm:codot-wf}
+For every store $\sigma$, coercion evaluation $\sigma \vdash e \step e'$ is
+constructively terminating (with no typing assumption on $e$ and zero classical axioms).
+\end{theorem}
+
+\noindent
+Termination holds unconditionally because the productivity guard separates eliminators
+from fixed points: a $\cFix$ body cannot contain eliminators, and every recursive
+occurrence of $\alpha$ sits behind a constructor or $\formalkw{boxDown}$.
+Eliminator and distributivity work decreases first (absorbing view duplication in
+\textsc{St-DistLPair} and coercion extraction in \textsc{St-UpTyp}/\textsc{St-DownTyp}),
+guarded $\cFix$ unfoldings decrease second without introducing eliminators, and
+administrative steps shrink a structural counter.
+Appendix~\ref{app:termination} gives the complete constructive well-foundedness proof.
+
+\begin{theorem}[Coercion Evaluation Soundness and Normalization]\label{thm:codot-eval}
+In a well-formed store $\sigma : \Gamma$, if $\Gamma \vdash e : x \triangleright T$:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{(Preservation)} If $\sigma \vdash e \step e'$, then
+  $\Gamma \vdash e' : x \triangleright T$.
+  \item \emph{(Progress)} Either $e = \eRet{w}$ for some view $w$, or
+  $\sigma \vdash e \step e'$ for some $e'$.
+  \item \emph{(Total normalization)} There exists a view $w$ such that
+  $\sigma \vdash e \steps \eRet{w}$, $\Gamma \vdash w : T$, and $\text{root}(w) = x$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof of (3)]
+By well-founded induction on $e$ using Theorem~\ref{thm:codot-wf}: apply Progress; if
+$e = \eRet{w}$ we are done, otherwise step to $e'$, preserve typing via (1), and invoke
+the induction hypothesis on $e'$.
+\end{proof}
+
+\subsection{Lockstep Reduction and Direct Type Safety on Plain Source Semantics}\label{sec:core:safety}
+
+Pure coercion normalization keeps cast-bearing term reduction in exact 1-to-1 lockstep
+with the plain source semantics of \cref{fig:codot-source}, while preserving static term
+typing $\Gamma \vdash a : T$ directly.
+A cast-bearing store $\sigma_a$ maps each store variable $x_i$ to a bare cast-bearing
+value $v_{a,i}$, erasing pointwise to a plain source store $\erase{\sigma_a}$.
+Store typing $\sigma_a : \Gamma$ requires each entry $x_i \mapsto v_{a,i}$ to have its
+precise value type $\Gamma \vdash v_{a,i} : P_i$ and marks every store variable bare
+($x_i :^{\bare} P_i$).
+
+Progress and preservation are proved together by structural induction on
+$\Gamma \vdash a : T$:
+\begin{itemize}[leftmargin=*]
+  \item \emph{Application (\textsc{T-App} $\to$ \textsc{E-App}).}
+  Given $(x \coapp c_f)\,(y \coapp c_a)$ with $c_f : \Gamma(x) \sub \tAll{z}{S}{T}$ and
+  $c_a : \Gamma(y) \sub S$, we normalize $\eRet{x} \coapp c_f$ via
+  Theorem~\ref{thm:codot-eval} to a view $w$ with $\Gamma \vdash w : \tAll{z}{S}{T}$ and
+  $\text{root}(w) = x$.
+  Peeling each outer $\cAll{c_i}{d_i}$ wrapper by Lemma~\ref{lem:codot-canon}(2) composes
+  contravariant coercions $c_i$ onto $c_a$ and wraps the body in covariant coercions
+  $d_i[y/z]$.
+  At the bare base case $w = x$, $\sigma_a : \Gamma$ yields
+  $\sigma_a(x) = \vLam{z}{S_0}{a_0}$, stepping the cast-bearing term to
+  $a_0[y \coapp c_a' / z] \coapp d'$ at type $T[y/z]$ while its erasure takes the exact
+  plain step $\langle \erase{\sigma_a}, x\,y \rangle \step
+  \langle \erase{\sigma_a}, \erase{a_0}[y/z] \rangle$ by \textsc{E-App}.
+  \item \emph{Field selection (\textsc{T-Sel} $\to$ \textsc{E-Sel}).}
+  Symmetrically, normalizing $\eRet{x} \coapp c$ to a field view and peeling
+  $\cFld{a}{c_i}$ wrappers via Lemma~\ref{lem:codot-canon}(3) exposes
+  $\sigma_a(x) = \nu(z)\,ds_a$ defining field $a = a_0$, stepping to
+  $a_0[x/z] \coapp c'$ at type $T$ while erasing to \textsc{E-Sel} on $x.a$.
+  \item \emph{Let-allocation and coercion substitution (\textsc{T-Let} $\to$ \textsc{E-Let*}).}
+  When $a_1$ in $\formalkw{let}\,x = a_1\,\formalkw{in}\,b$ is a cast value
+  $v_a \coapp (z.\, c)$ with $v_a : P$ and $c : P \sub T$, we allocate bare $v_a$ at
+  $x :^{\bare} P$ and apply coercion substitution $b[x \coapp c / x]$ (composing $c$ onto
+  every cast of $x$ in $b$).
+  Because $\erase{b[x \coapp c / x]} = \erase{b}$, the erased configuration takes the
+  exact plain \textsc{E-LetVal} step while preserving static typing of $b[x \coapp c / x]$.
+  Similarly, $a_1 = y \coapp c$ steps to $b[y \coapp c / x]$ (erasing to
+  \textsc{E-LetVar}), and compound $a_1$ steps by \textsc{E-LetCtx}.
+\end{itemize}
+
+\begin{theorem}[End-to-End Type Safety on Plain Source \DOT]\label{thm:codot-safety}
+If $\emptyset \vdash_{\text{src}} t : T$ (or $\emptyset \vdash a : T$ with
+$\erase{a} = t$) and $\langle \emptyset, t \rangle \steps \langle \sigma', t' \rangle$
+under the plain source reduction of \cref{fig:codot-source}, then either $t'$ is a normal
+form (a value $v$ or a valid store variable $x$) or
+$\langle \sigma', t' \rangle \step \langle \sigma'', t'' \rangle$ for some
+$\langle \sigma'', t'' \rangle$.
+\end{theorem}
+
+\begin{proof}
+Given $\emptyset \vdash_{\text{src}} t : T$, Theorem~\ref{thm:codot-elab} produces a
+cast-bearing term $a$ with $\emptyset \vdash a : T$ and $\erase{a} = t$.
+Induction on the source reduction trace $\langle \emptyset, \erase{a} \rangle \steps
+\langle \sigma', t' \rangle$ maintains a well-typed cast-bearing configuration
+$\langle \sigma_a, a' \rangle$ with $\erase{\sigma_a} = \sigma'$ and $\erase{a'} = t'$
+using the lockstep progress-and-preservation cases above.
+\end{proof}
+
+The soundness theorem therefore holds directly on unmodified source reduction with no
+proxy store entries, no runtime term-typing judgment, and no simulation detour.
+We next scale this architecture from variables to full \pDOT paths and singletons.

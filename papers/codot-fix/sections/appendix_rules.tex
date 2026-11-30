@@ -1,0 +1,243 @@
+\section{Complete Reference Definitions}\label{app:rules}
+
+This appendix collects the complete inference rules and boolean guard definitions omitted
+for brevity from \cref{sec:core} and \cref{sec:paths}.
+
+\subsection{Complete Coercion Typing and Productivity Guard for \CoDOT}\label{app:rules:codot}
+
+\Cref{fig:app-codot-coty-a,fig:app-codot-coty-b} give the complete 23-rule coercion
+typing judgment for \CoDOT with explicit receiver witnesses $k$, and
+Table~\ref{tab:codot-guards} gives the four boolean productivity predicates implementing
+$\text{guarded}_{\Gamma}(c)$ (\texttt{ProdSpine}).
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Coercion Typing: Structural, Lattice, Union, and Unfolding Rules}{\Gamma; \Phi \vdash_o c : S \sub T}
+\begin{mathpar}
+  \infrule[Co-Id]{}{\Gamma; \Phi \vdash_o \cId : S \sub S}
+  \and
+  \infrule[Co-Top]{}{\Gamma; \Phi \vdash_o \cTop : S \sub \tTop}
+  \and
+  \infrule[Co-Bot]{}{\Gamma; \Phi \vdash_o \cBot : \tBot \sub T}
+  \\
+  \infrule[Co-Unfold]{}{\Gamma; \Phi \vdash_x \cUnfold : \tMu{z}{T} \sub T[x/z]}
+  \and
+  \infrule[Co-Fold]{}{\Gamma; \Phi \vdash_x \cFold : T[x/z] \sub \tMu{z}{T}}
+  \\
+  \infrule[Co-DistL]
+    {}
+    {\Gamma; \Phi \vdash_o \cDistL : (S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)}
+  \\
+  \infrule[Co-Seq]
+    {\Gamma; \Phi \vdash_o c : S \sub T \and \Gamma; \Phi \vdash_o d : T \sub U}
+    {\Gamma; \Phi \vdash_o c \coseq d : S \sub U}
+  \and
+  \infrule[Co-UnfoldFree]
+    {z \notin \text{fv}(T)}
+    {\Gamma; \Phi \vdash_o \cUnfoldFree : \tMu{z}{T} \sub T}
+  \\
+  \infrule[Co-AndL]
+    {\Gamma; \Phi \vdash_o c : S \sub T}
+    {\Gamma; \Phi \vdash_o \cAndL{c} : S \tAnd U \sub T}
+  \and
+  \infrule[Co-AndR]
+    {\Gamma; \Phi \vdash_o c : U \sub T}
+    {\Gamma; \Phi \vdash_o \cAndR{c} : S \tAnd U \sub T}
+  \\
+  \infrule[Co-Pair]
+    {\Gamma; \Phi \vdash_o c : S \sub T \and \Gamma; \Phi \vdash_o d : S \sub U}
+    {\Gamma; \Phi \vdash_o \cPair{c}{d} : S \sub T \tAnd U}
+  \and
+  \infrule[Co-Case]
+    {\Gamma; \Phi \vdash_o c : S_1 \sub T \and \Gamma; \Phi \vdash_o d : S_2 \sub T}
+    {\Gamma; \Phi \vdash_o \cCase{c}{d} : S_1 \tOr S_2 \sub T}
+  \\
+  \infrule[Co-Inl]
+    {\Gamma; \Phi \vdash_o c : S \sub T}
+    {\Gamma; \Phi \vdash_o \cInl{c} : S \sub T \tOr U}
+  \and
+  \infrule[Co-Inr]
+    {\Gamma; \Phi \vdash_o c : S \sub U}
+    {\Gamma; \Phi \vdash_o \cInr{c} : S \sub T \tOr U}
+\end{mathpar}
+\caption{Complete coercion typing rules for \CoDOT (Part 1: structural, lattice,
+intersection, union, and recursive unfolding/folding rules).}
+\label{fig:app-codot-coty-a}
+\end{figure}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Coercion Typing: Members, Binders, Selections, and Fixed Points}{\Gamma; \Phi \vdash_o c : S \sub T}
+\begin{mathpar}
+  \infrule[Co-Fld]
+    {\Gamma; \Phi \vdash c : T \sub U}
+    {\Gamma; \Phi \vdash_o \cFld{a}{c} : \tFld{a}{T} \sub \tFld{a}{U}}
+  \and
+  \infrule[Co-Typ]
+    {\Gamma; \Phi \vdash c : S_2 \sub S_1 \and \Gamma; \Phi \vdash d : T_1 \sub T_2}
+    {\Gamma; \Phi \vdash_o \cTyp{A}{c}{d} : \tTyp{A}{S_1}{T_1} \sub \tTyp{A}{S_2}{T_2}}
+  \\
+  \infrule[Co-All]
+    {\Gamma; \Phi \vdash c : S_2 \sub S_1 \and \Gamma, x :^{\coerced} S_2; \Phi \vdash d : T_1 \sub T_2}
+    {\Gamma; \Phi \vdash_o \cAll{c}{d} : \tAll{x}{S_1}{T_1} \sub \tAll{x}{S_2}{T_2}}
+  \\
+  \infrule[Co-Mu]
+    {\text{okRoots}_{\neq z}(c) \and \Gamma, z :^{\coerced} \tTop; \Phi \vdash c : S \sub T}
+    {\Gamma; \Phi \vdash_o \cMu(c) : \tMu{z}{S} \sub \tMu{z}{T}}
+  \\
+  \infrule[Co-Up]
+    {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T}}
+    {\Gamma; \Phi \vdash_o \cUpK{x}{A}{k} : x.A \sub T}
+  \and
+  \infrule[Co-Down]
+    {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T}}
+    {\Gamma; \Phi \vdash_o \cDownK{x}{A}{k} : S \sub x.A}
+  \\
+  \infrule[Co-BoxDown]
+    {\Gamma; \Phi \vdash_x k : \Gamma(x) \sub \tTyp{A}{S}{T} \and \Gamma; \Phi \vdash_o c : S' \sub S}
+    {\Gamma; \Phi \vdash_o \cBoxDownK{x}{A}{k}{c} : S' \sub x.A}
+  \\
+  \infrule[Co-CVar]
+    {(\alpha :_{o'} S \sub T) \in \Phi \and o' \sqsubseteq o}
+    {\Gamma; \Phi \vdash_o \alpha : S \sub T}
+  \and
+  \infrule[Co-Fix]
+    {\text{ProdSpine}_{\Gamma}(c) \and \Gamma; \Phi, \alpha :_{o'} S \sub T \vdash_{o'} c : S \sub T \and o' \sqsubseteq o}
+    {\Gamma; \Phi \vdash_o \cFix(\alpha.\, c) : S \sub T}
+\end{mathpar}
+\caption{Complete coercion typing rules for \CoDOT (Part 2: member, binder, type-member
+selection with explicit witness $k$, and guarded fixed-point rules).}
+\label{fig:app-codot-coty-b}
+\end{figure}
+
+\begin{table}[tp]
+\centering
+\renewcommand{\arraystretch}{1.18}
+\caption{The four boolean productivity predicates (parameterized by bareness map
+$b = \Gamma.\text{bare}$; cells abbreviate \texttt{P} = \texttt{PureK}, \texttt{S} =
+\texttt{ProdSpine}, \texttt{Pr} = \texttt{ProdPair}, \texttt{V} = \texttt{ProdValid}).
+In $\cAll{c}{d}$ and $\cMu(c)$, the bound variable is marked coerced ($\coerced$) in $b$.}
+\label{tab:codot-guards}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Coercion form} & \textbf{\texttt{PureK}} & \textbf{\texttt{ProdSpine}} & \textbf{\texttt{ProdPair}} & \textbf{\texttt{ProdValid}} \\
+\midrule
+$\cId, \cTop, \cBot$
+  & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+$\cUnfold, \cUnfoldFree, \cFold$
+  & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+$c \coseq d$
+  & $\texttt{P}(c) \land \texttt{P}(d)$
+  & $\texttt{S}(c) \land \texttt{S}(d)$
+  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cAndL{c}, \cAndR{c}$
+  & $\texttt{P}(c)$ & $\times$ & $\times$ & $\texttt{V}(c)$ \\
+$\cPair{c}{d}$
+  & $\texttt{P}(c) \land \texttt{P}(d)$
+  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
+  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cInl{c}, \cInr{c}$
+  & $\texttt{P}(c)$ & $\texttt{Pr}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
+$\cCase{c}{d}$
+  & $\texttt{P}(c) \land \texttt{P}(d)$ & $\times$ & $\times$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cDistL$
+  & $\times$ & $\times$ & $\times$ & $\checkmark$ \\
+$\cFld{a}{c}$
+  & $\texttt{P}(c)$ & $\texttt{Pr}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
+$\cTyp{A}{c}{d}$
+  & $\times$ & $\times$ & $\times$ & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cAll{c}{d}$
+  & $\texttt{P}(c) \land \texttt{P}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$
+  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
+$\cMu(c)$
+  & $\texttt{P}(c)$ & $\texttt{S}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
+$\cUpK{x}{A}{k}$
+  & $\texttt{P}(k)$ & $\times$ & $\times$ & $\texttt{V}(k)$ \\
+$\cDownK{x}{A}{k}$
+  & $\texttt{P}(k)$
+  & $b(x) \land \texttt{P}(k)$
+  & $b(x) \land \texttt{P}(k)$
+  & $\texttt{V}(k)$ \\
+$\cBoxDownK{x}{A}{k}{c}$
+  & $\times$
+  & $b(x) \land \texttt{P}(k) \land \texttt{Pr}(c)$
+  & $b(x) \land \texttt{P}(k) \land \texttt{Pr}(c)$
+  & $\texttt{V}(k) \land \texttt{V}(c)$ \\
+$\alpha$
+  & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ \\
+$\cFix(\alpha.\, c)$
+  & $\times$ & $\texttt{S}(c)$ & $\texttt{S}(c)$ & $\texttt{S}(c)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Administrative Evaluation Steps and Complete Path-Evidence Typing}\label{app:rules:eval}
+
+\Cref{fig:app-eval} completes the coercion-evaluation relation from
+\cref{sec:core:eval}, and \cref{fig:app-pathco} gives the full path-evidence typing
+judgment (\texttt{PathCoTy}) used in \cref{sec:paths}.
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Administrative Coercion Evaluation Rules}{\sigma \vdash e \step e'}
+\[
+\begin{array}{@{}l@{\;\step\;}l@{\;\;}r@{}}
+  \eRet{w} \coapp \cId & \eRet{w} & \stepname{St-Id} \\
+  \eRet{w} \coapp \cTop & \eRet{\text{root}(w)} & \stepname{St-Top} \\
+  \eRet{w} \coapp \cUnfold \;/\; \cFold & \eRet{w} & \stepname{St-Rec} \\
+  \eRet{w} \coapp (c \coseq d) & (\eRet{w} \coapp c) \coapp d & \stepname{St-Seq} \\
+  \eRet{w} \coapp \kappa & \eRet{(\kappa \coapp w)} \;\; (\kappa \text{ a wrapper}) & \stepname{St-Wrap} \\[6pt]
+  \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cAndL{c} & (\eRet{w} \coapp c_1) \coapp c & \stepname{St-AndLPair} \\
+  \eRet{\cBoth{w_1}{w_2}} \coapp \cAndL{c} & \eRet{w_1} \coapp c & \stepname{St-AndLBoth} \\
+  \eRet{w} \coapp \cAndL{c} & \eRet{w} \coapp c \;\; (w \text{ not pair/both}) & \stepname{St-AndLOther} \\
+  \cBoth{\eRet{w_1}}{\eRet{w_2}} & \eRet{\cBoth{w_1}{w_2}} & \stepname{St-BothDone} \\[6pt]
+  \eRet{w} \coapp \cUpK{x}{A}{k} & \eUp{\eRet{w}}{A}{\eRet{x} \coapp k} & \stepname{St-UpStart} \\
+  \eRet{w} \coapp \cDownK{x}{A}{k} & \eDown{\eRet{w}}{A}{\eRet{x} \coapp k} & \stepname{St-DownStart} \\
+  \eRet{w} \coapp \cBoxDownK{x}{A}{k}{c} & \eBox{\eRet{w}}{A}{c}{\eRet{x} \coapp k} & \stepname{St-BoxStart}
+\end{array}
+\]
+\caption{Administrative coercion-evaluation rules omitted from \cref{fig:codot-step}.
+Symmetric rules (\textsc{St-AndR*}, \textsc{St-CaseInr}, \textsc{St-DistLInr}) and
+left-to-right congruence rules are standard.}
+\label{fig:app-eval}
+\end{figure}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Complete Path-Evidence Typing (\CoPDot)}{\Gamma; \Phi \vdash P : p \triangleright T}
+\begin{mathpar}
+  \infrule[P-Var]{}{\Gamma; \Phi \vdash x : x \triangleright \Gamma(x)}
+  \and
+  \infrule[P-Sel]
+    {\Gamma; \Phi \vdash P : p \triangleright \tFld{a}{T}}
+    {\Gamma; \Phi \vdash P.a : p.a \triangleright T}
+  \\
+  \infrule[P-FldI]
+    {\Gamma; \Phi \vdash Q : p.a \triangleright T}
+    {\Gamma; \Phi \vdash \formalkw{fldI}(p, a, Q) : p \triangleright \tFld{a}{T}}
+  \and
+  \infrule[P-Sngl]
+    {\Gamma; \Phi \vdash P : p \triangleright \tSngl{q} \and \Gamma; \Phi \vdash Q : q \triangleright T}
+    {\Gamma; \Phi \vdash \formalkw{sngl}(P, Q) : p \triangleright T}
+  \\
+  \infrule[P-SelS]
+    {\Gamma; \Phi \vdash P : p \triangleright \tSngl{q} \and \Gamma; \emptyset \vdash Q : q.a \triangleright U}
+    {\Gamma; \Phi \vdash \formalkw{selS}(P, a, Q) : p.a \triangleright \tSngl{q.a}}
+  \\
+  \infrule[P-Both]
+    {\Gamma; \Phi \vdash P : p \triangleright T \and \Gamma; \Phi \vdash Q : p \triangleright U}
+    {\Gamma; \Phi \vdash \cBoth{P}{Q} : p \triangleright T \tAnd U}
+  \and
+  \infrule[P-Cast]
+    {\Gamma; \Phi \vdash P : p \triangleright S \and \Gamma; \Phi \vdash_p c : S \sub T}
+    {\Gamma; \Phi \vdash P \coapp c : p \triangleright T}
+\end{mathpar}
+\caption{Complete path-evidence typing judgment (\texttt{PathCoTy}) for \CoPDot.}
+\label{fig:app-pathco}
+\end{figure}

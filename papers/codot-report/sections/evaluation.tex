@@ -1,0 +1,128 @@
+\section{Mechanization, Computable Runners, and Open Points}\label{sec:evaluation}
+
+The three Lean~4~\cite{DBLP:conf/cade/Moura021} developments under
+\texttt{lean/Coercions/Direct/} total 23,904 lines of Lean~4 with zero \texttt{sorry}
+and no Mathlib dependency (\cref{sec:intro}).
+Here we give the file-by-file map of \texttt{CoPDotFix/}, explain the proved-sound
+computable runners and kernel-checked traces, and list the current limitations.
+
+\subsection{File Map of \texttt{CoPDotFix/} and Axiom Audit}\label{sec:evaluation:artifact}
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Module} & \textbf{LOC} & \textbf{Primary contents} \\
+\midrule
+\texttt{Types.lean}     &   439 & \pDOT types with native unions (\texttt{Ty.or}), erasure to \texttt{PDot.Source.Ty} \\
+\texttt{Core.lean}      &   766 & \texttt{AliasEq} confluence, \texttt{Co}/\texttt{PathCo}, guards, \texttt{CoTy}/\texttt{PathCoTy}, \texttt{View}/\texttt{Ev}/\texttt{Step} \\
+\texttt{Subst.lean}     & 2,381 & \texttt{CoSkel} guard laws, \texttt{psubst}, \texttt{Repl.elab}, \texttt{ESub} evidence substitution \\
+\texttt{Eval.lean}      & 4,801 & Constructive \texttt{Poly}, \texttt{CoMSkel}, \texttt{Step.wf}, \texttt{VTy}/\texttt{EvTy}, \texttt{EvTy.eval}, \texttt{Live}, \texttt{TyEq.toCo} \\
+\texttt{Term.lean}      &   689 & Annotated terms \texttt{ATm}, literal erasure, \texttt{ESub.narrow}, \texttt{TypedTm} \\
+\texttt{Elab.lean}      &   464 & Plain \pDOT (33 rules) elaboration and computable \texttt{SubFix.elabCo} \\
+\texttt{Safety.lean}    & 1,073 & \texttt{StoreTy}, \texttt{NodeAt}, \texttt{StoreTy.path\_safe}, \texttt{peel\_co\_all}, \texttt{TypedTm.safety} \\
+\texttt{SourceFix.lean} &   922 & Unified source calculus, \texttt{embedding}, \texttt{ChurchBool}, \texttt{FlatOption}, \texttt{UnionDist} \\
+\texttt{FlatList.lean}  &   240 & WadlerFest Version-2 flat covariant \texttt{List} module and closed client \\
+\texttt{Runner.lean}    & 1,182 & Proved-sound \texttt{PDot.Source} and \texttt{Ev} runners; kernel-checked traces \\
+\texttt{Examples.lean}  &   761 & \texttt{E1}--\texttt{E8}, cyclic nested aliases, covariant \texttt{Option} and cyclic \texttt{List}, \texttt{distR} \\
+\texttt{Axioms.lean} + root & 133 & 98 \texttt{\#print axioms} checks and module root \\
+\midrule
+\textbf{Total}          & \textbf{13,852} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two skeleton factorizations keep the substitution and termination proofs concise:
+\texttt{CoSkel}/\texttt{CoSkel.Le} in \texttt{Subst.lean} collapses monotonicity,
+renaming, and substitution laws for all four productivity guards into one induction, and
+\texttt{CoMSkel} in \texttt{Eval.lean} collapses path-substitution invariance for all five
+termination measures into a single lemma (\texttt{Co.mskel\_psubst}).
+
+Auditing all 98 headline declarations in \texttt{CoPDotFix/Axioms.lean} (and all 3,863
+compiled theorem declarations in \texttt{CoPDotFix}) confirms that every declaration
+depends strictly on \texttt{propext} and \texttt{Quot.sound}, with zero
+\texttt{Classical.choice}, \texttt{sorryAx}, \texttt{unsafe}, \texttt{partial}, or
+\texttt{native\_decide}.
+
+\subsection{Computable Runners and Kernel-Checked Traces}\label{sec:evaluation:runners}
+
+To test both the source operational semantics and the coercion evaluator directly inside
+Lean's kernel (ruling out vacuous typing rules or operational mismatches),
+\texttt{Runner.lean} defines two computable, proved-sound interpreters:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Source interpreter (\texttt{PDot.Source}):} \texttt{LStep?}, \texttt{Red?},
+  \texttt{run}, and \texttt{pathSafeB} compute lookup chains, reduction steps, multi-step
+  runs, and lookup-safety certificates, proved sound via \texttt{LStep?\_sound},
+  \texttt{Red?\_sound}, \texttt{run\_sound}, \texttt{pathSafeB\_sound}, and
+  \texttt{run\_safe\_nf}.
+  \item \emph{Coercion evaluator (\texttt{CoPDotFix.Ev}):} \texttt{Ctx.boracle} computes a
+  decidable oracle agreeing with $\Gamma.\text{oracle}$, and \texttt{Ev.step?} /
+  \texttt{Ev.run} execute \texttt{Step} directly (\texttt{Ev.step?\_sound},
+  \texttt{Ev.run\_sound\_ctx}).
+\end{enumerate}
+Because \texttt{SubFix} lives in \texttt{Type}, \texttt{SubFix.elabCo} computes concrete
+coercions directly from source derivations, which \texttt{Ev.run} checks inside Lean's
+kernel via \texttt{rfl} or \texttt{decide +kernel}:
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Benchmark} & \textbf{Features exercised} & \textbf{Safety} & \textbf{Kernel trace} \\
+\midrule
+\texttt{E1}--\texttt{E8} (\pDOT suite)
+  & Nested literals, singletons, \texttt{E3} compiler, \texttt{E4} list
+  & Proved & \texttt{E5}, \texttt{E7}, \texttt{E8} ($\le 40$) \\
+\texttt{cyclic\_nested\_alias}
+  & Guarded \texttt{fix} + \texttt{boxDown} across singleton aliases
+  & Proved & (type-level subtyping) \\
+\texttt{ChurchBool}
+  & Self-ref.\ \texttt{B = z.B \& R} exported at \texttt{B : R..R}
+  & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 30$) \\
+\texttt{Option} \& cyclic \texttt{List}
+  & Native unions, \texttt{case}, cyclic \texttt{List} via \texttt{elabCo}
+  & Proved & \texttt{Ev.run} on \texttt{Cons} view \\
+\texttt{UnionDist} \& \texttt{distR}
+  & Left distributivity \texttt{distL}, \texttt{distR}, \texttt{or\_case}
+  & Proved & \texttt{Ev.run} (L/R) + \texttt{Source} ($\le 20$) \\
+\texttt{FlatOption} (WadlerFest V2)
+  & Abstract \texttt{Option} + flat refinements (\texttt{unfoldFree})
+  & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 50$) \\
+\texttt{FlatList} (WadlerFest V2)
+  & Flat covariant \texttt{List}, widening + \texttt{head} lookup
+  & Proved & \texttt{Ev.run} + \texttt{Source} ($\le 30$) + \texttt{idTop} \\
+\bottomrule
+\end{tabular}
+\end{center}
+In \texttt{FlatList}, the kernel certifies both that the closed client terminates at a
+lookup-safe normal form in at most 30 steps (\texttt{flatList\_exec}) and that the
+returned path resolves directly to the stored identity function \texttt{idTop}
+(\texttt{flatList\_head}).
+
+\subsection{Limitations and Open Points}\label{sec:evaluation:limitations}
+
+\begin{enumerate}[leftmargin=*]
+  \item \emph{No eliminators inside $\cFix$ bodies.}
+  The three-mode guard (\cref{sec:cycles:typing}) forbids $\formalkw{andL}$,
+  $\formalkw{andR}$, $\formalkw{case}$, $\cDistL$, $\formalkw{typ}$, and $\formalkw{up}$
+  inside $\cFix$ spines/pairs.
+  This handles covariant recursive datatypes (with recursive tails under $\forall$, as in
+  cyclic \texttt{List}), self-referential modules, and cyclic aliases, while excluding
+  strict unthunked multi-member recursive records and general contravariant recursive
+  subtyping.
+  \item \emph{Receiver-free \texttt{Co.mu}.}
+  \textsc{Co-Mu} requires that the recursive binder $z$ not appear as a coercion receiver
+  inside $c$ (\texttt{okRoots}); when an object export must project $z.B$ on self, it uses
+  self-bound value casts \textsc{T-Val} (\cref{sec:cycles:typing}, or \textsc{T-NewPub} in
+  \texttt{SourceFix}), which bind $z$ as a bare variable at subject $z$.
+  \item \emph{Pure, immutable calculus.}
+  Mutable fields, exceptions, and runtime type tests are outside the current calculus.
+  \item \emph{Declarative typing only and erased union annotations.}
+  \texttt{SourceFix} is declarative (no algorithmic checker or cycle inference). Because
+  \texttt{PDot.Source.Ty} omits $\tOr$, \texttt{HasTyFix} erases union annotations inside
+  source literals to $\tTop$; adding explicit $\tOr$ annotations to source syntax is
+  orthogonal.
+\end{enumerate}
