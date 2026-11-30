@@ -1,19 +1,15 @@
 \section{\CoDotPlain: Core Coercion Calculus for \DOT}\label{sec:codot}
 
-We begin with \CoDotPlain, the core coercion calculus for WadlerFest
-\DOT~\cite{DBLP:conf/birthday/AminGORS16}, without cycles, unions, or multi-step paths
-(\texttt{lean/Coercions/Direct/CoDot/}, 2,934~LOC).
-Everything in this section is self-contained: one term syntax with explicit casts,
-14 coercions, 4 view wrappers, one static typing judgment, and a 3-line linear
-termination proof.
+\CoDotPlain (\texttt{CoDot/}, 2,934~LOC) is the coercion calculus for plain WadlerFest
+\DOT~\cite{DBLP:conf/birthday/AminGORS16}: one term syntax with explicit casts, 14
+coercions, 4 view wrappers, one static typing judgment, and a 3-line linear termination
+proof.
 
 \subsection{Syntax, Coercions, and Static Typing}\label{sec:codot:syntax}
 
-\CoDotPlain uses standard \DOT types, replaces subtyping with 14 explicit coercions
-(\texttt{CoDot.Co}), and attaches coercions directly to references, values, and terms in
-monadic normal form (\texttt{CoDot.Tm}).
-Writing bare $x$ or $v$ as shorthand for $x \coapp \cId$ or $v \coapp \cId$, terms are
-ordinary \DOT terms with explicit casts:
+Writing bare $x$ or $v$ as shorthand for $x \coapp \cId$ or $v \coapp \cId$, \CoDotPlain
+replaces subtyping with 14 explicit coercions (\texttt{CoDot.Co}) attached directly to
+terms in monadic normal form (\texttt{CoDot.Tm}):
 
 \judgheader{\CoDotPlain Syntax}{S, T, c, t, v, ds, \sigma}
 \[
@@ -30,44 +26,19 @@ ordinary \DOT terms with explicit casts:
   t, u    & ::= & x \coapp c \mid v \coapp c \mid (x \coapp c)\,(y \coapp d)
                   \mid (x \coapp c).a \mid \formalkw{let}\,x = t\,\formalkw{in}\,u \mid t \coapp c
                 & \text{(terms)} \\
-  v       & ::= & \nu(z)\,ds \mid \vLam{x}{S}{t}
-                & \text{(bare values)} \\
+  v       & ::= & \nu(z)\,ds \mid \vLam{x}{S}{t} \qquad \sigma ::= \emptyset \mid \sigma, x \mapsto v
+                & \text{(bare values \& stores)} \\
   ds      & ::= & \{A = T\} \mid \{a = t\} \mid ds_1 \tAnd ds_2
-                & \text{(definitions, distinct labels)} \\
-  \sigma  & ::= & \emptyset \mid \sigma, x \mapsto v
-                & \text{(stores: bare values only)}
+                & \text{(definitions, distinct labels)}
 \end{array}
 \]
 
-\begin{center}
-\footnotesize
-\renewcommand{\arraystretch}{1.16}
-\begin{tabular}{@{}lp{0.78\textwidth}@{}}
-\toprule
-\textbf{Coercion} & \textbf{Meaning} \\
-\midrule
-$\cId$, $\cTop$, $\cBot$ & Identity ($S \sub S$), top ($S \sub \tTop$), bottom ($\tBot \sub T$). \\
-$c \coseq d$ & Transitivity: apply $c$ then $d$. \\
-$\cUnfold$, $\cFold$ & Recursive elimination ($\tMu{z}{T} \sub T[x/z]$) and introduction ($T[x/z] \sub \tMu{z}{T}$) at subject $x$. \\
-$\cAndL{c}$, $\cAndR{c}$ & Project left or right component of $S \tAnd U$, then apply $c$. \\
-$\cPair{c}{d}$ & Intersection introduction: $S \sub T \tAnd U$ from $c : S \sub T$ and $d : S \sub U$. \\
-$\cFld{a}{c}$ & Field covariance: $\tFld{a}{T} \sub \tFld{a}{U}$ from $c : T \sub U$. \\
-$\cTyp{A}{c}{d}$ & Type-member variance: $\tTyp{A}{S_1}{T_1} \sub \tTyp{A}{S_2}{T_2}$ ($c : S_2 \sub S_1$ contravariant, $d : T_1 \sub T_2$ covariant). \\
-$\cAll{c}{d}$ & Dependent function variance: $c : S_2 \sub S_1$ coerces the argument; $d : T_1 \sub T_2$ coerces the result (binding $x : S_2$). \\
-$\cUpK{x}{A}{k}$ & Upper-bound elimination $x.A \sub T$, carrying witness $k : \Gamma(x) \sub \tTyp{A}{S}{T}$ at subject $x$. \\
-$\cDownK{x}{A}{k}$ & Lower-bound introduction $S \sub x.A$, carrying witness $k : \Gamma(x) \sub \tTyp{A}{S}{T}$ at subject $x$. \\
-\bottomrule
-\end{tabular}
-\end{center}
-
 Coercion typing $\Gamma \vdash_o c : S \sub T$ (\texttt{CoDot.CoTy}) carries an optional
 subject $o \in \{x, \cdot\}$ (omitted when $o = \cdot$).
-Only \textsc{Co-Unfold} and \textsc{Co-Fold} require a subject $x$.
-The coercions inside $\formalkw{fld}$, $\formalkw{typ}$, and $\formalkw{all}$ act on
-other values and are typed with no subject; any subject-free coercion is valid at every
-subject $o$ (\texttt{CoTy.anySubject'}).
-In \textsc{Co-Up} and \textsc{Co-Down}, the witness $k$ is typed at subject $x$ from
-$\Gamma(x)$, while the conclusion holds for any subject $o$.
+Only \textsc{Co-Unfold} and \textsc{Co-Fold} require a subject $x$; any subject-free
+coercion is valid at every subject $o$.
+In \textsc{Co-Up}/\textsc{Co-Down}, witness $k$ is typed at subject $x$ from $\Gamma(x)$
+while the conclusion holds for any subject $o$.
 
 \judgheader{Coercion Typing (\texttt{CoDot.CoTy})}{\Gamma \vdash_o c : S \sub T}
 \begin{mathpar}
@@ -118,8 +89,9 @@ $\Gamma(x)$, while the conclusion holds for any subject $o$.
     {\Gamma \vdash_o \cDownK{x}{A}{k} : S \sub x.A}
 \end{mathpar}
 
-Term typing $\Gamma \vdash t : T$ (\texttt{CoDot.Typed}) has no subsumption rule and no
-subtyping relation; every change of type is an explicit cast:
+Term typing $\Gamma \vdash t : T$ (\texttt{CoDot.Typed}) has no subsumption rule; value
+typing $\Gamma \vdash v : P$ is standard (exact type members $\{A = T\} : \tTyp{A}{T}{T}$
+and distinct labels for $\nu(z)\,ds : \tMu{z}{T}$):
 
 \judgheader{Term Typing (\texttt{CoDot.Typed})}{\Gamma \vdash t : T}
 \begin{mathpar}
@@ -149,140 +121,60 @@ subtyping relation; every change of type is an explicit cast:
     {\Gamma \vdash \formalkw{let}\,x = t\,\formalkw{in}\,u : U}
 \end{mathpar}
 
-Value typing $\Gamma \vdash v : P$ is standard: \textsc{T-Obj} checks definitions under
-self-binding $z : \tMu{z}{T}$ with exact type members $\{A = T\} : \tTyp{A}{T}{T}$ and
-distinct labels, yielding $P = \tMu{z}{T}$; \textsc{T-Lam} yields $P = \tAll{x}{S}{T}$.
-Bad bounds under binders remain fully typable: given
-\lstinline|bad: { type A >: Any <: Nothing }|, the coercion
-$\cDownK{\text{bad}}{A}{\cId} \coseq \cUpK{\text{bad}}{A}{\cId} \coseq \cBot$ has type
-$\text{Int} \sub (\text{Int} \to \text{Int})$ inside the function body, even though no
-closed store object can inhabit \lstinline|bad|'s type.
-
 \paragraph{Coerced substitution (\texttt{CoDot.CoSub}).}
-Because a variable $x$ never reduces to a proxy value, substituting a coerced reference
-$y \coapp e$ for $x$ simply renames $x \mapsto y$ in types and prepends $e$ onto every
-coercion whose subject or receiver was $x$:
-\[
-  (x \coapp c)[y \coapp e / x] \;=\; y \coapp (e \coseq c[y \coapp e / x]), \qquad
-  (\cUpK{x}{A}{k})[y \coapp e / x] \;=\; \cUpK{y}{A}{(e \coseq k[y \coapp e / x])},
-\]
-and identically for $\cDownK{x}{A}{k}$.
-A coerced substitution $\sigma = (\rho, \eta)$ is well-typed from $\Gamma_1$ to
-$\Gamma_2$ (\texttt{CoSub.Ok}) when for every $x$,
-$\Gamma_2 \vdash_{\rho(x)} \eta(x) : \Gamma_2(\rho(x)) \sub \Gamma_1(x)[\rho]$.
-Direct induction proves that well-typed coerced substitutions preserve both coercion and
-term typing (\texttt{CoTy.csubst}, \texttt{Typed.csubst}); narrowing is just the special
-case $\rho = \text{id}$ with $\eta(x) = e : T' \sub T$ (\texttt{CoSub.narrow\_ok}).
+Substituting $y \coapp e$ for $x$ renames $x \mapsto y$ in types and prepends $e$ onto
+every coercion on $x$: $(x \coapp c)[y \coapp e / x] = y \coapp (e \coseq c[\dots])$ and
+$(\cUpK{x}{A}{k})[y \coapp e / x] = \cUpK{y}{A}{(e \coseq k[\dots])}$ (and symmetrically
+for $\formalkw{down}$).
+Well-typed coerced substitutions preserve coercion and term typing
+(\texttt{CoTy.csubst}, \texttt{Typed.csubst}); narrowing is just the special case
+$y = x$.
 
 \subsection{Pure Coercion Evaluation into Views}\label{sec:codot:eval}
 
 A \emph{view} $w = \langle x, \overline{\kappa} \rangle$ (\texttt{CoDot.View}) is a bare
 store location $x$ under a list of structural wrappers
 $\kappa \in \{\cFld{a}{c},\; \cTyp{A}{c}{d},\; \cAll{c}{d},\; \cPair{c}{d}\}$
-(outermost first; we write $\kappa \coapp w$ for prepending $\kappa$, and $x$ for
+(outermost first; $\kappa \coapp w$ prepends $\kappa$, and $x$ abbreviates
 $\langle x, [] \rangle$).
-An evaluation state (\texttt{CoDot.Ev}) is one of four forms:
-\[
-  e \;::=\; \eRet{w} \;\mid\; e \coapp c \;\mid\; \eUp{e}{A}{e_k} \;\mid\; \eDown{e}{A}{e_k}.
-\]
-The evaluator reads only a single predicate $D(y, A)$ from the store: whether the object
-stored at $y$ defines type member $A$. It never reads field bodies, never reads type
-definitions, and never allocates in the store.
+An evaluation state (\texttt{CoDot.Ev}) has four forms:
+$e ::= \eRet{w} \mid e \coapp c \mid \eUp{e}{A}{e_k} \mid \eDown{e}{A}{e_k}$.
+The evaluator reads only a single store predicate $D(y, A)$ (whether object $y$ defines
+type member $A$) and never allocates.
 
-\judgheader{Complete Coercion Evaluation (\texttt{CoDot.Step})}{D \vdash e \step e'}
+\judgheader{Coercion Evaluation (\texttt{CoDot.Step})}{D \vdash e \step e'}
 \[
-\begin{array}{@{}l@{\;\step\;}l@{\qquad}r@{}}
-  \multicolumn{3}{@{}l}{\text{\emph{Computation (projections and structural wrappers)}}} \\[2pt]
+\begin{array}{@{}l@{\;\step\;}l@{\quad}r@{}}
   \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cAndL{c} & (\eRet{w} \coapp c_1) \coapp c & \stepname{St-AndLPair} \\
   \eRet{w} \coapp \cAndL{c} & \eRet{w} \coapp c \;\; (w \text{ not a } \formalkw{pair}) & \stepname{St-AndLOther} \\
-  \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cAndR{c} & (\eRet{w} \coapp c_2) \coapp c & \stepname{St-AndRPair} \\
-  \eRet{w} \coapp \cAndR{c} & \eRet{w} \coapp c \;\; (w \text{ not a } \formalkw{pair}) & \stepname{St-AndROther} \\
-  \eRet{w} \coapp \kappa & \eRet{(\kappa \coapp w)} \;\; (\kappa \in \{\formalkw{pair}, \formalkw{fld}, \formalkw{typ}, \formalkw{all}\}) & \stepname{St-Wrap} \\[6pt]
-  \multicolumn{3}{@{}l}{\text{\emph{Type-member peeling and cancellation}}} \\[2pt]
+  \eRet{w} \coapp \kappa & \eRet{(\kappa \coapp w)} \;\; (\kappa \in \{\formalkw{pair}, \formalkw{fld}, \formalkw{typ}, \formalkw{all}\}) & \stepname{St-Wrap} \\
   \eRet{w} \coapp \cUpK{y}{A}{k} & \eUp{\eRet{w}}{A}{\eRet{y} \coapp k} & \stepname{St-UpStart} \\
   \eRet{w} \coapp \cDownK{y}{A}{k} & \eDown{\eRet{w}}{A}{\eRet{y} \coapp k} & \stepname{St-DownStart} \\
   \eUp{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}} & \eUp{\eRet{w}}{A}{\eRet{w'}} \coapp d & \stepname{St-UpTyp} \\
   \eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}} & \eDown{\eRet{w} \coapp c}{A}{\eRet{w'}} & \stepname{St-DownTyp} \\
-  \eUp{\eRet{w}}{A}{\eRet{y}} & \eRet{w} \;\; (\text{if } D(y, A)) & \stepname{St-UpObj} \\
-  \eDown{\eRet{w}}{A}{\eRet{y}} & \eRet{w} \;\; (\text{if } D(y, A)) & \stepname{St-DownObj} \\[6pt]
-  \multicolumn{3}{@{}l}{\text{\emph{Administrative and congruence}}} \\[2pt]
+  \eUp{\eRet{w}}{A}{\eRet{y}} \;/\; \eDown{\eRet{w}}{A}{\eRet{y}} & \eRet{w} \;\; (\text{if } D(y, A)) & \stepname{St-UpObj / DownObj} \\
   \eRet{w} \coapp c & \eRet{w} \;\; (c \in \{\cId, \cTop, \cUnfold, \cFold\}) & \stepname{St-Triv} \\
   \eRet{w} \coapp (c \coseq d) & (\eRet{w} \coapp c) \coapp d & \stepname{St-Seq}
 \end{array}
 \]
-plus standard left-to-right congruence rules on $e \coapp c$, $\eUp{e}{A}{e_k}$, and
-$\eDown{e}{A}{e_k}$.
-There is no rule for $\cBot$: canonical forms show no closed view ever has type $\tBot$.
+plus symmetric \textsc{St-AndRPair}/\textsc{St-AndROther} and left-to-right congruence on
+$e \coapp c$, $\formalkw{up}$, and $\formalkw{down}$.
+Intuitively, $\formalkw{down}$ and $\formalkw{up}$ normalize their witness $y \coapp k$,
+peel any outer $\cTyp{A}{c}{d}$ wrappers onto the subject ($c$ before $\formalkw{down}$,
+$d$ after $\formalkw{up}$), and vanish on the bare store object $y$ (see worked trace in
+Appendix~\ref{app:traces}).
+Evaluation terminates \emph{unconditionally} (even on untyped states) by a linear weight
+$\mu(e) \in \mathbb{N}$ proved in three lines of Lean (\texttt{Step.measure\_lt};
+Appendix~\ref{app:linear}).
 
-\begin{example}[Worked trace: canceling $\formalkw{down}$/$\formalkw{up}$ and peeling $\formalkw{typ}$]
-Suppose store object $m$ defines $\{A = F,\, f = \dots\}$ with precise type
-$\tMu{z}{\tTyp{A}{F}{F} \tAnd \tFld{f}{z.A}}$ (where $F = \tAll{z}{\text{Int}}{\text{Int}}$),
-and suppose $m$ was widened by $k_w = \cUnfold \coseq \cAndL{\cTyp{A}{c_l}{c_u}}$ to a
-loose type member $\tTyp{A}{S}{T}$.
-When a function reference $g$ at location $x$ is coerced from $S$ into $m.A$ and back out
-to $T$ via $c_{\downarrow} \coseq c_{\uparrow}$ (writing $c_{\downarrow} = \cDownK{m}{A}{k_w}$
-and $c_{\uparrow} = \cUpK{m}{A}{k_w}$, and noting that $\eRet{m} \coapp k_w$ reduces in four
-steps via \textsc{St-Seq}, \textsc{St-Triv}, \textsc{St-AndLOther}, and \textsc{St-Wrap} to
-$\eRet{(\cTyp{A}{c_l}{c_u} \coapp m)}$):
-\begin{align*}
-  \eRet{x} \coapp (c_{\downarrow} \coseq c_{\uparrow})
-  &\step (\eRet{x} \coapp c_{\downarrow}) \coapp c_{\uparrow}
-    && \stepname{St-Seq} \\
-  &\step \eDown{\eRet{x}}{A}{\eRet{m} \coapp k_w} \coapp c_{\uparrow}
-    && \stepname{St-DownStart} \\
-  &\steps \eDown{\eRet{x}}{A}{\eRet{(\cTyp{A}{c_l}{c_u} \coapp m)}} \coapp c_{\uparrow}
-    && \text{(normalize witness)} \\
-  &\step \eDown{\eRet{x} \coapp c_l}{A}{\eRet{m}} \coapp c_{\uparrow}
-    && \stepname{St-DownTyp} \\
-  &\steps \eDown{\eRet{w_1}}{A}{\eRet{m}} \coapp c_{\uparrow}
-    && \text{(normalize } x \coapp c_l \text{ to } w_1\text{)} \\
-  &\step \eRet{w_1} \coapp c_{\uparrow}
-    && \stepname{St-DownObj}\text{, } D(m,A) \\
-  &\steps \eUp{\eRet{w_1}}{A}{\eRet{(\cTyp{A}{c_l}{c_u} \coapp m)}}
-    && \stepname{St-UpStart} \text{ + witness} \\
-  &\step \eUp{\eRet{w_1}}{A}{\eRet{m}} \coapp c_u
-    && \stepname{St-UpTyp} \\
-  &\step \eRet{w_1} \coapp c_u \;\steps\; \eRet{w_2}.
-    && \stepname{St-UpObj}\text{, } D(m,A)
-\end{align*}
-The loose bounds $S \sub F \sub T$ hidden inside $\formalkw{typ}$ are simply peeled off
-onto the subject ($c_l$ before $\formalkw{down}$, $c_u$ after $\formalkw{up}$), and on the
-bare store object $m$ both $\formalkw{down}$ and $\formalkw{up}$ disappear directly without
-allocating anything in the store.
-If $k_w$ has no $\formalkw{typ}$ wrapper (exact bounds), $w_1 = w_2 = x$ directly.
-\end{example}
+\subsection{View Typing, Canonical Forms, and Type Safety}\label{sec:codot:safety}
 
-\paragraph{Termination in three lines (\texttt{CoDot.Step.measure\_lt}).}
-Even before introducing view typing, evaluation terminates \emph{unconditionally} (on
-typed or untyped states) by a single linear natural-number measure $\mu(e) \in \mathbb{N}$:
-\begin{align*}
-  \text{pend}(\cId) = \text{pend}(\cTop) = \text{pend}(\cBot) &= 1, \qquad
-  \text{pend}(\cUnfold) = \text{pend}(\cFold) = 1, \\
-  \text{pend}(c \coseq d) = \text{pend}(c) + \text{pend}(d) + 1, &\qquad
-  \text{pend}(\cAndL{c}) = \text{pend}(\cAndR{c}) = \text{pend}(c) + 1, \\
-  \text{pend}(\cFld{a}{c}) = \text{pend}(\cUpK{y}{A}{c}) &= \text{pend}(\cDownK{y}{A}{c}) = \text{pend}(c) + 2, \\
-  \text{pend}(\cPair{c}{d}) = \text{pend}(\cTyp{A}{c}{d}) &= \text{pend}(\cAll{c}{d}) = \text{pend}(c) + \text{pend}(d) + 2.
-\end{align*}
-Each stored wrapper inside a view weighs $\text{stored}(\kappa) = \text{pend}(\kappa) - 1$,
-and we set
-$\mu(\eRet{\langle x, \overline{\kappa} \rangle}) = \sum_{\kappa \in \overline{\kappa}} \text{stored}(\kappa)$,
-$\mu(e \coapp c) = \mu(e) + \text{pend}(c)$, and
-$\mu(\eUp{e}{A}{e_k}) = \mu(\eDown{e}{A}{e_k}) = \mu(e) + \mu(e_k) + 1$.
-Every rule strictly decreases $\mu$: wrapping drops weight by $1$, and peeling a
-$\formalkw{pair}$ or $\formalkw{typ}$ wrapper pays for its sub-coercion out of
-$\text{stored}(\kappa)$.
-In Lean~4, the proof is literally three lines:
-\texttt{induction st <;> simp [...] at * <;> omega}.
-
-\subsection{View Typing, Canonical Forms, and Normalization}\label{sec:codot:canon}
-
-A closed store context $\Gamma$ is well-formed (\texttt{Ctx.WF}) if every location $x$
-has its precise value type: either $\tMu{z}{T_0}$ where $T_0$ is a record intersection of
-exact type members $\tTyp{A}{U}{U}$ and fields $\tFld{a}{T}$ with disjoint labels, or a
-function type $\tAll{y}{S}{T}$.
-Store-guided resolution $\Res$ unfolds $\mu$ and expands concrete type members downward;
-view typing $\Gamma \vdash w : T$ (\texttt{CoDot.VTy}) types a view at any $T$ that
-resolves to its core type:
+A closed store context $\Gamma$ is well-formed (\texttt{Ctx.WF}) when every location $x$
+holds its precise value type ($\tMu{z}{T_0}$ with exact type members and distinct labels,
+or $\tAll{y}{S}{T}$).
+Store-guided resolution $\Res$ expands $\mu$ and concrete type members downward; view
+typing $\Gamma \vdash w : T$ (\texttt{CoDot.VTy}) types a view at any $T$ resolving to
+its core type:
 
 \judgheader{Store-Guided Resolution and View Typing}{\Gamma \vdash_x S \Res T \qquad \Gamma \vdash w : T}
 \begin{mathpar}
@@ -309,102 +201,41 @@ resolves to its core type:
     {\Gamma \vdash w : T}
 \end{mathpar}
 
-Here $C \in R$ means $C$ is a conjunct of record intersection $R$.
-Because concrete type heads ($\tBot$, $\tAll{y}{S}{U}$, $\tFld{a}{U}$, $\tTyp{A}{S}{U}$)
-are normal forms of $\Res$, $\Gamma \vdash_x T \ResStar N$ forces $T = N$ directly.
-Inverting $\Gamma \vdash w : T$ therefore inspects only the outermost rule in 4 lines,
-with zero transitivity elimination:
+Because concrete heads ($\tBot$, $\tAll{y}{S}{U}$, $\tFld{a}{U}$, $\tTyp{A}{S}{U}$) are
+normal forms of $\Res$, inverting $\Gamma \vdash w : T$ takes 4 lines with zero
+transitivity elimination:
 
-\begin{lemma}[Canonical Forms for Views, \texttt{CoDot.VTy.canon\_*}]\label{lem:codot-canon}
-In a well-formed store context $\Gamma$, suppose $\Gamma \vdash w : T$.
-\begin{enumerate}[leftmargin=*]
-  \item \emph{(No bottom)} $T \neq \tBot$.
-  \item \emph{(Functions)} If $T = \tAll{y}{S}{U}$, then either $w = x$ with
-  $\Gamma(x) = \tAll{y}{S}{U}$, or $w = \cAll{c}{d} \coapp w'$ with
-  $\Gamma \vdash w' : \tAll{y}{S_1}{U_1}$, $\Gamma \vdash c : S \sub S_1$, and
-  $\Gamma, y : S \vdash d : U_1 \sub U$.
-  \item \emph{(Fields)} If $T = \tFld{a}{U}$, then either $w = x$ with
-  $\Gamma(x) = \tMu{z}{T_0}$ defining field $a : U$, or $w = \cFld{a}{c} \coapp w'$ with
-  $\Gamma \vdash w' : \tFld{a}{U_1}$ and $\Gamma \vdash c : U_1 \sub U$.
-  \item \emph{(Type members)} If $T = \tTyp{A}{S}{U}$, then either $w = x$ with
-  $\Gamma(x) = \tMu{z}{T_0}$ defining $\tTyp{A}{S_0}{S_0}$ with $S = U = S_0[x/z]$, or
-  $w = \cTyp{A}{c}{d} \coapp w'$ peeling into $\tTyp{A}{S_1}{U_1}$.
-\end{enumerate}
+\begin{lemma}[Canonical Views \& Normalization, \texttt{VTy.canon\_*} \& \texttt{EvTy.eval}]\label{lem:codot-canon}
+In a well-formed store $\sigma : \Gamma$:
+(1)~no view has type $\tBot$;
+(2)~a view of type $\tAll{y}{S}{U}$ (resp.\ $\tFld{a}{U}$, $\tTyp{A}{S}{U}$) is either a
+bare location $x$ with matching precise type in $\Gamma$, or an outermost $\formalkw{all}$
+(resp.\ $\formalkw{fld}$, $\formalkw{typ}$) wrapper; and
+(3)~every well-typed evaluation state $\Gamma \vdash e : T$ normalizes
+($\sigma.\text{Defines} \vdash e \steps \eRet{w}$) to a view $\Gamma \vdash w : T$ at the
+same location.
 \end{lemma}
 
-Lifting $\Gamma \vdash w : T$ structurally to evaluation states defines
-$\Gamma \vdash e : T$ (\texttt{CoDot.EvTy}).
-Preservation (\texttt{EvTy.preservation}) and progress (\texttt{EvTy.progress}) follow by
-direct case analysis using Lemma~\ref{lem:codot-canon}: in \textsc{St-UpObj} /
-\textsc{St-DownObj}, canonical forms for $\tTyp{A}{S}{U}$ on bare $y$ give
-$S = U = S_0[y/z]$, so \textsc{Res-Sel} resolves $y.A \Res S_0[y/z]$ in one step.
-Strong induction on $\mu(e)$ yields total normalization:
-
-\begin{theorem}[Total Coercion Normalization, \texttt{CoDot.EvTy.eval}]\label{thm:codot-eval}
-In a well-formed store $\sigma : \Gamma$, if $\Gamma \vdash e : T$, then there exists a
-view $w$ such that $\sigma.\text{Defines} \vdash e \steps \eRet{w}$, $\Gamma \vdash w : T$,
-and $\text{loc}(w) = \text{loc}(e)$.
-\end{theorem}
-
-\subsection{Reduction, Type Safety, and Declarative \DOT as a Corollary}\label{sec:codot:safety}
-
-A \CoDotPlain machine configuration $\langle \sigma, K, r \rangle$ (\texttt{CoDot/Machine.lean})
-consists of a store $\sigma$ of bare values (objects and lambdas only, never proxies), a
-continuation $K$ of $\formalkw{let}\,x = \square\,\formalkw{in}\,u$ and $\square \coapp c$
-frames, and a focus $r$: a term $t$, an in-progress selection $\formalkw{sel}(e, a)$, or
-an in-progress application $\formalkw{app}(e, y \coapp d)$.
-Reduction directly executes \CoDotPlain terms while keeping static typing intact:
-\begin{itemize}[leftmargin=*]
-  \item \emph{Binding and casts:} $\formalkw{let}\,x = (v \coapp c)\,\formalkw{in}\,u$
-  allocates bare $v$ at fresh $x \mapsto v$ in $\sigma$ and runs coerced substitution
-  $u[x \coapp c / x]$; $\formalkw{let}\,x = (y \coapp c)\,\formalkw{in}\,u$ runs
-  $u[y \coapp c / x]$; $(x \coapp c) \coapp d$ and $(v \coapp c) \coapp d$ fuse via
-  $c \coseq d$.
-  \item \emph{Application and selection:} $(x \coapp c_f)\,(y \coapp c_a)$ enters
-  $\formalkw{app}(\eRet{x} \coapp c_f,\, y \coapp c_a)$, normalizes the coercion into a
-  view via \texttt{CoDot.Step}, peels each outer $\cAll{c_i}{d_i}$ wrapper by composing
-  $c_i$ onto $c_a$ and pushing $d_i[y \coapp c_a / z]$ onto $K$, and finally performs
-  $\beta$-reduction $t_0[y \coapp c_a' / z]$ on bare $\sigma(x) = \vLam{z}{S_0}{t_0}$.
-  Selection $(x \coapp c).a$ works identically, peeling $\cFld{a}{c_i}$ wrappers onto $K$
-  and looking up $(a = t_a)$ in bare $\sigma(x) = \nu(z)\,ds$.
-\end{itemize}
+\paragraph{Machine reduction and safety.}
+A \CoDotPlain configuration $\langle \sigma, K, r \rangle$ (\texttt{CoDot/Machine.lean})
+pairs a bare-value store $\sigma$ with continuation frames
+$\formalkw{let}\,x = \square\,\formalkw{in}\,u$ and $\square \coapp c$.
+Binding $\formalkw{let}\,x = (v \coapp c)\,\formalkw{in}\,u$ allocates bare $v$ at $x$
+and applies coerced substitution $u[x \coapp c / x]$.
+Eliminations $(x \coapp c_f)\,(y \coapp c_a)$ and $(x \coapp c).a$ normalize the receiver
+via \texttt{CoDot.Step}, peel outer $\formalkw{all}$/$\formalkw{fld}$ wrappers onto $K$,
+and run $\beta$-reduction or field lookup on bare $\sigma(x)$.
 
 \begin{theorem}[Direct Type Safety of \CoDotPlain, \texttt{CoDot.safety}]\label{thm:codot-direct-safety}
-If $\emptyset \vdash t : T$ in \CoDotPlain, then every configuration reachable from
-$\langle \emptyset, [], t \rangle$ is either a final answer ($x \coapp c$ or $v \coapp c$
-with empty $K$) or takes a step to a statically well-typed configuration of the same type
-$T$.
+If $\emptyset \vdash t : T$, every configuration reachable from
+$\langle \emptyset, [], t \rangle$ is either a final answer ($x \coapp c$ or $v \coapp c$)
+or steps to a statically well-typed configuration of type $T$.
 \end{theorem}
 
-\begin{corollary}[Soundness of Declarative \DOT, \texttt{CoDot.elaboration} \& \texttt{CoDot.source\_safety}]\label{cor:codot-dot}
-Deleting all casts ($\erase{x \coapp c} = x$, $\erase{v \coapp c} = \erase{v}$,
-$\erase{t \coapp c} = \erase{t}$) maps every \CoDotPlain term to a plain WadlerFest \DOT
-term.
-Every declarative \DOT derivation $\Gamma \vdash_{\text{src}} t : T$ elaborates into a
-\CoDotPlain term $t'$ with $\Gamma \vdash t' : T$ and $\erase{t'} = t$ by turning
-subtyping into coercions (\texttt{CoDot.elaboration}).
-Every coercion-normalizing or wrapper-peeling step leaves $\erase{\cdot}$ unchanged and
-terminates unconditionally (\texttt{CoDot/Admin.lean}), while every remaining step
-($\beta$, field lookup, allocation, let-var) erases 1-to-1 to plain \DOT reduction
-(\texttt{CoDot/Bridge.lean}).
-Hence every closed declarative \DOT term is type-safe under unmodified \DOT reduction
-(\texttt{CoDot.source\_safety}).
+\begin{corollary}[Declarative \DOT Soundness, \texttt{CoDot.elaboration} \& \texttt{CoDot.source\_safety}]\label{cor:codot-dot}
+Every declarative WadlerFest \DOT derivation elaborates into \CoDotPlain by inserting
+casts ($\erase{t'} = t$).
+Coercion-normalization and wrapper-peeling steps leave $\erase{\cdot}$ unchanged and
+terminate unconditionally (\texttt{Admin.lean}), while computation steps erase 1-to-1 to
+plain \DOT (\texttt{Bridge.lean}), giving soundness of unmodified \DOT.
 \end{corollary}
-
-\subsection{What Is Proved (and What Is Not) in \CoDotPlain}\label{sec:codot:status}
-
-In \texttt{lean/Coercions/Direct/CoDot/} (2,934~LOC, 12 files):
-\begin{itemize}[leftmargin=*]
-  \item \textbf{Proved:} unconditional linear termination (\texttt{Step.\allowbreak measure\_lt}),
-  canonical forms (\texttt{VTy.\allowbreak canon\_*}), normalization
-  (\texttt{EvTy.\allowbreak eval}), direct preservation and progress
-  (\texttt{CoDot.\allowbreak safety}), declarative \DOT elaboration
-  (\texttt{CoDot.\allowbreak elaboration}), administrative termination
-  (\texttt{Admin.lean}), and end-to-end safety for unmodified \DOT
-  (\texttt{CoDot.\allowbreak source\_safety}) plus annotated WadlerFest, retained-let,
-  and label-sorted variants (\texttt{WadlerFest.lean}).
-  \item \textbf{Not proved in \CoDotPlain:} cyclic type members, union types, multi-step
-  paths, and executable runners. Also, \texttt{CoDot/Eval.lean} uses \texttt{by\_cases} in
-  \texttt{EvTy.progress} (pulling in \texttt{Classical.choice}); \CoDOT and \CoPDot
-  eliminate this completely.
-\end{itemize}

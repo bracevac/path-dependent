@@ -1,0 +1,70 @@
+\section{Status, Design Trade-offs, and Limitations}\label{sec:summary}
+
+\paragraph{What is proved in Lean~4 (23,904~LOC, zero \texttt{sorry}, no Mathlib).}
+Every theorem stated above is verified in \texttt{lean/Coercions/Direct/} (detailed module
+map, computable runners, and kernel-checked benchmark traces in Appendix~\ref{app:artifact}):
+\begin{center}
+\scriptsize
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrlp{0.46\textwidth}@{}}
+\toprule
+\textbf{Artifact} & \textbf{LOC} & \textbf{Axioms} & \textbf{Headline mechanized results} \\
+\midrule
+\texttt{CoDot/} & 2,934 & \texttt{propext, Quot.sound, choice} &
+  3-line $\mathbb{N}$ termination (\texttt{measure\_lt}), \texttt{EvTy.eval},
+  \texttt{CoDot.safety}, \texttt{elaboration}, \texttt{source\_safety} (all WadlerFest forms). \\
+\texttt{CoDotFix/} & 7,118 & \texttt{propext, Quot.sound} &
+  $\mathbb{N}^3$ termination (\texttt{Step.wf}), \texttt{CoDotFix.safety},
+  \texttt{dot\_safety\_fix}, \texttt{counterexample\_blocked}, verified runner (\texttt{Run.lean}). \\
+\texttt{CoPDotFix/} & 13,852 & \texttt{propext, Quot.sound} &
+  $\omega^\omega{\times}\omega^\omega{\times}\omega$ termination (\texttt{polyLt\_wf}, \texttt{Step.wf}),
+  \texttt{AliasEq.node\_eq}, \texttt{TyEq.toCo}, \texttt{path\_safe}, 33-rule \pDOT \&
+  \texttt{SourceFix} safety (\texttt{Reds}/\texttt{ExtRed}), kernel traces (\texttt{Runner.lean}). \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Design trade-offs within coercion calculi.}
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Pure view evaluation vs.\ proxy-allocating cast reduction.}
+  Interleaving casts with term reduction and storing proxies ($y \mapsto x \coapp k$)
+  breaks static preservation (reducing $\formalkw{down}$ strips $x.A$), requiring a second
+  runtime typing judgment, proxy representatives, and runtime-only syntax.
+  Evaluating coercions purely into views preserves one static judgment and bare-value
+  stores throughout.
+  \item \emph{Views vs.\ linear coercion lists.}
+  Without intersections or unions, coercions can be linear snoc-lists $c \cdot e$ with
+  meta-level append; once $\formalkw{pair}$/$\formalkw{andL}$/$\formalkw{andR}$ and
+  $\formalkw{inl}$/$\formalkw{inr}$/$\formalkw{case}$/$\cDistL$ enter, coercions branch
+  and distribute, so views ($\kappa \coapp w$ and $\cBoth{w_1}{w_2}$) give uniform
+  canonical normal forms.
+  \item \emph{Flat/locked linear weights vs.\ non-flat guarded cycles and $\omega^\omega$.}
+  Restricting bound evidence to be flat and locked yields a linear weight on a
+  single-member core, at the cost of excluding structural widenings and self-referential
+  bounds.
+  Here termination complexity scales strictly with features: $\mathbb{N}$ (\CoDotPlain),
+  $\mathbb{N}^3$ (\CoDOT), and $\omega^\omega{\times}\omega^\omega{\times}\omega$
+  (\CoPDot).
+\end{enumerate}
+
+\paragraph{Limitations and open points.}
+(1)~The three-mode guard forbids eliminators inside $\cFix$ bodies, excluding strict
+unthunked multi-member recursive records and general contravariant recursive subtyping.
+(2)~\textsc{Co-Mu} requires its binder not to act as a receiver (self-referential module
+exports use \textsc{T-Val}/\textsc{T-NewPub}).
+(3)~The calculus is pure and immutable (no mutable fields).
+(4)~Algorithmic subtyping, cycle inference, and pattern-matching compilation are not
+mechanized.
+
+\paragraph{Related work.}
+Syntactic \DOT/\pDOT soundness rests on tight, precise, and invertible typing
+\cite{DBLP:conf/oopsla/AminRO14,DBLP:conf/birthday/AminGORS16,DBLP:conf/oopsla/RompfA16,DBLP:conf/popl/AminR17,DBLP:journals/pacmpl/RapoportKHL17,DBLP:journals/pacmpl/RapoportL19};
+semantic proofs use step-indexed Iris models \cite{DBLP:conf/lics/AhmedAV02,DBLP:journals/jfp/JungKJBBD18,DBLP:journals/pacmpl/GiarrussoSTBK20,DBLP:journals/pacmpl/StuckiG21}.
+Explicit coercions follow \citet{DBLP:journals/iandc/Breazu-TannenCGS91},
+\citet{DBLP:conf/icfp/Crary00}, \SystemFC~\cite{DBLP:conf/tldi/SulzmannCJD07}, and
+\citet{martres2023compilation}; $\cFix$ adapts coinductive subtyping
+\cite{DBLP:journals/toplas/AmadioC93,DBLP:journals/fuin/BrandtH98} via lazy sealing, and
+\CoPDot integrates native unions and distributivity
+\cite{DBLP:conf/scala/ParreauxBG19,DBLP:journals/pacmpl/Boruch-GruszeckiWXP22} with full
+\pDOT paths in one constructive proof.

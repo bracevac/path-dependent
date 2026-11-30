@@ -1,68 +1,29 @@
 \section{Guarded Cyclic Subtyping (\CoDOT)}\label{sec:cycles}
 
-Stage~1 covers plain \DOT with a linear termination weight.
-We now add \emph{guarded coinductive subtyping} to support cyclic abstract type members
-(\texttt{lean/Coercions/Direct/CoDotFix/}, 7,118~LOC) without step-indexing or later
-modalities.
+\CoDOT (\texttt{CoDotFix/}, 7,118~LOC) extends \CoDotPlain with \emph{guarded coinductive
+subtyping} for cyclic abstract type members—without step-indexing or later modalities.
+For example, a Church-Boolean module defining \lstinline|type B = this.B & R| and
+exporting \lstinline|type B = R| needs a cyclic coercion $R \sub z.B$ whose lower bound
+$z.B \tAnd R$ mentions $z.B$ again.
 
-Consider a Church-Boolean module whose internal type member \lstinline|B| mentions itself,
-yet which exports \lstinline|B| at a flat record interface \lstinline|R|:
-\begin{code}
-type R = { def pick: Any => Any => Any }
-val bools: { type B = R; def tt: Any => this.B } = new:
-  type B = this.B & R
-  def tt: Any => this.B = _ => new { def pick = (a: Any) => (b: Any) => a }
-\end{code}
-Both the body of \lstinline|tt| and the module export require \lstinline|R <: this.B|.
-Plain \DOT cannot derive this because the lower bound of \lstinline|this.B| is
-\lstinline|this.B & R|, which mentions \lstinline|this.B| again.
-
-\subsection{Why Naive Recursive Coercions Diverge}\label{sec:cycles:obstacles}
-
-Simply adding a coinductive coercion $\cFix(\alpha.\, c)$ to \CoDotPlain breaks
-termination in three concrete ways:
-\begin{enumerate}[leftmargin=*]
-  \item \emph{Direct and construct-then-eliminate loops.}
-  The coercion $\cFix(\alpha.\, \alpha)$ loops without producing a wrapper; so does
-  $\cFix(\alpha.\, \cPair{\alpha}{\cId} \coseq \cAndL{\cId})$, which builds a pair and
-  immediately projects $\alpha$ back out.
-  \item \emph{Eager type-member introduction.}
-  For \lstinline|bools| above, assuming $\alpha : R \sub z.B$ yields
-  $c_{\text{loop}} = \cFix(\alpha.\; \cPair{\alpha}{\cId} \coseq \cDown{z}{B})$.
-  Under Stage~1's eager \textsc{St-DownObj}, $\cDown{z}{B}$ disappears on the bare object
-  $z$ immediately; even worse, for an unguarded self-alias \lstinline|type A = this.A|,
-  $\cFix(\alpha.\; \alpha \coseq \cDown{z}{A})$ has no intervening pair and loops forever.
-  \item \emph{Coerced-receiver smuggling (\texttt{ChurchBool.counterexample\_blocked}).}
-  Suppose a $\cFix$ body uses $\formalkw{down}$ or $\formalkw{boxDown}$ on a function
-  parameter $w : \tTyp{A}{L}{U}$ rather than a bare store object.
-  At runtime, $w$ can be substituted by a coerced reference $y \coapp \cTyp{A}{c'}{d'}$
-  whose contravariant lower-bound coercion $c'$ hides another eliminator or $\cFix$.
-  When \textsc{St-DownTyp} peels $c'$ onto the subject inside the cycle, evaluation can
-  diverge.
-\end{enumerate}
+Adding an unguarded $\cFix(\alpha.\, c)$ breaks termination in three ways:
+(1)~direct or construct-then-eliminate loops ($\cFix(\alpha.\, \alpha)$,
+$\cFix(\alpha.\, \cPair{\alpha}{\cId} \coseq \cAndL{\cId})$);
+(2)~eager lower-bound cancellation on self-aliases (\lstinline|type A = this.A| with
+$\cFix(\alpha.\, \alpha \coseq \cDown{z}{A})$); and
+(3)~coerced-receiver smuggling (\texttt{ChurchBool.counterexample\_blocked}), where a
+$\cFix$ body uses $\formalkw{down}$ on a non-bare parameter $w$ that at runtime carries a
+$\formalkw{typ}$ wrapper hiding another $\cFix$ or eliminator.
 
 \subsection{Syntax, Typing Delta, and the Three-Mode Guard}\label{sec:cycles:typing}
 
-We add three coercion forms to \CoDotPlain, a coercion assumption context
-$\Phi ::= \emptyset \mid \Phi, \alpha :_{o} S \sub T$, and a two-kind binder tag
-$\beta \in \{\bare, \coerced\}$ on term contexts $\Gamma ::= \emptyset \mid \Gamma, x :^{\beta} T$:
-\begin{center}
-\footnotesize
-\renewcommand{\arraystretch}{1.16}
-\begin{tabular}{@{}lp{0.76\textwidth}@{}}
-\toprule
-\textbf{Coercion} & \textbf{Meaning} \\
-\midrule
-$\cBoxDownK{x}{A}{k}{c}$ & Lazy lower-bound introduction $S' \sub x.A$: suspends $c : S' \sub S$ inside a seal on $(x, A)$ instead of running $c$ eagerly. \\
-$\alpha$ & Coercion variable bound by an enclosing $\cFix$, looked up in $\Phi$. \\
-$\cFix(\alpha.\, c)$ & Productive recursive coercion (body $c$ checked under $\text{ProdSpine}_{\Gamma}(c)$). \\
-\bottomrule
-\end{tabular}
-\end{center}
+We add three coercion forms—lazy sealing $\cBoxDownK{x}{A}{k}{c}$, recursion variable
+$\alpha$, and guarded fixed point $\cFix(\alpha.\, c)$—a coercion assumption context
+$\Phi ::= \emptyset \mid \Phi, \alpha :_o S \sub T$, and a bare/coerced tag
+$\beta \in \{\bare, \coerced\}$ on term binders $\Gamma ::= \emptyset \mid \Gamma, x :^{\beta} T$.
 Store locations, object self-variables, and the self-binder of a value cast
-$v \coapp (z.\, c)$ are marked \emph{bare} ($x :^{\bare} P$): they are never substituted
-by a coerced reference carrying a $\formalkw{typ}$ wrapper.
-Lambda and $\formalkw{let}$ parameters are marked \emph{coerced} ($x :^{\coerced} T$).
+$v \coapp (z.\, c)$ are \emph{bare} ($:^{\bare}$); $\lambda$ and $\formalkw{let}$
+parameters are \emph{coerced} ($:^{\coerced}$).
 
 \judgheader{Typing Delta for Guarded Cycles (\CoDOT)}{\Gamma; \Phi \vdash_o c : S \sub T \qquad \Gamma \vdash t : T}
 \begin{mathpar}
@@ -83,98 +44,33 @@ Lambda and $\formalkw{let}$ parameters are marked \emph{coerced} ($x :^{\coerced
     {\Gamma \vdash v \coapp (z.\, c) : T}
 \end{mathpar}
 
-All 14 rules of \cref{sec:codot:syntax} carry $\Phi$ along unchanged.
-Here $o' \sqsubseteq o$ holds when $o' = \cdot$ or $o' = o$.
-Rule \textsc{T-Val} generalizes Stage~1's $v \coapp c$ to a self-bound cast
-$v \coapp (z.\, c)$ so an object literal can package itself at an abstract public
-interface using $\cFix$ and $\formalkw{boxDown}$ on its own bare self $z$.
+All rules of \cref{sec:codot:syntax} carry $\Phi$ unchanged ($o' \sqsubseteq o$ iff
+$o' = \cdot$ or $o' = o$).
+\textsc{T-Val} binds bare self $z$ so an object literal can seal itself at an abstract
+public interface.
 
 \paragraph{The three-mode productivity guard.}
-Rule \textsc{Co-Fix} checks $c$ with the boolean predicate $\text{ProdSpine}_{\Gamma}(c)$,
-defined mutually with \texttt{ProdPair}, \texttt{ProdValid}, and a witness purity check
-\texttt{PureK} (parameterized by bareness map $b = \Gamma.\text{bare}$; rows marked
-$^{\dagger}$ belong to \cref{sec:unions}):
-\begin{center}
-\footnotesize
-\renewcommand{\arraystretch}{1.14}
-\setlength{\tabcolsep}{6pt}
-\begin{tabular}{@{}lcccc@{}}
-\toprule
-\textbf{Coercion form} & \textbf{\texttt{PureK} (\texttt{P})} & \textbf{\texttt{ProdSpine} (\texttt{S})} & \textbf{\texttt{ProdPair} (\texttt{Pr})} & \textbf{\texttt{ProdValid} (\texttt{V})} \\
-\midrule
-$\cId, \cTop, \cBot, \cUnfold, \cFold, \cUnfoldFree^{\dagger}$
-  & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
-$c \coseq d$
-  & $\texttt{P}(c) \land \texttt{P}(d)$
-  & $\texttt{S}(c) \land \texttt{S}(d)$
-  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
-  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
-$\cAndL{c}, \cAndR{c}$
-  & $\texttt{P}(c)$ & $\times$ & $\times$ & $\texttt{V}(c)$ \\
-$\cPair{c}{d}$
-  & $\texttt{P}(c) \land \texttt{P}(d)$
-  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
-  & $\texttt{Pr}(c) \land \texttt{Pr}(d)$
-  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
-$\cInl{c}^{\dagger}, \cInr{c}^{\dagger}, \cFld{a}{c}$
-  & $\texttt{P}(c)$ & $\texttt{Pr}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
-$\cCase{c}{d}^{\dagger}$
-  & $\texttt{P}(c) \land \texttt{P}(d)$ & $\times$ & $\times$ & $\texttt{V}(c) \land \texttt{V}(d)$ \\
-$\cDistL^{\dagger}$
-  & $\times$ & $\times$ & $\times$ & $\checkmark$ \\
-$\cTyp{A}{c}{d}$
-  & $\times$ & $\times$ & $\times$ & $\texttt{V}(c) \land \texttt{V}(d)$ \\
-$\cAll{c}{d}$
-  & $\texttt{P}(c) \land \texttt{P}(d)$
-  & $\texttt{V}(c) \land \texttt{V}(d)$
-  & $\texttt{V}(c) \land \texttt{V}(d)$
-  & $\texttt{V}(c) \land \texttt{V}(d)$ \\
-$\cMu(c)^{\dagger}$
-  & $\texttt{P}(c)$ & $\texttt{S}(c)$ & $\texttt{Pr}(c)$ & $\texttt{V}(c)$ \\
-$\cUpK{x}{A}{k}$
-  & $\texttt{P}(k)$ & $\times$ & $\times$ & $\texttt{V}(k)$ \\
-$\cDownK{x}{A}{k}$
-  & $\texttt{P}(k)$
-  & $b(x) \land \texttt{P}(k)$
-  & $b(x) \land \texttt{P}(k)$
-  & $\texttt{V}(k)$ \\
-$\cBoxDownK{x}{A}{k}{c}$
-  & $\times$
-  & $b(x) \land \texttt{P}(k) \land \texttt{Pr}(c)$
-  & $b(x) \land \texttt{P}(k) \land \texttt{Pr}(c)$
-  & $\texttt{V}(k) \land \texttt{V}(c)$ \\
-$\alpha$
-  & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ \\
-$\cFix(\alpha.\, c)$
-  & $\times$ & $\texttt{S}(c)$ & $\texttt{S}(c)$ & $\texttt{S}(c)$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-Read the four columns as one simple invariant:
-(i)~in \emph{spine} mode (the body of $\cFix$), $\alpha$ and all eliminators are
-forbidden until we cross a constructor ($\formalkw{pair}$, $\formalkw{fld}$,
-$\formalkw{inl}$, $\formalkw{inr}$) or a bare $\formalkw{boxDown}$, switching to
+\textsc{Co-Fix} checks $c$ with a decidable boolean guard $\text{ProdSpine}_{\Gamma}(c)$
+(full 15-row truth table in Appendix~\ref{app:guard}):
+(i)~in \emph{spine} mode ($\cFix$ body), $\alpha$ and all eliminators ($\formalkw{andL}$,
+$\formalkw{andR}$, $\formalkw{up}$, $\formalkw{typ}$, $\formalkw{case}$, $\cDistL$) are
+forbidden until crossing a constructor ($\formalkw{pair}$, $\formalkw{fld}$,
+$\formalkw{inl}$, $\formalkw{inr}$) or bare $\formalkw{boxDown}$, switching to
 \emph{pair} mode;
-(ii)~in \emph{pair} mode, $\alpha$ is allowed while eliminators remain forbidden so
-nothing can undo the outer constructor or seal;
-(iii)~inside $\formalkw{all}$, \emph{valid} mode allows everything (function bodies never
-run during coercion evaluation); and
-(iv)~inside spine/pair mode, every $\formalkw{down}$ or $\formalkw{boxDown}$ must target
-a bare variable ($b(x) = \text{true}$) with a pure witness $k$ (\texttt{PureK}, containing
-no $\formalkw{typ}$, $\formalkw{boxDown}$, $\alpha$, or $\cFix$).
-Substituting a pair-mode coercion for $\alpha$ preserves both \texttt{ProdSpine} and
-\texttt{ProdPair} (\texttt{CoTy.unfoldFix}), and coerced substitution preserves bareness
-because bare variables are only ever substituted by bare variables
-(\texttt{CoSub.instBare\_ok}).
+(ii)~in \emph{pair} mode, $\alpha$ is allowed while eliminators remain forbidden;
+(iii)~inside $\formalkw{all}$, \emph{valid} mode allows everything; and
+(iv)~inside spine/pair mode, every $\formalkw{down}$/$\formalkw{boxDown}$ must target a
+\emph{bare} variable with a pure witness $k$ (\texttt{PureK}: no $\formalkw{typ}$,
+$\formalkw{boxDown}$, $\alpha$, or $\cFix$).
+Both $\cFix$-unfolding (\texttt{CoTy.unfoldFix}) and coerced substitution
+(\texttt{CoSub.instBare\_ok}) preserve the guard.
 
 \subsection{Sealed Views, Evaluation Delta, and \texorpdfstring{$\mathbb{N}^3$}{N3} Termination}\label{sec:cycles:eval}
 
-Views gain one lazy wrapper $\cSealed(y, A, c)$, and evaluation states gain
+Views gain a lazy wrapper $\cSealed(y, A, c)$ and evaluation states gain
 $\eBox{e}{A}{c}{e_k}$.
-Two tiny adjustments to Stage~1 keep canonical forms airtight: \textsc{St-Top} clears
-wrappers ($\eRet{w} \coapp \cTop \step \eRet{\text{loc}(w)}$) with \textsc{V-Top}
-restricted to bare views, and \textsc{St-UpObj} fires only when $w$ is not sealed at
-$(y, A)$.
+(\textsc{St-Top} clears wrappers to $\eRet{\text{loc}(w)}$ with \textsc{V-Top} on bare
+views, and \textsc{St-UpObj} fires only when $w$ is unsealed at $(y, A)$.)
 
 \judgheader{Evaluation and View-Typing Delta (\CoDOT)}{D \vdash e \step e' \qquad \Gamma \vdash w : T}
 \[
@@ -183,7 +79,6 @@ $(y, A)$.
   \eBox{\eRet{w}}{A}{c}{\eRet{(\cTyp{A}{c'}{d'} \coapp w')}} & \eBox{\eRet{w}}{A}{c \coseq c'}{\eRet{w'}} & \stepname{St-BoxTyp} \\
   \eBox{\eRet{w}}{A}{c}{\eRet{y}} & \eRet{(\cSealed(y, A, c) \coapp w)} \;\; (\text{if } D(y, A)) & \stepname{St-BoxObj} \\
   \eUp{\eRet{(\cSealed(y, A, c) \coapp w)}}{A}{\eRet{y}} & \eRet{w} \coapp c \;\; (\text{if } D(y, A)) & \stepname{St-UpSeal} \\
-  \eUp{\eRet{w}}{A}{\eRet{y}} & \eRet{w} \;\; (\text{if } D(y, A) \text{ and unsealed at } y.A) & \stepname{St-UpObj} \\
   \eRet{w} \coapp \cFix(\alpha.\, c) & \eRet{w} \coapp c[\cFix(\alpha.\, c)/\alpha] \;\; (\text{guarded } c) & \stepname{St-Fix}
 \end{array}
 \]
@@ -194,85 +89,21 @@ $(y, A)$.
     {\Gamma \vdash \cSealed(y, A, c) \coapp w : T}
 \end{mathpar}
 
-Canonical forms (Lemma~\ref{lem:codot-canon}) remain completely unchanged: a sealed view
-only resolves to $y.A$, never directly to $\tBot$, $\forall$, field, or type-member heads.
+Canonical views (Lemma~\ref{lem:codot-canon}) are completely unchanged because a sealed
+view only resolves to $y.A$.
+On \texttt{ChurchBool}, $c_{\text{in}} = \cFix(\alpha.\; \cBoxDownK{z}{B}{k_B}{\cPair{\alpha}{\cId}})$
+stops immediately in $w_s = \cSealed(z, B, \cPair{c_{\text{in}}}{\cId}) \coapp x$ via
+\textsc{St-Fix} $\to$ \textsc{St-BoxObj}, and only opens on demand when eliminated via
+$\cUpK{z}{B}{k_B}$ (\textsc{St-UpSeal}; full trace in Appendix~\ref{app:traces}).
 
-\begin{example}[Worked trace: sealing and unsealing \texttt{ChurchBool}]
-On the \lstinline|bools| module $z$ defining $\{B = z.B \tAnd R\}$ (with witness $k_B$
-exposing $B$), the coinductive coercion $R \sub z.B$ is written lazily as
-\[
-  c_{\text{in}} \;=\; \cFix(\alpha.\; \cBoxDownK{z}{B}{k_B}{\cPair{\alpha}{\cId}}).
-\]
-Notice $c_{\text{in}}$ passes \texttt{ProdSpine}: $z$ is bare, $k_B$ is pure, and
-$\cPair{\alpha}{\cId}$ is in \texttt{ProdPair}.
-Writing $w_s$ for the sealed view $\cSealed(z, B, \cPair{c_{\text{in}}}{\cId}) \coapp x$,
-evaluating $x$ through $c_{\text{in}}$ stops immediately in $w_s$ without infinite
-unfolding:
-\begin{align*}
-  \eRet{x} \coapp c_{\text{in}}
-  &\step \eRet{x} \coapp \cBoxDownK{z}{B}{k_B}{\cPair{c_{\text{in}}}{\cId}}
-    && \stepname{St-Fix} \\
-  &\steps \eBox{\eRet{x}}{B}{\cPair{c_{\text{in}}}{\cId}}{\eRet{z}}
-    && \stepname{St-BoxStart} \text{ + pure } k_B \\
-  &\step \eRet{w_s}.
-    && \stepname{St-BoxObj}
-\end{align*}
-Later, when a client eliminates $z.B$ to extract $R$ via
-$\cUpK{z}{B}{k_B} \coseq \cAndR{\cId}$, the seal opens on demand:
-\begin{align*}
-  \eRet{w_s} \coapp (\cUpK{z}{B}{k_B} \coseq \cAndR{\cId})
-  &\steps \eUp{\eRet{w_s}}{B}{\eRet{z}} \coapp \cAndR{\cId}
-    && \stepname{St-Seq}, \stepname{St-UpStart} \text{ + } k_B \\
-  &\step (\eRet{x} \coapp \cPair{c_{\text{in}}}{\cId}) \coapp \cAndR{\cId}
-    && \stepname{St-UpSeal} \\
-  &\step \eRet{(\cPair{c_{\text{in}}}{\cId} \coapp x)} \coapp \cAndR{\cId}
-    && \stepname{St-Wrap} \\
-  &\step (\eRet{x} \coapp \cId) \coapp \cId \;\steps\; \eRet{x}.
-    && \stepname{St-AndRPair}
-\end{align*}
-The exact same trace works for the unguarded self-alias \lstinline|type A = this.A|
-using $\cFix(\alpha.\; \cBoxDownK{z}{A}{k_A}{\alpha})$ (\texttt{SelfAlias} in
-\texttt{CoDotFix/Tier2Examples.lean}): $\cBoxDownK{z}{A}{k_A}{\alpha}$ passes
-\texttt{ProdSpine} because $\alpha$ is already inside $\formalkw{boxDown}$!
-\end{example}
-
-\paragraph{Why termination needs only $\mathbb{N}^3$ in \CoDOT (\texttt{CoDotFix.Step.wf}).}
-In \CoDOT, coercion evaluation terminates unconditionally on the lexicographic triple
-$(\text{Elim}(e),\; \text{Unf}(e),\; \text{Pend}(e)) \in \mathbb{N} \times \mathbb{N} \times \mathbb{N}$:
-\begin{itemize}[leftmargin=*]
-  \item $\text{Elim}(e)$ counts active eliminators ($\formalkw{andL}$, $\formalkw{andR}$,
-  $\formalkw{up}$, and $\formalkw{typ}$ wrappers, ignoring $\cFix$ bodies since
-  \texttt{ProdSpine} forbids eliminators inside them).
-  Every step that unpacks a suspended coercion (\textsc{St-AndLPair}, \textsc{St-UpSeal},
-  \textsc{St-UpTyp}, \textsc{St-DownTyp}, \textsc{St-BoxTyp}) consumes an active
-  eliminator and strictly drops $\text{Elim}(e)$.
-  \item $\text{Unf}(e)$ counts top-level $\cFix$ nodes outside constructors and seals.
-  \textsc{St-Fix} leaves $\text{Elim}(e)$ unchanged and strictly drops $\text{Unf}(e)$ by
-  $1$ because every substituted copy of $\cFix(\alpha.\, c)$ lands inside a constructor
-  or $\formalkw{boxDown}$ where $\text{Unf}$ does not recurse.
-  \item $\text{Pend}(e)$ handles all remaining administrative steps (just like Stage~1's
-  $\mu(e)$).
-\end{itemize}
-Because every branch in \texttt{EvTy.progress} pattern-matches on decidable syntax
-(\texttt{decEq} on labels and variables), \texttt{CoDotFix} uses zero
-\texttt{Classical.choice}.
-
-\subsection{What Is Proved (and What Is Not) in \CoDOT}\label{sec:cycles:status}
-
-In \texttt{lean/Coercions/Direct/CoDotFix/} (7,118~LOC, 18 files):
-\begin{itemize}[leftmargin=*]
-  \item \textbf{Proved:} unconditional termination in $\mathbb{N}^3$
-  (\texttt{Step.wf}, \texttt{AStep.wf}), coerced safety
-  (\texttt{CoDotFix.safety}), all four plain \DOT and WadlerFest safety
-  theorems (\texttt{WadlerFest.lean}), cyclic source safety
-  (\texttt{SourceFix.lean}, \texttt{dot\_safety\_fix}), the blocked
-  counterexample (\texttt{counterexample\_blocked} in
-  \texttt{ChurchBool.lean}), a verified computable runner
-  (\texttt{Run.lean}), and kernel-checked benchmarks for
-  \texttt{BoolModule} (660 steps), \texttt{SelfAlias} (32 steps), \texttt{AliasChain}
-  (36 steps), \texttt{Figure2}, \texttt{Option}, and \texttt{List}.
-  Every theorem depends strictly on \texttt{[propext, Quot.sound]}.
-  \item \textbf{Not in \CoDOT:} native union types, intersection-over-union
-  distributivity, non-dependent unfolding, and multi-step \pDOT paths (added in
-  \cref{sec:unions,sec:paths}).
-\end{itemize}
+\paragraph{Termination in $\mathbb{N}^3$ and constructive safety.}
+Evaluation terminates unconditionally on the lexicographic triple
+$(\text{Elim}(e), \text{Unf}(e), \text{Pend}(e)) \in \mathbb{N}^3$
+(\texttt{CoDotFix.Step.wf}):
+active eliminators drop strictly whenever a pair, seal, or $\formalkw{typ}$ wrapper is
+unpacked (guarded $\cFix$ bodies contain zero eliminators); top-level $\cFix$ unfoldings
+drop strictly because recursive copies land inside constructors/seals; and $\text{Pend}$
+handles administrative steps.
+Replacing \texttt{by\_cases} with decidable syntax equality removes
+\texttt{Classical.choice} completely, giving constructive direct safety
+(\texttt{CoDotFix.safety}) and cyclic source safety (\texttt{SourceFix.dot\_safety\_fix}).

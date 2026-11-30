@@ -78,8 +78,8 @@
     aboveskip=4pt, belowskip=4pt, #1}}
   {}
 
-\title{\bfseries Evaluating Subtyping:\\ Direct Coercion Calculi for DOT and pDOT\\[4pt]
-\large Technical Report on \CoDotPlain, \CoDOT, and \CoPDot}
+\title{\bfseries Direct Coercion Calculi for DOT and pDOT\\[3pt]
+\large Essentials of \CoDotPlain, \CoDOT, and \CoPDot}
 \author{Oliver Bra\v{c}evac\\[-2pt]{\small EPFL, Lausanne, Switzerland \quad \texttt{oliver.bracevac@epfl.ch}}}
 \date{}
 
@@ -88,46 +88,26 @@
 \maketitle
 
 \begin{abstract}
-This report documents a Lean~4 development of direct coercion calculi for Dependent Object
-Types (\DOT) and full path-dependent \DOT (\pDOT) in \texttt{lean/Coercions/Direct/}.
-Everything stated as a theorem is mechanized without \texttt{sorry}.
-Instead of eliminating transitivity via tight and invertible subtyping, or interleaving
-cast reduction with term reduction via runtime proxy values, we study a single
-coercion-first calculus with explicit casts ($t \coapp c$) and factor cast normalization
-into a standalone, store-preserving evaluator that reduces coerced references on demand
-into immutable \emph{views} of stored values.
-Because the store holds only real objects and functions (never proxies), there is only one
-static term-typing judgment (no subsumption, no runtime-only term forms), canonical forms
-are read directly off the outermost wrapper of a normalized view, and erasing casts
-recovers unmodified \DOT and \pDOT soundness as a direct corollary.
-
-We present the calculus in four incremental layers matching the Lean~4 formalizations:
-(1)~\CoDotPlain, the core coercion calculus for WadlerFest \DOT with 14 coercions, 4 view
-wrappers, and a 3-line linear $\mathbb{N}$ termination proof;
-(2)~\CoDOT, adding guarded cyclic subtyping via $\cFix$, lazy sealing ($\formalkw{boxDown}$ /
-$\cSealed$), bare vs.\ coerced variables, and a three-mode syntactic guard, terminating
-unconditionally in $\mathbb{N}^3$;
-(3)~native union types with left distributivity ($\cDistL$), recursive covariance ($\cMu$),
-and non-dependent unfolding ($\cUnfoldFree$), where view duplication in $\cDistL$ lifts
-termination to constructive polynomial ordinals below $\omega^\omega$; and
-(4)~\CoPDot, extending variables to arbitrary \pDOT paths, nested literals, singleton
-aliases, and lookup safety (\texttt{PathSafe}), with proved-sound computable runners and
-elaboration from all 33 rules of declarative \pDOT.
-All theorems in \CoDOT and \CoPDot depend strictly on \texttt{propext} and
-\texttt{Quot.sound} (zero \texttt{Classical.choice}).
+A concise technical overview of our Lean~4 coercion calculi for \DOT and full \pDOT,
+mechanized in \texttt{lean/Coercions/Direct/} (23,904~LOC, zero \texttt{sorry}, zero
+\texttt{Classical.choice} in \CoDOT/\CoPDot).
+Instead of tight/invertible subtyping or proxy-allocating cast reduction, casts
+($t \coapp c$) are normalized on demand by a standalone, store-preserving evaluator into
+immutable \emph{views}.
+One static typing judgment and bare-value stores suffice throughout, and declarative
+\DOT/\pDOT soundness follows by cast erasure.
+Sections~\ref{sec:intro}--\ref{sec:summary} give the complete core system in four
+incremental stages (\CoDotPlain $\to$ \CoDOT $\to$ unions/$\cDistL$ $\to$ \CoPDot);
+termination proofs, guard tables, worked traces, and artifact details are deferred to
+Appendices~\ref{app:termination}--\ref{app:artifact}.
 \end{abstract}
-
-\setcounter{tocdepth}{1}
-\tableofcontents
-\clearpage
 
 \input{sections/intro}
 \input{sections/codot}
 \input{sections/cycles}
 \input{sections/unions}
 \input{sections/paths}
-\input{sections/evaluation}
-\input{sections/related}
+\input{sections/summary}
 
 \bibliographystyle{plainnat}
 \bibliography{references}
@@ -135,5 +115,7 @@ All theorems in \CoDOT and \CoPDot depend strictly on \texttt{propext} and
 \clearpage
 \appendix
 \input{sections/termination}
+\input{sections/appendix_details}
+\input{sections/appendix_artifact}
 
 \end{document}
