@@ -24,19 +24,19 @@ Unions + paths (\texttt{CoPDotFix}) & \textsc{St-DistLPair}, $\formalkw{proj}$ &
 
 Three reduction rules defeat naive AST-size measures:
 \begin{enumerate}[leftmargin=*]
-  \item \emph{Peeling $\formalkw{typ}$ wrappers (\textup{\textsc{St-UpTyp}}, \textup{\textsc{St-DownTyp}},
-  \textup{\textsc{St-BoxTyp}}):}
-  $\eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}} \step
-  \eDown{\eRet{w} \coapp c}{A}{\eRet{w'}}$ moves $c$ onto $w$, where $c$ can interact with
-  dormant wrappers inside $w$.
+  \item \emph{Peeling $\formalkw{typ}$ wrappers (\textup{\textsc{St-UpTyp}},
+  \textup{\textsc{St-DownTyp}}):}
+  $\formalkw{down}(w, A, c, \cTyp{A}{c'}{d'} \coapp w') \step
+  \formalkw{down}(w, A, c \coseq c', w')$ moves $c'$ into the seal (and \textsc{St-UpTyp}
+  applies $d'$ outside), where it later interacts with dormant wrappers inside $w$.
   \item \emph{View duplication in distributivity (\textup{\textsc{St-DistLPair}}):}
-  $\eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL \step
-  \eDistL{\eRet{w} \coapp c_1}{\eRet{w} \coapp c_2}$ literally duplicates $w$, doubling
+  $(\cPair{c_1}{c_2} \coapp w) \coapp \cDistL \step
+  \eDistL{w \coapp c_1}{w \coapp c_2}$ literally duplicates $w$, doubling
   any additive natural-number measure on $w$.
   \item \emph{Unfolding guarded fixed points (\textup{\textsc{St-Fix}}):}
-  $\eRet{w} \coapp \cFix(\alpha.\, c) \step \eRet{w} \coapp c[\cFix(\alpha.\, c)/\alpha]$
+  $w \coapp \cFix(\alpha.\, c) \step w \coapp c[\cFix(\alpha.\, c)/\alpha]$
   copies $\cFix(\alpha.\, c)$ into every occurrence of $\alpha$ inside constructors and
-  $\formalkw{boxDown}$.
+  $\formalkw{down}$.
 \end{enumerate}
 Because the productivity guard (\cref{sec:layers:cycles}) forbids eliminators and
 $\formalkw{typ}$ wrappers inside $\cFix$ bodies, we place all eliminator and
@@ -138,22 +138,22 @@ The key equations of $\text{EPoly}$ are:
 \end{array}
 \]
 where $\text{ts}_?(e_k) = 0$ and $\text{ep}_?(e_k, s) = []$ when $\text{PureEv}(e_k)$
-(no $\formalkw{typ}$, $\cDistL$, $\formalkw{boxDown}$, $\cSealed$, or $\cFix$), and
-$\text{typShift}(e_k)$ / $\text{shift}(s, \text{EPoly}(e_k))$ otherwise.
+(no $\formalkw{typ}$, $\cDistL$, $\formalkw{down}$ with non-trivial seal, $\cSealed$, or
+$\cFix$), and $\text{typShift}(e_k)$ / $\text{shift}(s, \text{EPoly}(e_k))$ otherwise.
 Pure witnesses preserve purity and shrink $\text{Pend}$ directly (\texttt{PureEv\_step},
 \texttt{Step.pend\_lt\_of\_pure}).
 In \textsc{St-DistLPair}, let $s_i = \text{elimShift}(c_i)$ and $t = \text{typShift}(w)$:
-the pre-step shift $\text{shift}(\max(s_1, s_2) + 1, \text{EPoly}(w))$ dominates the
-post-step sum $\text{shift}(s_1, \text{EPoly}(w)) + \text{shift}(s_2, \text{EPoly}(w))$
+the pre-step shift $\text{shift}(\max(s_1, s_2) + 1,\, \text{EPoly}(w))$ dominates the
+sum $\text{shift}(s_1,\, \text{EPoly}(w)) + \text{shift}(s_2,\, \text{EPoly}(w))$
 by~\eqref{eq:poly-add-shift}, while $[1] <_{\text{P}} \text{shift}(\dots, [2])$ drops
 strictly (\texttt{lexEv\_distLPair}).
-In \textsc{St-DownTyp} (and \textsc{St-UpTyp}/\textsc{St-BoxTyp}), the pre-step shift
-from $\text{typShift}(\cTyp{A}{c}{d} \coapp w')$ dominates the post-step shift on
+In \textsc{St-DownTyp} and \textsc{St-UpTyp}, the pre-step shift from
+$\text{typShift}(\cTyp{A}{c}{d} \coapp w')$ dominates the post-step shift on
 $\text{EPoly}(w)$ while the $[1]$ charges vanish (\texttt{lexEv\_downTyp}).
 
 \paragraph{Component 2: \texttt{Poly} (guarded fixed points and field projections).}
 On coercions, $\text{PolyCo}$ ignores sub-coercions suspended behind constructors or
-$\formalkw{boxDown}$ and charges $\omega = [0, 1]$ per $\cFix$:
+$\formalkw{down}$ and charges $\omega = [0, 1]$ per $\cFix$:
 $\text{PolyCo}(\cFix(\alpha.\, c)) = [0, 1] + \text{PolyCo}(c)$,
 $\text{PolyCo}(c \coseq d) = \text{PolyCo}(c) + \text{PolyCo}(d)$,
 $\text{PolyCo}(\cFld{a}{c}) = [1]$ if $\text{UnderPair}(c)$ else $[]$, and $[]$ on
@@ -162,7 +162,7 @@ $\formalkw{case}$, $\formalkw{typ}$, $\cDistL$.
 For \textsc{St-Fix} on a guarded body $c$:
 (i)~$c$ and $c[\cFix(\alpha.\, c)/\alpha]$ have zero $\text{elimShift}$,
 $\text{typShift}$, and $\text{EPoly}$, leaving Component~1 unchanged;
-(ii)~every $\alpha$ sits behind a constructor, $\formalkw{boxDown}$, or guarded
+(ii)~every $\alpha$ sits behind a constructor, $\formalkw{down}$, or guarded
 $\formalkw{fld}$ where $\text{PolyCo}$ does not recurse, so
 $\text{PolyCo}(c[\cFix(\alpha.\, c)/\alpha]) = \text{PolyCo}(c)$;
 (iii)~removing the outer $\cFix$ drops Component~2 by $[0, 1]$ via~\eqref{eq:poly-omega}.
@@ -174,8 +174,8 @@ strictly by~\eqref{eq:poly-bound2} (\texttt{lexEv\_projFld}).
 
 \paragraph{Component 3: \texttt{Pend} (administrative steps) and measure skeletons.}
 Component~3 counts remaining structural operations just as in Stage~1
-(\cref{fig:eval}), discharging \textsc{St-Wrap}, \textsc{St-BoxObj}, \textsc{St-Id},
-\textsc{St-Rec}, \textsc{St-Seq}, \textsc{St-DownObj}, and \textsc{St-Mu}.
+(\cref{fig:eval}), discharging \textsc{St-Wrap}, \textsc{St-DownObj}, \textsc{St-Triv/Top},
+\textsc{St-Seq}, \textsc{St-Inl/Inr}, and \textsc{St-Mu}.
 To prove that \textsc{St-Mu}'s root substitution $c[\text{root}(w)/z]$ preserves all five
 auxiliary functions ($\text{elimShift}$, $\text{typShift}$, $\text{EPolyCo}$,
 $\text{PolyCo}$, $\text{Pend}$), Lean erases labels and path payloads to a single

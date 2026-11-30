@@ -35,6 +35,12 @@ Two skeleton factorizations keep substitution and termination concise: \texttt{C
 \texttt{Subst.lean} unifies all four productivity guard laws, and \texttt{CoMSkel} in
 \texttt{Eval.lean} unifies path-substitution invariance across all five termination
 measures.
+For intrinsically scoped de Bruijn proofs, the Lean files wrap views in an explicit
+\texttt{Ev.ret} constructor ($\langle p, \overline{\kappa} \rangle$), implement
+\texttt{CoDot}/\texttt{CoDotFix} operational semantics via a 14-rule continuation machine
+(\texttt{Machine.lean}), split eager \texttt{down}/\texttt{boxDown},
+\texttt{unfold}/\texttt{unfoldFree}, and \texttt{convSel}/\texttt{convSngl} (plus
+backward variants), and inline $\ResStar$ into each \texttt{VTy} constructor.
 
 \subsection{Computable Runners and Kernel-Checked Traces}\label{app:artifact:runners}
 

@@ -83,11 +83,11 @@ complete system in six consecutive figures highlighted by layer:
 \textbf{Layer} & \textbf{Dir} & \textbf{Added features} & \textbf{Termination} & \textbf{LOC} & \textbf{Axioms} \\
 \midrule
 \swatch{white}{gray!60}\;\CoDotPlain (\cref{sec:layers:base})
-  & \texttt{CoDot/} & Core \DOT coercions \& views & $\mathbb{N}$ (3 lines) & 2,934 & \texttt{propext, Quot.sound, choice} \\
+  & \texttt{CoDot/} & Core \DOT coercions, lazy $\formalkw{down}$/$\cSealed$, views & $\mathbb{N}$ (3 lines) & 2,934 & \texttt{propext, Quot.sound, choice} \\
 \swatch{cycbg}{cycbd}\;\CoDOT (\cref{sec:layers:cycles})
-  & \texttt{CoDotFix/} & $\cFix$, $\formalkw{boxDown}$/$\cSealed$, 3-mode guard & $\mathbb{N}^3$ & 7,118 & \texttt{propext, Quot.sound} \\
+  & \texttt{CoDotFix/} & $\cFix$, bare/coerced binders, 3-mode guard & $\mathbb{N}^3$ & 7,118 & \texttt{propext, Quot.sound} \\
 \swatch{unibg}{unibd}\;+ Unions (\cref{sec:layers:unions})
-  & \texttt{CoPDotFix/} & $S \tOr T$, $\cDistL$, $\cMu$, $\cUnfoldFree$, $\cBoth{\cdot}{\cdot}$ & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & \emph{incl.} & \texttt{propext, Quot.sound} \\
+  & \texttt{CoPDotFix/} & $S \tOr T$, $\cDistL$, $\cMu$, flat $\cUnfold$, $\cBoth{\cdot}{\cdot}$ & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & \emph{incl.} & \texttt{propext, Quot.sound} \\
 \swatch{pthbg}{pthbd}\;\CoPDot (\cref{sec:layers:paths})
   & \texttt{CoPDotFix/} & Full \pDOT paths, singletons, \texttt{PathSafe} & $\omega^\omega{\times}\omega^\omega{\times}\omega$ & 13,852 & \texttt{propext, Quot.sound} \\
 \bottomrule
