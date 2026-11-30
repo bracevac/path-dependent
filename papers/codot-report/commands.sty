@@ -159,17 +159,13 @@
 
 \newenvironment{deffig}[2]{%
   \gdef\deffig@cap{#1}\gdef\deffig@lbl{#2}%
-  \par\addvspace{0.55em}%
+  \par\addvspace{0.6em}%
   \noindent\begin{minipage}{\linewidth}%
-  \begin{mdframed}[%
-    linecolor=figbd, linewidth=0.55pt, roundcorner=3pt,
-    backgroundcolor=white, innerleftmargin=7pt, innerrightmargin=7pt,
-    innertopmargin=5pt, innerbottommargin=5pt, skipabove=0pt, skipbelow=0pt]%
+  \noindent\textcolor{figbd}{\rule{\linewidth}{0.6pt}}\par\vspace{5pt}%
 }{%
-  \end{mdframed}%
-  \vspace{-2pt}%
+  \par\vspace{3pt}\noindent\textcolor{figbd}{\rule{\linewidth}{0.6pt}}\par\vspace{3pt}%
   \captionof{figure}{\deffig@cap}\label{\deffig@lbl}%
-  \end{minipage}\par\addvspace{0.65em}%
+  \end{minipage}\par\addvspace{0.7em}%
 }
 
 \newcommand{\erase}[1]{\lfloor #1 \rfloor}

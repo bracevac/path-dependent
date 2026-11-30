@@ -1,10 +1,9 @@
 \section{The Complete System at a Glance}\label{sec:system}
 
-Figures~\ref{fig:syntax}--\ref{fig:vty} give a self-contained specification of the entire
-system in three groups:
+Figures~\ref{fig:syntax}--\ref{fig:vty} specify the entire system in three groups:
 \textbf{(1)~language and static typing} (Figures~\ref{fig:syntax}--\ref{fig:tmty}),
 \textbf{(2)~runtime semantics} (Figures~\ref{fig:eval}--\ref{fig:opsem}), and
-\textbf{(3)~soundness proof judgments} (Figure~\ref{fig:vty}, used only in \cref{sec:layers}
+\textbf{(3)~soundness proof machinery} (Figure~\ref{fig:vty}, used only in \cref{sec:layers}
 to prove Progress and Preservation).
 Read unshaded parts alone for plain \CoDotPlain; add amber for guarded cycles (\CoDOT),
 lavender for native unions and flat export, and teal for full \pDOT paths and singletons
@@ -13,9 +12,15 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
   \layerlegend
 \end{center}
 
-\begin{deffig}{Complete syntax of types, coercions, path evidence, terms, views, evaluation states, contexts, and stores. Path evidence $P$ embeds literally into evaluation states $e$ ($P \subseteq e$, with $P.a$ written $\formalkw{proj}(P,a)$ in $e$). In \CoPDot, object fields restrict to $\hlPth{\{a = r\}}$ so $P.a$ is already path evidence $P$.}{fig:syntax}
+\paragraph{Syntax (\cref{fig:syntax}).}
+Path evidence $P$ embeds directly into evaluation states $e$ (writing $P.a$ as
+$\formalkw{proj}(P, a)$ in $e$).
+In \CoPDot, object fields restrict to values or paths $\hlPth{\{a = r\}}$ so field
+selection $P.a$ is already path evidence $P$.
+
+\begin{deffig}{Complete syntax.}{fig:syntax}
 \footnotesize
-\renewcommand{\arraystretch}{1.15}
+\renewcommand{\arraystretch}{1.18}
 \noindent
 \begin{tabularx}{\linewidth}{@{}l@{\;\;}c@{\;\;}X@{\;\;\;}r@{}}
   $p, q$ & $::=$ &
@@ -81,10 +86,19 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \end{tabularx}
 \end{deffig}
 
-\begin{deffig}{Complete coercion typing ($\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T$, subject $o \in \{p,\cdot\}$). In \textsc{Co-Unfold}, $T[\cdot/z] = T$ when $z \notin \text{fv}(T)$ (flat export). In \textsc{Co-Conv}, $\formalkw{conv}^{-1}(P)$ gives the symmetric direction $T[q/x] \sub T[p/x]$.}{fig:coty}
+\clearpage
+\paragraph{Coercion typing (\cref{fig:coty}).}
+The judgment $\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T$ is indexed by an optional
+subject path $o \in \{p, \cdot\}$ (omitted when $o = \cdot$).
+In \textsc{Co-Unfold}, $T[\cdot/z] = T$ when $z \notin \text{fv}(T)$ (flat export); in
+\textsc{Co-Fld}, $\cdot.a = \cdot$; and \textsc{Co-Conv} has symmetric
+$\formalkw{conv}^{-1}(P) : T[q/x] \sub T[p/x]$.
+
+\begin{deffig}{Coercion typing.}{fig:coty}
 \footnotesize
-\mprset{andskip=1.05em plus 0.4fil minus 0.3em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
+\mprset{andskip=1.15em plus 0.4fil minus 0.3em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.78em plus 0.15em}
+\noindent{\sffamily\bfseries Coercion typing}\hfill\judgbox{\Gamma\hlCyc{;\Phi} \vdash_o c : S \sub T}
 \begin{mathpar}
   \infrule[Co-Id]{}{\Gamma\hlCyc{;\Phi} \vdash_o \cId : S \sub S}
   \and
@@ -168,11 +182,19 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \end{mathpar}
 \end{deffig}
 
-\begin{deffig}{Complete static typing (used at both compile time and run time; no subsumption): terms ($\Gamma \vdash t : T$), path evidence ($\Gamma\hlCyc{;\Phi} \vdash P : p \triangleright T$), bare values ($\Gamma \vdash v : S$), definitions ($\Gamma \vdash_z ds : T$), and bare-value stores ($\sigma : \Gamma$). In \CoPDot, \textsc{Def-Fld} records exact singleton $\hlPth{\{a = p\} : \tFld{a}{\tSngl{p}}}$ or nested bare value $\hlPth{\{a = v\} : \tFld{a}{S}}$.}{fig:tmty}
+\clearpage
+\paragraph{Static typing (\cref{fig:tmty}).}
+The same static typing judgments serve at compile time and run time, with no implicit
+subsumption rule.
+In \CoPDot, \textsc{Def-Fld} records exact singleton fields
+$\hlPth{\{a = p\} : \tFld{a}{\tSngl{p}}}$ (when $p$ is well-typed) or nested bare values
+$\hlPth{\{a = v\} : \tFld{a}{S}}$.
+
+\begin{deffig}{Static typing of terms, path evidence, bare values, definitions, and stores.}{fig:tmty}
 \footnotesize
-\mprset{andskip=1.0em plus 0.4fil minus 0.3em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.68em plus 0.15em}
-\noindent{\scriptsize\sffamily\bfseries Term typing}\hfill\judgbox{\Gamma \vdash t : T}
+\mprset{andskip=1.1em plus 0.4fil minus 0.3em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
+\noindent{\sffamily\bfseries Term typing}\hfill\judgbox{\Gamma \vdash t : T}
 \begin{mathpar}
   \infrule[T-Path]
     {\Gamma\hlCyc{;\emptyset} \vdash P : p \triangleright T}
@@ -198,10 +220,10 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash t : T \and \Gamma, x :^{\hlCycS{\coerced}} T \vdash u : U \and x \notin \text{fv}(U)}
     {\Gamma \vdash \formalkw{let}\,x = t\,\formalkw{in}\,u : U}
 \end{mathpar}
-\par\vspace{-2pt}
-\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
-\par\vspace{3pt}
-\noindent{\scriptsize\sffamily\bfseries Path-evidence typing}\hfill\judgbox{\Gamma\hlCyc{;\Phi} \vdash P : p \triangleright T}
+\par\vspace{1pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
+\par\vspace{4pt}
+\noindent{\sffamily\bfseries Path-evidence typing}\hfill\judgbox{\Gamma\hlCyc{;\Phi} \vdash P : p \triangleright T}
 \begin{mathpar}
   \infrule[P-Var]
     {\vphantom{\Gamma}}
@@ -231,10 +253,10 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma;\Phi \vdash P : p \triangleright \tSngl{q} \and \Gamma;\emptyset \vdash Q : q.a \triangleright U}
     {\Gamma;\Phi \vdash \formalkw{selS}(P, a, Q) : p.a \triangleright \tSngl{q.a}}}
 \end{mathpar}
-\par\vspace{-2pt}
-\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
-\par\vspace{3pt}
-\noindent{\scriptsize\sffamily\bfseries Bare values, definitions, and stores}\hfill\judgbox{\Gamma \vdash v : S \quad \Gamma \vdash_z ds : T \quad \sigma : \Gamma}
+\par\vspace{1pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
+\par\vspace{4pt}
+\noindent{\sffamily\bfseries Bare values, definitions, and stores}\hfill\judgbox{\Gamma \vdash v : S \quad \Gamma \vdash_z ds : T \quad \sigma : \Gamma}
 \begin{mathpar}
   \infrule[Val-Obj]
     {\Gamma, z :^{\hlCycS{\bare}} \tMu{z}{T} \vdash_z ds : T \and \text{distinct labels}}
@@ -266,105 +288,169 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
 \end{mathpar}
 \end{deffig}
 
-\begin{deffig}{Complete pure coercion evaluator ($O \vdash e \step e'$), plus symmetric $\formalkw{andR}$/$\formalkw{inr}$ rules and left-to-right congruence (views $w$ are normal forms). Store oracle $O = (D_{\text{typ}}, D_{\text{fld}})$ reads only whether bare object $p$ defines type member $A$ or field $a$; $\text{root}(p) = p$, $\text{root}(\kappa \coapp w) = \text{root}(w)$, $\text{root}(\cBoth{w_1}{w_2}) = \text{root}(w_1)$, $\text{root}(\formalkw{fldI}(p,a,w)) = p$.}{fig:eval}
-\scriptsize
-\renewcommand{\arraystretch}{1.18}
-\setlength{\tabcolsep}{3pt}
-\noindent
-\begin{tabularx}{\linewidth}{l c X r}
-  $w \coapp c$ & $\step$ & $w$ \; ($c \in \{\cId, \cUnfold, \cFold\}$; $w \coapp \cTop \step \text{root}(w)$) & \stepname{St-Triv/Top} \\
-  $w \coapp (c \coseq d)$ & $\step$ & $(w \coapp c) \coapp d$ & \stepname{St-Seq} \\
-  $w \coapp \kappa$ & $\step$ & $\kappa \coapp w$ \; ($\kappa \in \{\formalkw{pair},\formalkw{fld},\formalkw{typ},\formalkw{all}\}$) & \stepname{St-Wrap} \\
-  $(\cPair{c_1}{c_2} \coapp w) \coapp \formalkw{andL}$ & $\step$ & $w \coapp c_1$ \; (and sym.\ $\formalkw{andR}$) & \stepname{St-AndLPair} \\
-  $w \coapp \formalkw{andL}$ & $\step$ & $w$ \; ($w$ neither $\formalkw{pair}$ nor $\formalkw{both}$; sym.\ $\formalkw{andR}$) & \stepname{St-AndLOther} \\
-  $w \coapp \cUp{P}{A}$ & $\step$ & $\eUp{w}{A}{P}$ & \stepname{St-UpStart} \\
-  $\eUp{w}{A}{\cTyp{A}{c}{d} \coapp w'}$ & $\step$ & $\eUp{w}{A}{w'} \coapp d$ & \stepname{St-UpTyp} \\
-  $\eUp{\cSealed(p, A, c) \coapp w}{A}{p}$ & $\step$ & $w \coapp c$ \; (if $D_{\text{typ}}(p, A)$) & \stepname{St-UpSeal} \\
-  $\eUp{w}{A}{p}$ & $\step$ & $w$ \; (if $D_{\text{typ}}(p, A)$; $w$ not sealed at $p.A$) & \stepname{St-UpObj} \\
-  $w \coapp \cDown{P}{A}\,c$ & $\step$ & $\formalkw{down}(w, A, c, P)$ & \stepname{St-DownStart} \\
-  $\formalkw{down}(w, A, c, \cTyp{A}{c'}{d'} \coapp w')$ & $\step$ & $\formalkw{down}(w, A, c \coseq c', w')$ & \stepname{St-DownTyp} \\
-  $\formalkw{down}(w, A, c, p)$ & $\step$ & $\cSealed(p, A, c) \coapp w$ \; (if $D_{\text{typ}}(p, A)$) & \stepname{St-DownObj} \\
-  \rowcolor{cycbg}
-  $w \coapp \cFix(\alpha.\, c)$ & $\step$ & $w \coapp c[\cFix(\alpha.\, c)/\alpha]$ \; (guarded $c$) & \stepname{St-Fix} \\
-  \rowcolor{unibg}
-  $w \coapp \cInl{c}$ / $\cInr{c}$ & $\step$ & $\cInl{c} \coapp w$ / $\cInr{c} \coapp w$ & \stepname{St-Inl/Inr} \\
-  \rowcolor{unibg}
-  $(\cInl{c} \coapp w) \coapp \cCase{c_1}{c_2}$ & $\step$ & $(w \coapp c) \coapp c_1$ \; (and sym.\ $\formalkw{inr}$) & \stepname{St-Case} \\
-  \rowcolor{unibg}
-  $(\cPair{c_1}{c_2} \coapp w) \coapp \cDistL$ & $\step$ & $\eDistL{w \coapp c_1}{w \coapp c_2}$ & \stepname{St-DistLPair} \\
-  \rowcolor{unibg}
-  $\cBoth{w_1}{w_2} \coapp \cDistL$ & $\step$ & $\eDistL{w_1}{w_2}$ & \stepname{St-DistLBoth} \\
-  \rowcolor{unibg}
-  $\eDistL{\cInl{c} \coapp w_1}{e_2}$ & $\step$ & $\cBoth{w_1 \coapp c}{e_2} \coapp \cInl{\cId}$ \; (and sym.\ $\formalkw{inr}$) & \stepname{St-DistLInl/Inr} \\
-  \rowcolor{unibg}
-  $w \coapp \cMu(c)$ & $\step$ & $(w \coapp c[\text{root}(w)/z]) \coapp \cFold$ & \stepname{St-Mu} \\
-  \rowcolor{unibg}
-  $\cBoth{w_1}{w_2} \coapp \formalkw{andL}$ & $\step$ & $w_1$ \; (and sym.\ $\formalkw{andR}$) & \stepname{St-BothAndL} \\
-  \rowcolor{pthbg}
-  $\formalkw{proj}(\cFld{a}{c} \coapp w, a)$ & $\step$ & $\formalkw{proj}(w, a) \coapp c$ & \stepname{St-ProjFld} \\
-  \rowcolor{pthbg}
-  $\formalkw{proj}(\formalkw{fldI}(p, a, w), a)$ / $\formalkw{proj}(p, a)$ & $\step$ & $w$ / $p.a$ \; (if $D_{\text{fld}}(p, a)$) & \stepname{St-ProjI/Obj} \\
-  \rowcolor{pthbg}
-  $\formalkw{sngl}(p, e_2)$ / $\formalkw{selS}(p, a)$ & $\step$ & $e_2$ / $p.a$ & \stepname{St-Sngl/SelS} \\
-  \rowcolor{pthbg}
-  $w \coapp \formalkw{conv}^{\pm}(P)$ / $\formalkw{conv}(w, p)$ & $\step$ & $\formalkw{conv}(w, P)$ / $w$ & \stepname{St-ConvStart/Done}
-\end{tabularx}
-\end{deffig}
+\clearpage
+\paragraph{Pure coercion evaluator (\cref{fig:eval}).}
+Evaluation states reduce under a read-only store oracle $O = (D_{\text{typ}}, D_{\text{fld}})$
+telling whether bare object $p$ defines type member $A$ or term field $a$;
+$\sigma.\text{Oracle}$ instantiates $O$ from store $\sigma$.
+Views $w$ are normal forms, with root path defined by $\text{root}(p) = p$,
+$\text{root}(\kappa \coapp w) = \text{root}(w)$,
+$\text{root}(\cBoth{w_1}{w_2}) = \text{root}(w_1)$, and
+$\text{root}(\formalkw{fldI}(p, a, w)) = p$.
+We write $O \vdash e \Downarrow w$ when $O \vdash e \steps w$; \cref{fig:eval} omits
+standard left-to-right congruence rules and symmetric $\formalkw{andR}$/$\formalkw{inr}$
+rules.
 
-\begin{deffig}{Complete term operational semantics ($\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$): small-step context reduction calling pure view normalization ($\sigma.\text{Oracle} \vdash P \Downarrow w$, reflexive-transitive closure of \cref{fig:eval} to a view $w$), plus \CoPDot path lookup ($\sigma \vdash r \lstep r'$) and direct reduction on erased terms.}{fig:opsem}
-\scriptsize
-\renewcommand{\arraystretch}{1.2}
-\setlength{\tabcolsep}{3pt}
-\noindent{\sffamily\bfseries \CoDotPlain/\CoDOT Small-Step Reduction (normal forms: $P$ and $v \coapp (z.\, c)$)}\hfill\judgbox{\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
-\par\vspace{3pt}
-\noindent
-\begin{tabularx}{\linewidth}{l c X r}
-  $\langle \sigma, E[t] \rangle$ & $\step$ &
-    $\langle \sigma', E[t'] \rangle$ \; (if $\langle \sigma, t \rangle \step \langle \sigma', t' \rangle$) & \stepname{R-Ctx} \\
-  $\langle \sigma, (v \coapp (z.\, c)) \coapp d \rangle$ & $\step$ &
-    $\langle \sigma, v \coapp (z.\, c \coseq d) \rangle$ \; (note: $P \coapp d$ is already a normal form $P'$) & \stepname{R-CastMerge} \\
-  $\langle \sigma, \formalkw{let}\,x = (v \coapp (z.\, c))\,\formalkw{in}\,u \rangle$ & $\step$ &
-    $\langle (\sigma, x \mapsto v), u[x \coapp c[x/z]/x] \rangle$ \; ($x \notin \text{dom}(\sigma)$) & \stepname{R-LetVal} \\
-  $\langle \sigma, \formalkw{let}\,x = P\,\formalkw{in}\,u \rangle$ & $\step$ &
-    $\langle \sigma, u[P / x] \rangle$ & \stepname{R-LetPath} \\
-  $\langle \sigma, P.a \rangle$ & $\step$ &
-    $\langle \sigma, t[x / z] \coapp (c_n \coseq \cdots \coseq c_1) \rangle$ & \stepname{R-Sel} \\
-  \multicolumn{4}{@{}l@{}}{\hspace{1.4em}\emph{where } $\sigma.\text{Oracle} \vdash P \Downarrow \cFld{a}{c_1} \coapp \cdots \coapp \cFld{a}{c_n} \coapp x$,\; $\sigma(x) = \nu(z)\,ds$,\; $(a = t) \in ds$} \\[2pt]
-  $\langle \sigma, P\,Q \rangle$ & $\step$ &
-    $\langle \sigma, t[Q_n / z] \coapp (d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z]) \rangle$ & \stepname{R-App} \\
-  \multicolumn{4}{@{}l@{}}{\hspace{1.4em}\emph{where } $\sigma.\text{Oracle} \vdash P \Downarrow \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f$,\; $\sigma(f) = \vLam{z}{S}{t}$,\; $Q_0 = Q$,\; $Q_i = Q_{i-1} \coapp c_i$}
-\end{tabularx}
-\par\vspace{3pt}
-\noindent{\scriptsize\emph{Coerced substitution $u[P/x]$:} renames $x \mapsto p$ in types and replaces leaf $x$ with $P$ in path evidence ($x[P/x] = P$, $(Q \coapp c)[P/x] = Q[P/x] \coapp c[p/x]$). Empty coercion compositions denote $\cId$.}
-\par\vspace{2pt}
-\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
-\par\vspace{3pt}
-\noindent{\sffamily\bfseries \CoPDot Path Lookup \& Erased Reduction} {\scriptsize(shares \textsc{R-LetVal}/\textsc{R-LetPath}/\textsc{R-Ctx} on bare $v, p$)}\hfill\judgbox{\hlPth{\sigma \vdash r \lstep r' \;\;\&\;\; \step_{\text{ext}}}}
-\par\vspace{3pt}
-\noindent
-\begin{tabularx}{\linewidth}{l c X r}
-  \rowcolor{pthbg}
-  $\sigma \vdash x$ & $\lstep$ & $v$ \; (if $\sigma(x) = v$) & \stepname{L-Var} \\
-  \rowcolor{pthbg}
-  $\sigma \vdash p.a$ & $\lstep$ & $q.a$ \; (if $\sigma \vdash p \lstep q$) & \stepname{L-Sel-P} \\
-  \rowcolor{pthbg}
-  $\sigma \vdash p.a$ & $\lstep$ & $r[p/z]$ \; (if $\sigma \vdash p \lstep \vNew{z}{T}{ds},\; (a = r) \in ds$) & \stepname{L-Sel-V} \\
-  \rowcolor{pthbg}
-  $\langle \sigma, q\,p \rangle$ & $\step$ & $\langle \sigma, t[p/z] \rangle$ \; (if $\sigma \vdash q \lsteps \vLam{z}{T}{t}$) & \stepname{R-App-Path} \\
-  \rowcolor{pthbg}
-  $\langle \sigma, p \rangle$ & $\step_{\text{ext}}$ & $\langle \sigma, r \rangle$ \; (if $\sigma \vdash p \lstep r$; plus $\step \subseteq \step_{\text{ext}}$) & \stepname{R-Ext}
-\end{tabularx}
-\par\vspace{2pt}
-\noindent{\scriptsize\emph{\CoPDot normal forms:} bare values $v$ and lookup-safe paths $p$ ($\text{PathSafe}(\sigma, p)$: every $r$ with $\sigma \vdash p \lsteps r$ is a value or takes another $\lstep$).}
-\end{deffig}
-
-\begin{deffig}{Soundness proof machinery (used \emph{only} in the type-safety proof in \cref{sec:layers}, not in static typing or execution): store-guided resolution ($\Gamma \vdash_p S \Res T$), alias reduction ($\hlPth{\Gamma \vdash p \rightsquigarrow_a q}$), view typing ($\Gamma \vdash w : T$), and evaluation-state typing ($\Gamma \vdash e : p \triangleright T$). Here $C \in T$ means $C = T$ or $C \in T_i$ for $T = T_1 \tAnd T_2$; in \CoPDot, $\Gamma(p)$ resolves aliases $\rightsquigarrow_a^*$ and nested object fields $\{a : U\} \in T_0[r/z]$, and $\equiv_{\Gamma}$ lifts $\simeq_{\Gamma}$ structurally to types. Concrete heads ($\tBot$, $\forall$, $\{a:T\}$, $\{A:S..U\}$, $\hlUni{S \tOr T}$, $\hlPth{\tSngl{q}}$) are normal forms of $\Res$ and preserved by $\equiv_{\Gamma}$.}{fig:vty}
+\begin{deffig}{Pure coercion evaluator.}{fig:eval}
 \footnotesize
-\mprset{andskip=0.95em plus 0.4fil minus 0.3em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=0.5em\lineskip=0.66em plus 0.14em}
-\noindent{\scriptsize\emph{Where these judgments are used:} To prove Progress for $P\,Q$ or $P.a$ (\cref{fig:opsem}), we embed static $\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{T}$ (\cref{fig:tmty}) into eval-state typing $\Gamma \vdash P : p \triangleright \tAll{z}{S}{T}$ below, preserve it across \cref{fig:eval} until termination at a view $\Gamma \vdash w : \tAll{z}{S}{T}$, and invert view typing directly to obtain the $\formalkw{all}$-wrapped bare $\lambda$ in $\sigma$ (\cref{sec:layers:base}).}
-\par\vspace{3pt}
-\noindent{\scriptsize\sffamily\bfseries Resolution \& alias reduction}\hfill\judgbox{\Gamma \vdash_p S \Res T \;\;\&\;\; \hlPth{\Gamma \vdash p \rightsquigarrow_a q}}
+\renewcommand{\arraystretch}{1.24}
+\setlength{\tabcolsep}{3.5pt}
+\noindent{\sffamily\bfseries Coercion reduction}\hfill\judgbox{O \vdash e \step e'}
+\par\vspace{4pt}
+\noindent
+\begin{tabularx}{\linewidth}{l c l X r}
+  $w \coapp c$ & $\step$ & $w$ & $c \in \{\cId, \cUnfold, \cFold\}$ & \stepname{St-Triv} \\
+  $w \coapp \cTop$ & $\step$ & $\text{root}(w)$ & & \stepname{St-Top} \\
+  $w \coapp (c \coseq d)$ & $\step$ & $(w \coapp c) \coapp d$ & & \stepname{St-Seq} \\
+  $w \coapp \kappa$ & $\step$ & $\kappa \coapp w$ & $\kappa \in \{\formalkw{pair},\formalkw{fld},\formalkw{typ},\formalkw{all}\}$ & \stepname{St-Wrap} \\
+  $(\cPair{c_1}{c_2} \coapp w) \coapp \formalkw{andL}$ & $\step$ & $w \coapp c_1$ & & \stepname{St-AndLPair} \\
+  $w \coapp \formalkw{andL}$ & $\step$ & $w$ & $w \notin \{\formalkw{pair}, \formalkw{both}\}$ & \stepname{St-AndLOther} \\
+  $w \coapp \cUp{P}{A}$ & $\step$ & $\eUp{w}{A}{P}$ & & \stepname{St-UpStart} \\
+  $\eUp{w}{A}{\cTyp{A}{c}{d} \coapp w'}$ & $\step$ & $\eUp{w}{A}{w'} \coapp d$ & & \stepname{St-UpTyp} \\
+  $\eUp{\cSealed(p, A, c) \coapp w}{A}{p}$ & $\step$ & $w \coapp c$ & $D_{\text{typ}}(p, A)$ & \stepname{St-UpSeal} \\
+  $\eUp{w}{A}{p}$ & $\step$ & $w$ & $D_{\text{typ}}(p, A),\; w \text{ unsealed at } p.A$ & \stepname{St-UpObj} \\
+  $w \coapp \cDown{P}{A}\,c$ & $\step$ & $\formalkw{down}(w, A, c, P)$ & & \stepname{St-DownStart} \\
+  $\formalkw{down}(w, A, c, \cTyp{A}{c'}{d'} \coapp w')$ & $\step$ & $\formalkw{down}(w, A, c \coseq c', w')$ & & \stepname{St-DownTyp} \\
+  $\formalkw{down}(w, A, c, p)$ & $\step$ & $\cSealed(p, A, c) \coapp w$ & $D_{\text{typ}}(p, A)$ & \stepname{St-DownObj} \\
+  \rowcolor{cycbg}
+  $w \coapp \cFix(\alpha.\, c)$ & $\step$ & $w \coapp c[\cFix(\alpha.\, c)/\alpha]$ & guarded $c$ & \stepname{St-Fix} \\
+  \rowcolor{unibg}
+  $w \coapp \cInl{c}$ & $\step$ & $\cInl{c} \coapp w$ & & \stepname{St-Inl} \\
+  \rowcolor{unibg}
+  $(\cInl{c} \coapp w) \coapp \cCase{c_1}{c_2}$ & $\step$ & $(w \coapp c) \coapp c_1$ & & \stepname{St-Case} \\
+  \rowcolor{unibg}
+  $(\cPair{c_1}{c_2} \coapp w) \coapp \cDistL$ & $\step$ & $\eDistL{w \coapp c_1}{w \coapp c_2}$ & & \stepname{St-DistLPair} \\
+  \rowcolor{unibg}
+  $\cBoth{w_1}{w_2} \coapp \cDistL$ & $\step$ & $\eDistL{w_1}{w_2}$ & & \stepname{St-DistLBoth} \\
+  \rowcolor{unibg}
+  $\eDistL{\cInl{c} \coapp w_1}{e_2}$ & $\step$ & $\cBoth{w_1 \coapp c}{e_2} \coapp \cInl{\cId}$ & & \stepname{St-DistLInl} \\
+  \rowcolor{unibg}
+  $w \coapp \cMu(c)$ & $\step$ & $(w \coapp c[\text{root}(w)/z]) \coapp \cFold$ & & \stepname{St-Mu} \\
+  \rowcolor{unibg}
+  $\cBoth{w_1}{w_2} \coapp \formalkw{andL}$ & $\step$ & $w_1$ & & \stepname{St-BothAndL} \\
+  \rowcolor{pthbg}
+  $\formalkw{proj}(\cFld{a}{c} \coapp w, a)$ & $\step$ & $\formalkw{proj}(w, a) \coapp c$ & & \stepname{St-ProjFld} \\
+  \rowcolor{pthbg}
+  $\formalkw{proj}(\formalkw{fldI}(p, a, w), a)$ & $\step$ & $w$ & & \stepname{St-ProjI} \\
+  \rowcolor{pthbg}
+  $\formalkw{proj}(p, a)$ & $\step$ & $p.a$ & $D_{\text{fld}}(p, a)$ & \stepname{St-ProjObj} \\
+  \rowcolor{pthbg}
+  $\formalkw{sngl}(p, e_2)$ & $\step$ & $e_2$ & & \stepname{St-Sngl} \\
+  \rowcolor{pthbg}
+  $\formalkw{selS}(p, a)$ & $\step$ & $p.a$ & & \stepname{St-SelS} \\
+  \rowcolor{pthbg}
+  $w \coapp \formalkw{conv}^{\pm}(P)$ & $\step$ & $\formalkw{conv}(w, P)$ & & \stepname{St-ConvStart} \\
+  \rowcolor{pthbg}
+  $\formalkw{conv}(w, p)$ & $\step$ & $w$ & & \stepname{St-ConvDone}
+\end{tabularx}
+\end{deffig}
+
+\clearpage
+\paragraph{Term operational semantics (\cref{fig:opsem}).}
+In \CoDotPlain and \CoDOT, normal forms are path evidence $P$ (so $P \coapp d$ is already
+a normal form) and cast values $v \coapp (z.\, c)$.
+Coerced substitution $u[P/x]$ renames $x \mapsto p$ in types and replaces leaf $x$ with
+$P$ in path evidence ($x[P/x] = P$, $(Q \coapp c)[P/x] = Q[P/x] \coapp c[p/x]$); empty
+coercion compositions denote $\cId$.
+In \CoPDot, safety holds directly on erased terms: bare \textsc{R-Ctx},
+\textsc{R-LetVal}, and \textsc{R-LetPath} combine with deterministic path lookup
+$\sigma \vdash r \lstep r'$ and extended reduction $\step_{\text{ext}}$ (including
+$\step \subseteq \step_{\text{ext}}$), reaching either a bare value $v$ or a
+\emph{lookup-safe} path $p$ ($\text{PathSafe}(\sigma, p)$: every $r$ with
+$\sigma \vdash p \lsteps r$ is a value or takes another $\lstep$).
+
+\begin{deffig}{Term operational semantics.}{fig:opsem}
+\footnotesize
+\mprset{andskip=1.2em plus 0.4fil minus 0.3em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.6em\lineskip=0.85em plus 0.15em}
+\noindent{\sffamily\bfseries \CoDotPlain/\CoDOT small-step reduction}\hfill\judgbox{\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
+\begin{mathpar}
+  \infrule[R-Ctx]
+    {\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
+    {\langle \sigma, E[t] \rangle \step \langle \sigma', E[t'] \rangle}
+  \and
+  \infrule[R-CastMerge]
+    {\vphantom{\langle}}
+    {\langle \sigma, (v \coapp (z.\, c)) \coapp d \rangle \step \langle \sigma, v \coapp (z.\, c \coseq d) \rangle}
+  \\
+  \infrule[R-LetVal]
+    {x \notin \text{dom}(\sigma)}
+    {\langle \sigma, \formalkw{let}\,x = (v \coapp (z.\, c))\,\formalkw{in}\,u \rangle \step \langle (\sigma, x \mapsto v), u[x \coapp c[x/z]/x] \rangle}
+  \and
+  \infrule[R-LetPath]
+    {\vphantom{x}}
+    {\langle \sigma, \formalkw{let}\,x = P\,\formalkw{in}\,u \rangle \step \langle \sigma, u[P/x] \rangle}
+  \\
+  \infrule[R-Sel]
+    {\sigma.\text{Oracle} \vdash P \Downarrow \cFld{a}{c_1} \coapp \cdots \coapp \cFld{a}{c_n} \coapp x
+     \and \sigma(x) = \nu(z)\,ds \and \{a = t\} \in ds}
+    {\langle \sigma, P.a \rangle \step \langle \sigma, t[x/z] \coapp (c_n \coseq \cdots \coseq c_1) \rangle}
+  \\
+  \infrule[R-App]
+    {\sigma.\text{Oracle} \vdash P \Downarrow \cAll{c_1}{d_1} \coapp \cdots \coapp \cAll{c_n}{d_n} \coapp f
+     \and \sigma(f) = \vLam{z}{S}{t} \and Q_0 = Q \and Q_i = Q_{i-1} \coapp c_i}
+    {\langle \sigma, P\,Q \rangle \step \langle \sigma, t[Q_n/z] \coapp (d_n[Q_{n-1}/z] \coseq \cdots \coseq d_1[Q_0/z]) \rangle}
+\end{mathpar}
+\par\vspace{1pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
+\par\vspace{4pt}
+\noindent{\sffamily\bfseries \CoPDot path lookup \& erased reduction}\hfill\judgbox{\hlPth{\sigma \vdash r \lstep r' \quad \langle \sigma, t \rangle \step \langle \sigma', t' \rangle \quad \step_{\text{ext}}}}
+\begin{mathpar}
+  \hlPthRule{\infrule[L-Var]
+    {\sigma(x) = v}
+    {\sigma \vdash x \lstep v}}
+  \and
+  \hlPthRule{\infrule[L-Sel-P]
+    {\sigma \vdash p \lstep q}
+    {\sigma \vdash p.a \lstep q.a}}
+  \and
+  \hlPthRule{\infrule[L-Sel-V]
+    {\sigma \vdash p \lstep \vNew{z}{T}{ds} \and \{a = r\} \in ds}
+    {\sigma \vdash p.a \lstep r[p/z]}}
+  \\
+  \hlPthRule{\infrule[R-App-Path]
+    {\sigma \vdash q \lsteps \vLam{z}{T}{t}}
+    {\langle \sigma, q\,p \rangle \step \langle \sigma, t[p/z] \rangle}}
+  \and
+  \hlPthRule{\infrule[R-Ext]
+    {\sigma \vdash p \lstep r}
+    {\langle \sigma, p \rangle \step_{\text{ext}} \langle \sigma, r \rangle}}
+\end{mathpar}
+\end{deffig}
+
+\clearpage
+\paragraph{Soundness proof machinery (\cref{fig:vty}).}
+The judgments in \cref{fig:vty} are \emph{not} part of static typing or runtime
+execution; they exist solely for the type-safety proof (\cref{sec:layers}).
+To prove Progress for $P\,Q$ or $P.a$ (\cref{fig:opsem}), we embed static
+$\Gamma;\emptyset \vdash P : p \triangleright \tAll{z}{S}{T}$ (\cref{fig:tmty}) into
+evaluation-state typing $\Gamma \vdash P : p \triangleright \tAll{z}{S}{T}$, preserve it
+across \cref{fig:eval} until termination at a view $\Gamma \vdash w : \tAll{z}{S}{T}$,
+and invert view typing directly to obtain the $\formalkw{all}$-wrapped bare $\lambda$ in
+$\sigma$.
+Here $C \in T$ denotes component membership ($C = T$, or $C \in T_i$ for
+$T = T_1 \tAnd T_2$); in \CoDotPlain/\CoDOT, $p \simeq_{\Gamma} q$ is simply $p = q$;
+in \CoPDot, $\Gamma(p)$ resolves aliases $\rightsquigarrow_a^*$ and nested object fields
+$\{a : U\} \in T_0[r/z]$, and $\equiv_{\Gamma}$ lifts $\simeq_{\Gamma}$ structurally to
+types (preserving every concrete head).
+Teal rules \textsc{E-FldI}, \textsc{E-Sngl}, and \textsc{E-SelS} mirror \textsc{P-FldI},
+\textsc{P-Sngl}, and \textsc{P-SelS} of \cref{fig:tmty}.
+
+\begin{deffig}{Soundness proof machinery: resolution, alias reduction, view typing, and evaluation-state typing.}{fig:vty}
+\footnotesize
+\mprset{andskip=1.05em plus 0.4fil minus 0.3em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.55em\lineskip=0.72em plus 0.15em}
+\noindent{\sffamily\bfseries Resolution \& alias reduction}\hfill\judgbox{\Gamma \vdash_p S \Res T \quad \hlPth{\Gamma \vdash p \rightsquigarrow_a q}}
 \begin{mathpar}
   \infrule[Res-Mu]
     {\vphantom{\Gamma}}
@@ -382,10 +468,10 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash p \rightsquigarrow_a p'}
     {\Gamma \vdash p.a \rightsquigarrow_a p'.a}}
 \end{mathpar}
-\par\vspace{-2pt}
-\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
-\par\vspace{3pt}
-\noindent{\scriptsize\sffamily\bfseries View typing (normal forms of \cref{fig:eval}; no transitivity or eliminators)}\hfill\judgbox{\Gamma \vdash w : T}
+\par\vspace{1pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
+\par\vspace{4pt}
+\noindent{\sffamily\bfseries View typing (normal forms of \cref{fig:eval}; no transitivity or eliminators)}\hfill\judgbox{\Gamma \vdash w : T}
 \begin{mathpar}
   \infrule[V-Self]
     {\vphantom{\Gamma}}
@@ -428,10 +514,10 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash w : S \and S \equiv_{\Gamma} T}
     {\Gamma \vdash w : T}}
 \end{mathpar}
-\par\vspace{-2pt}
-\noindent\textcolor{figbd}{\rule{\linewidth}{0.4pt}}
-\par\vspace{3pt}
-\noindent{\scriptsize\sffamily\bfseries Evaluation-state typing (bridges \cref{fig:tmty}'s $P$ to view typing across \cref{fig:eval})}\hfill\judgbox{\Gamma \vdash e : p \triangleright T}
+\par\vspace{1pt}
+\noindent\textcolor{figbd}{\rule{\linewidth}{0.35pt}}
+\par\vspace{4pt}
+\noindent{\sffamily\bfseries Evaluation-state typing (bridges \cref{fig:tmty} to view typing across \cref{fig:eval})}\hfill\judgbox{\Gamma \vdash e : p \triangleright T}
 \begin{mathpar}
   \infrule[E-View]
     {\Gamma \vdash w : T \and \text{root}(w) \simeq_{\Gamma} p}
@@ -465,13 +551,13 @@ lavender for native unions and flat export, and teal for full \pDOT paths and si
     {\Gamma \vdash w : p_0 \triangleright T[p/x] \and \Gamma \vdash e : p \triangleright \tSngl{q}}
     {\Gamma \vdash \formalkw{conv}(w, e) : p_0 \triangleright T[q/x]}}
 \end{mathpar}
-\noindent{\scriptsize(Teal rules \textsc{E-FldI}, \textsc{E-Sngl}, and \textsc{E-SelS} mirror \textsc{P-FldI}, \textsc{P-Sngl}, and \textsc{P-SelS} of \cref{fig:tmty} identically, and in \CoDotPlain/\CoDOT, $p \simeq_{\Gamma} q$ is simply $p = q$.)}
 \end{deffig}
 
-\noindent{\footnotesize\emph{Presentation vs.\ mechanization.}
-Figures~\ref{fig:syntax}--\ref{fig:vty} show the streamlined on-paper calculus; the Lean~4
-code (\texttt{lean/Coercions/Direct/}) uses minor de Bruijn choices (explicit
+\paragraph{Presentation vs.\ mechanization.}
+The Lean~4 code (\texttt{lean/Coercions/Direct/}) uses minor de Bruijn choices
+compared to Figures~\ref{fig:syntax}--\ref{fig:vty}: explicit
 \texttt{ret}/$\langle p, \overline{\kappa} \rangle$, a 14-rule machine in
 \texttt{CoDot}/\texttt{CoDotFix}, separate \texttt{down}/\texttt{boxDown},
 \texttt{unfoldFree}, \texttt{convSel}/\texttt{convSngl}, and inlined $\ResStar$ in
-\texttt{VTy}; Appendix~\ref{app:artifact}).}
+\texttt{VTy} (Appendix~\ref{app:artifact}).
+\clearpage
