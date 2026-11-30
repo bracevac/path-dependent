@@ -1,4 +1,47 @@
-\section{Related Work}\label{sec:related}
+\section{Design Space, Related Work, and Conclusion}\label{sec:related}
+
+\subsection{Design Space: Pure Views vs.\ Interleaved Coercion Calculi}\label{sec:related:design}
+
+Even within the explicit-coercion approach to \DOT, three distinct architectural choices
+emerge for how coercions interact with evaluation, recursive bounds, and termination:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Pure view evaluation vs.\ proxy-allocating cast reduction.}
+  In an interleaved gradual-typing style, a structural cast $x \coapp k$ is treated as a
+  \emph{proxy value} allocated onto the runtime store.
+  While intuitive, allocating proxies breaks static type preservation (reducing a
+  lower-bound cast leaves a value where a path type $o.A$ is expected), forcing a second
+  runtime typing judgment with store-relative subtyping, proxy representatives,
+  runtime-only syntax for in-progress bound steps, and a separate administrative
+  simulation proof back to source reduction.
+  Factoring cast evaluation into our standalone, store-preserving view evaluator avoids
+  all four: there is one static term-typing judgment, no proxy bindings in the store,
+  and 1-to-1 lockstep erasure directly to unmodified \DOT and \pDOT reduction.
+  \item \emph{Linear coercion lists vs.\ tree/view evaluation.}
+  In a small core calculus without intersections ($\tAnd$) or unions ($\tOr$), coercions
+  can be represented as linear snoc-lists $c \cdot e$ whose composition is meta-level
+  append, eliminating reassociation steps and view data structures entirely.
+  Once intersections ($\formalkw{pair}$/$\formalkw{andL}$/$\formalkw{andR}$) and unions
+  ($\formalkw{inl}$/$\formalkw{inr}$/$\formalkw{case}$/$\cDistL$) are present, coercions
+  branch and distribute over pairs, so a linear list no longer captures the structure of a
+  coerced value; views ($\kappa \coapp w$ and $\cBoth{w_1}{w_2}$) provide the exact
+  canonical normal forms needed to invert functions, fields, type members, singletons,
+  unions, and distributed pairs uniformly.
+  \item \emph{Flat/locked linear weights vs.\ non-flat guarded cycles and polynomial ordinals.}
+  Restricting object bound evidence to be \emph{flat} (no structural object coercions in
+  bound evidence) and \emph{locked} (no self-reference in bound evidence) yields a
+  compact linear natural-number termination weight on a single-member core, at the cost
+  of ruling out non-flat structural widenings on type members and self-referential bound
+  evidence.
+  As our four-stage ladder shows (\cref{tab:term-ladder} in Appendix~\ref{app:termination}),
+  the extra termination machinery enters strictly in proportion to expressiveness:
+  plain \DOT needs only a 3-line $\mathbb{N}$ weight (\CoDotPlain), non-flat guarded
+  cycles with lazy sealing need $\mathbb{N}^3$ (\CoDOT), and adding union distributivity
+  ($\cDistL$) plus multi-step field projections lifts that to constructive polynomial
+  ordinals below $\omega^\omega$ (\CoPDot) — still unconditionally and with zero
+  \texttt{Classical.choice}.
+\end{enumerate}
+
+\subsection{Related Work}\label{sec:related:lit}
 
 \rwpar{Syntactic soundness for \DOT and \pDOT}
 \citet{DBLP:conf/oopsla/AminRO14} introduced the \DOT family and identified the bad-bounds
@@ -7,16 +50,13 @@ obstacle caused by combining subtyping transitivity with abstract type members.
 the first mechanized soundness proofs for WadlerFest \DOT, and
 \citet{DBLP:conf/popl/AminR17} showed how definitional interpreters yield concise
 big-step proofs.
-\citet{DBLP:journals/pacmpl/RapoportKHL17} simplified small-step syntactic soundness by
-introducing tight and invertible subtyping to eliminate transitivity in consistent store
-contexts, and \citet{DBLP:journals/pacmpl/RapoportL19} extended that strategy to full
-\pDOT with multi-step paths, nested literals, and singleton types.
+\citet{DBLP:journals/pacmpl/RapoportKHL17} simplified small-step syntactic soundness via
+tight and invertible subtyping, and \citet{DBLP:journals/pacmpl/RapoportL19} extended
+that strategy to full \pDOT with multi-step paths, nested literals, and singleton types.
 Our work targets the same \pDOT source semantics (including \texttt{PathSafe} and
-\texttt{ExtRed}), but replaces tight/invertible subtyping and global transitivity
-elimination with explicit coercions and a terminating coercion evaluator.
-Because evaluation cancels type-member coercions locally against concrete store objects,
-it accommodates guarded coinductive subtyping, native unions with distributivity, and
-non-dependent unfolding without restructuring a global tightening proof.
+\texttt{ExtRed}), but replaces tight/invertible subtyping with explicit coercions and
+pure view evaluation, letting guarded cycles, native unions with distributivity, and
+non-dependent unfolding integrate modularly without a global tightening proof.
 
 \rwpar{Semantic soundness and step-indexed models}
 Step-indexed logical relations~\cite{DBLP:conf/lics/AhmedAV02} and their mechanization in
@@ -27,12 +67,12 @@ guarded \DOT calculus with cyclic type members and higher-kinded features using 
 later modality ($\triangleright$).
 \citet{DBLP:journals/pacmpl/StuckiG21} study subtyping with type-member intervals and
 recursive types semantically.
-Compared to Iris-based semantic proofs, \CoPDot is purely syntactic and constructive: it
-requires no step-indexing, no guarded logic, no impredicative semantic models, and zero
-classical choice.
-The tradeoff is complementary: semantic models in Iris handle arbitrary contravariant
-recursion and mutable state under a later modality, whereas our syntactic productivity
-guard restricts $\cFix$ bodies to constructor- and $\formalkw{boxDown}$-guarded spines.
+Compared to Iris-based proofs, \CoDOT and \CoPDot are purely syntactic and constructive:
+they require no step-indexing, no guarded logic, no impredicative semantic models, and
+zero classical choice.
+The tradeoff is complementary: Iris models handle arbitrary contravariant recursion and
+mutable state under $\triangleright$, whereas our syntactic productivity guard restricts
+$\cFix$ bodies to constructor- and $\formalkw{boxDown}$-guarded spines.
 
 \rwpar{Explicit coercions and subtyping compilation}
 Interpreting subtyping via explicit coercions dates back to
@@ -42,38 +82,29 @@ intermediate language to reconcile GADTs and type families with syntactic progre
 preservation.
 \citet{martres2023compilation} studies path-dependent types and explicit evidence in the
 compilation of Scala~3.
-Our coercion calculus adapts the \SystemFC discipline from symmetric type equalities to
-directed subtyping with path-dependent type members, union distributivity, and guarded
-coinductive fixed points, while erasing all coercions before execution so runtime
-semantics remain unmodified.
+Our calculus adapts the explicit-evidence discipline to directed subtyping with
+path-dependent type members, union distributivity, and guarded coinductive fixed points,
+while erasing all coercions completely before execution.
 
-\rwpar{Coinductive subtyping for recursive types}
+\rwpar{Coinductive subtyping and unions in \DOT}
 \citet{DBLP:journals/toplas/AmadioC93} gave the classic coinductive characterization of
 subtyping on recursive types, and \citet{DBLP:journals/fuin/BrandtH98} axiomatized it via
-a syntactic coinduction rule that resembles our $\cFix(\alpha.\, c)$ coercion.
-We adapt this coinductive presentation to path-dependent type members by making
-type-member introduction lazy ($\formalkw{boxDown}$ / $\cSealed$) and enforcing
-productivity with the three-mode guard and bare-receiver discipline, allowing
-unconditional constructive termination without step-indexing.
-
-\rwpar{Unions, pattern matching, and GADTs in \DOT}
+a syntactic coinduction rule resembling $\cFix(\alpha.\, c)$.
+We adapt this coinductive presentation to path-dependent type members via lazy sealing
+($\formalkw{boxDown}$ / $\cSealed$) and the three-mode guard.
 \citet{DBLP:conf/scala/ParreauxBG19} and \citet{DBLP:journals/pacmpl/Boruch-GruszeckiWXP22}
 investigate GADTs, pattern matching, and union/intersection reasoning in \DOT-family
-calculi.
-Our work contributes native union types ($S \tOr T$) and intersection-over-union
-distributivity ($\cDistL$) integrated directly with full \pDOT paths, singletons, and
-guarded cyclic subtyping in one unified, constructive soundness proof.
+calculi; our work integrates native unions ($S \tOr T$) and intersection-over-union
+distributivity ($\cDistL$) directly with full \pDOT paths, singletons, and guarded cyclic
+subtyping in one unified constructive soundness proof.
 
-\section{Conclusion}\label{sec:conclusion}
+\subsection{Conclusion}\label{sec:conclusion}
 
-We have shown that explicit coercions paired with coercion evaluation provide a purely
-syntactic, constructive proof of type soundness for path-dependent types with cyclic type
-members, native unions, intersection-over-union distributivity, and non-dependent
-recursive unfolding.
-Evaluating coercions against a store oracle replaces tight and invertible subtyping with
-local canonical-forms proofs on views, while literal erasure preserves unmodified \pDOT
-source reduction.
-Coercion evaluation terminates unconditionally and constructively with zero classical
-choice, and the entire 13,851-line Lean~4 mechanization, including proved-sound
-computable runners and kernel-checked execution traces for cyclic modules and flat
-WadlerFest encodings, compiles cleanly on Lean's constructive core.
+Explicit coercions paired with pure coercion evaluation into views provide a direct,
+purely syntactic, and constructive soundness architecture for path-dependent types.
+Presented incrementally, the core mechanism on plain \DOT (\CoDotPlain) requires only 14
+coercions, 4 wrappers, and a 3-line linear termination proof, yet scales cleanly without
+proxies or tight subtyping to guarded cyclic type members (\CoDOT), native union types
+with distributivity, non-dependent unfolding, and all 33 rules of full \pDOT (\CoPDot) —
+mechanized end-to-end in Lean~4 on strictly constructive axioms with kernel-checked
+execution traces.

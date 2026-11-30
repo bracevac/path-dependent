@@ -1,0 +1,172 @@
+\section{Stage 3: Native Unions, Distributivity, and Flat Export}\label{sec:unions}
+
+Stage~2 gives constructive soundness for \DOT with guarded cyclic type members.
+We now add two features essential for Scala~3 encodings: \emph{native union types with
+intersection-over-union distributivity} and \emph{flat module export} via recursive
+covariance and non-dependent unfolding.
+Both integrate cleanly into the view evaluator, and they explain \emph{exactly} why the
+final termination measure steps up from $\mathbb{N}^3$ to constructive polynomial ordinals
+below $\omega^\omega$.
+
+\subsection{Syntax and Typing Delta}\label{sec:unions:typing}
+
+We extend types with binary unions $S \tOr T$ and add six coercion forms
+(\cref{tab:unions-meaning}); \cref{fig:unions-typing} gives their typing rules.
+
+\begin{table}[tp]
+\centering
+\caption{The six coercion forms added in Stage~3.}
+\label{tab:unions-meaning}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Coercion} & \textbf{Meaning} \\
+\midrule
+$\cInl{c}$, $\cInr{c}$ & Union introductions ($S \sub T \tOr U$ from $c : S \sub T$, or $S \sub T \tOr U$ from $c : S \sub U$). \\
+$\cCase{c}{d}$ & Union elimination: $S_1 \tOr S_2 \sub T$ from $c : S_1 \sub T$ and $d : S_2 \sub T$. \\
+$\cDistL$ & Left distributivity: $(S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)$. \\
+$\cMu(c)$ & Recursive covariance: $\tMu{z}{S} \sub \tMu{z}{T}$ from $c : S \sub T$ ($z$ not a coercion receiver in $c$). \\
+$\cUnfoldFree$ & Non-dependent unfolding: $\tMu{z}{T} \sub T$ when $z \notin \text{fv}(T)$ (at any subject $o$). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Typing Delta for Unions, Distributivity, and Unfolding}{\Gamma; \Phi \vdash_o c : S \sub T}
+\begin{mathpar}
+  \infrule[Co-Inl]
+    {\Gamma; \Phi \vdash_o c : S \sub T}
+    {\Gamma; \Phi \vdash_o \cInl{c} : S \sub T \tOr U}
+  \and
+  \infrule[Co-Inr]
+    {\Gamma; \Phi \vdash_o c : S \sub U}
+    {\Gamma; \Phi \vdash_o \cInr{c} : S \sub T \tOr U}
+  \\
+  \infrule[Co-Case]
+    {\Gamma; \Phi \vdash_o c : S_1 \sub T \and \Gamma; \Phi \vdash_o d : S_2 \sub T}
+    {\Gamma; \Phi \vdash_o \cCase{c}{d} : S_1 \tOr S_2 \sub T}
+  \and
+  \infrule[Co-DistL]
+    {}
+    {\Gamma; \Phi \vdash_o \cDistL : (S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)}
+  \\
+  \infrule[Co-Mu]
+    {\Gamma, z :^{\coerced} \tTop; \Phi \vdash c : S \sub T \and z \text{ not a receiver in } c}
+    {\Gamma; \Phi \vdash_o \cMu(c) : \tMu{z}{S} \sub \tMu{z}{T}}
+  \and
+  \infrule[Co-UnfoldFree]
+    {z \notin \text{fv}(T)}
+    {\Gamma; \Phi \vdash_o \cUnfoldFree : \tMu{z}{T} \sub T}
+\end{mathpar}
+\caption{Coercion typing rules added in Stage~3. Right distributivity
+$U \tAnd (S_1 \tOr S_2) \sub (U \tAnd S_1) \tOr (U \tAnd S_2)$ is derivable from
+\textsc{Co-DistL} and intersection commutativity.}
+\label{fig:unions-typing}
+\end{figure}
+
+\paragraph{Why \textsc{Co-UnfoldFree} is necessary.}
+As noted in \cref{sec:overview:unfoldfree}, exporting WadlerFest \DOT's flat
+\lstinline|Option| and covariant \lstinline|List| constructors requires coercing a
+returned literal of type $\tMu{s}{T}$ to a flat intersection outside $\mu$ with \emph{no
+subject path} ($o = \cdot$).
+One might hope that $\cMu(c)$ alone suffices, but a two-element model of fix-free
+coercions shows that $\tMu{z}{T} \sub T$ (with $z \notin \text{fv}(T)$ and $o = \cdot$) is
+strictly unprovable without \textsc{Co-UnfoldFree}: every other subject-free rule that
+touches $\tMu{z}{\cdot}$ produces another $\mu$ on the right.
+Adding \textsc{Co-UnfoldFree} closes that gap in one line without touching runtime
+semantics: $z \notin \text{fv}(T)$ guarantees $T[\text{root}(w)/z] = T$, so view typing
+preserves \textsc{St-UnfoldFree} trivially.
+
+\subsection{View Evaluation Delta and Canonical Forms}\label{sec:unions:eval}
+
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Evaluation Delta for Unions, Distributivity, and Unfolding}{D \vdash e \step e'}
+\[
+\begin{array}{@{}l@{\;\step\;}l@{\;\;}r@{}}
+  \multicolumn{3}{@{}l}{\text{\emph{Union introduction and elimination}}} \\[2pt]
+  \eRet{w} \coapp \cInl{c} & \eRet{(\cInl{c} \coapp w)} & \stepname{St-Inl} \\
+  \eRet{w} \coapp \cInr{c} & \eRet{(\cInr{c} \coapp w)} & \stepname{St-Inr} \\
+  \eRet{(\cInl{c} \coapp w)} \coapp \cCase{c_1}{c_2} & (\eRet{w} \coapp c) \coapp c_1 & \stepname{St-CaseInl} \\
+  \eRet{(\cInr{c} \coapp w)} \coapp \cCase{c_1}{c_2} & (\eRet{w} \coapp c) \coapp c_2 & \stepname{St-CaseInr} \\[6pt]
+  \multicolumn{3}{@{}l}{\text{\emph{Intersection-over-union distributivity}}} \\[2pt]
+  \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL & \eDistL{\eRet{w} \coapp c_1}{\eRet{w} \coapp c_2} & \stepname{St-DistLPair} \\
+  \eRet{\cBoth{w_1}{w_2}} \coapp \cDistL & \eDistL{\eRet{w_1}}{\eRet{w_2}} & \stepname{St-DistLBoth} \\
+  \eDistL{\eRet{(\cInl{c} \coapp w_1)}}{e_2} & \cBoth{\eRet{w_1} \coapp c}{e_2} \coapp \cInl{\cId} & \stepname{St-DistLInl} \\
+  \eDistL{\eRet{(\cInr{c} \coapp w_1)}}{e_2} & \cBoth{\eRet{w_1} \coapp c}{e_2} \coapp \cInr{\cId} & \stepname{St-DistLInr} \\[6pt]
+  \multicolumn{3}{@{}l}{\text{\emph{Recursive covariance, non-dependent unfolding, and pair views}}} \\[2pt]
+  \eRet{w} \coapp \cUnfoldFree & \eRet{w} & \stepname{St-UnfoldFree} \\
+  \eRet{w} \coapp \cMu(c) & (\eRet{w} \coapp c[\text{root}(w)/z]) \coapp \cFold & \stepname{St-Mu} \\
+  \cBoth{\eRet{w_1}}{\eRet{w_2}} & \eRet{\cBoth{w_1}{w_2}} & \stepname{St-BothDone} \\
+  \eRet{\cBoth{w_1}{w_2}} \coapp \cAndL{c} & \eRet{w_1} \coapp c & \stepname{St-AndLBoth}
+\end{array}
+\]
+
+\judgheader{View Typing Delta}{\Gamma \vdash w : T}
+\begin{mathpar}
+  \infrule[V-Both]
+    {\Gamma \vdash w_1 : T_1 \and \Gamma \vdash w_2 : T_2 \and \text{root}(w_1) = \text{root}(w_2) \and
+     \Gamma \vdash_{\text{root}(w_1)} T \ResStar T_1 \tAnd T_2}
+    {\Gamma \vdash \cBoth{w_1}{w_2} : T}
+\end{mathpar}
+\caption{Evaluation and view-typing delta for Stage~3 (plus symmetric \textsc{St-AndRBoth}
+and congruence on $\cBoth{e_1}{e_2}$ and $\eDistL{e_1}{e_2}$). Wrappers $\cInl{c}$ and
+$\cInr{c}$ are typed by \textsc{V-Wrap} just like other structural wrappers.}
+\label{fig:unions-eval}
+\end{figure}
+
+To represent views of distributed pairs, views gain a binary constructor $\cBoth{w_1}{w_2}$
+(combining two views of the same root) and two union wrappers $\cInl{c}$, $\cInr{c}$;
+evaluation states add $\cBoth{e_1}{e_2}$ and $\eDistL{e_1}{e_2}$.
+\Cref{fig:unions-eval} shows the evaluation rules.
+Notice how clean \textsc{St-DistLPair} $\to$ \textsc{St-DistLInl} is:
+\begin{enumerate}[leftmargin=*]
+  \item A view of type $(S_1 \tOr S_2) \tAnd U$ cannot be a bare store object (concrete
+  records contain only member declarations, never a union conjunct), so canonical forms
+  guarantee it is either $\cPair{c_1}{c_2} \coapp w$ or $\cBoth{w_1}{w_2}$.
+  \item \textsc{St-DistLPair}/\textsc{St-DistLBoth} enters $\eDistL{e_1}{e_2}$, which
+  normalizes the left component $e_1$ of type $S_1 \tOr S_2$.
+  \item By union canonical forms, $e_1$ must normalize to $\cInl{c} \coapp w_1$ or
+  $\cInr{c} \coapp w_1$, whereupon \textsc{St-DistLInl}/\textsc{St-DistLInr} lifts the
+  union tag outside and re-pairs $\eRet{w_1} \coapp c$ with $e_2$ via $\formalkw{both}$.
+\end{enumerate}
+
+\paragraph{Why $\cDistL$ lifts termination from $\mathbb{N}^3$ to $\omega^\omega$.}
+Look at \textsc{St-DistLPair}:
+\[
+  \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL
+  \;\step\;
+  \eDistL{\eRet{w} \coapp c_1}{\eRet{w} \coapp c_2}.
+\]
+The underlying view $w$ is literally \emph{duplicated}: both $c_1$ and $c_2$ now run on
+$w$.
+Any additive natural-number eliminator count $\text{Elim}(e) \in \mathbb{N}$ doubles on
+this step and can no longer decrease unconditionally when $w$ itself contains wrappers.
+Switching the first component of the lexicographic triple from $\mathbb{N}$ to
+constructive polynomial ordinals below $\omega^\omega$ (represented as finite lists of
+natural numbers) solves this by pure algebra:
+multiplying a polynomial $p$ by $\omega$ ($\text{shift}(1, p)$) strictly dominates
+doubling ($p + p \le_{\text{P}} \text{shift}(1, p)$).
+Charging $\cDistL$ a degree shift of $1$ therefore absorbs view duplication
+unconditionally, and charging $\cTyp{A}{c}{d}$ the shift capacities of $c$ and $d$ absorbs
+$\formalkw{typ}$-peeling at the same time.
+Appendix~\ref{app:termination} gives the complete constructive proof.
+
+\subsection{What Is Proved (and What Is Not) in Stage~3}\label{sec:unions:status}
+
+All Stage~3 extensions are mechanized directly inside
+\texttt{lean/Coercions/Direct/CoPDotFix/} (integrated with Stage~4's full \pDOT paths):
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Proved:} union and distributivity canonical forms
+  (\texttt{VTy.canon\_or}, \texttt{VTy.canon\_and\_or}), unconditional polynomial
+  termination (\texttt{polyLt\_wf}, \texttt{Step.wf}), derivability of right
+  distributivity (\texttt{Examples.union\_distR\_typed}), non-dependent unfolding
+  (\texttt{Examples.unfoldFree\_typed}), and end-to-end safety plus kernel-checked
+  traces for \texttt{UnionDist}, \texttt{FlatOption}, \texttt{FlatList}, and covariant
+  cyclic \texttt{List}.
+  \item \textbf{Not proved:} algorithmic type inference or pattern-matching compilation
+  for union types; union elimination in source terms is expressed through subtyping
+  (\textsc{S-OrCase} and \textsc{S-DistL}).
+\end{itemize}

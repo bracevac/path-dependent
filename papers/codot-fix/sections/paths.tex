@@ -1,14 +1,12 @@
-\section{Scaling to Full Paths and Singletons: \CoPDot}\label{sec:paths}
+\section{Stage 4: Scaling to Full Paths and Singletons (\CoPDot)}\label{sec:paths}
 
-Real Scala programs select types through nested modules and track module aliases with
-singleton types.
-We now extend \CoDOT to full \pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} (\CoPDot):
-first presenting the source-language and operational-semantics delta
-(\cref{sec:paths:source}), then the unified coercion-free source calculus
-(\cref{sec:paths:sourcefix}), and finally the four mechanisms that lift coercion
-evaluation and safety from variables to full paths (\cref{sec:paths:eval}).
+Stages~1--3 establish pure coercion evaluation, guarded cycles, native unions,
+distributivity, and non-dependent unfolding on variable-only selections $x.A$.
+We now lift the entire development to full \pDOT~\cite{DBLP:journals/pacmpl/RapoportL19}
+(\texttt{lean/Coercions/Direct/CoPDotFix/}): arbitrary-length field paths $p.a$, nested
+object literals, singleton types $\tSngl{p}$, and path lookup safety (\texttt{PathSafe}).
 
-\subsection{pDOT Source Extensions: Nested Literals, Lookup, and Lookup Safety}\label{sec:paths:source}
+\subsection{\pDOT Source Extensions: Nested Literals, Lookup, and \texttt{PathSafe}}\label{sec:paths:source}
 
 \begin{figure}[tp]
 \rulefigsetup
@@ -63,8 +61,8 @@ evaluation and safety from variables to full paths (\cref{sec:paths:eval}).
     {\langle \sigma, t \rangle \step \langle \sigma', t' \rangle}
     {\langle \sigma, \formalkw{let}\,x = t\,\formalkw{in}\,u \rangle \step \langle \sigma', \formalkw{let}\,x = t'\,\formalkw{in}\,u \rangle}
 \end{mathpar}
-\caption{Syntax, path lookup ($\lstep$), and small-step reduction of \pDOT, faithfully
-matching \citet{DBLP:journals/pacmpl/RapoportL19}. A path $p$ is lookup-safe
+\caption{Syntax, path lookup ($\lstep$), and small-step reduction of \pDOT, matching
+\citet{DBLP:journals/pacmpl/RapoportL19}. A path $p$ is lookup-safe
 ($\text{PathSafe}(\sigma, p)$) if every $r$ reachable via $\sigma \vdash p \lsteps r$ is
 either a value $v$ or steps to some $r'$. Extended reduction adds one lookup step
 $\langle \sigma, p \rangle \step \langle \sigma, r \rangle$ when
@@ -72,30 +70,27 @@ $\sigma \vdash p \lstep r$.}
 \label{fig:pdot-source}
 \end{figure}
 
-\Cref{fig:pdot-source} shows how \pDOT extends the variable-based source language of
+\Cref{fig:pdot-source} shows how \pDOT extends the source language of
 \cref{fig:codot-source}.
-Variables in applications, selections, and $\formalkw{let}$-bindings generalize to
-arbitrary field paths $p ::= x \mid p.a$, types add singleton types $\tSngl{p}$, and
-object fields hold either nested values $v$ (lambdas or nested $\nu$-literals) or path
-aliases $p$ (typed at $\tSngl{p}$).
-Two operational differences distinguish \pDOT from \cref{fig:codot-source}:
+Variables generalize to arbitrary field paths $p ::= x \mid p.a$, types add singleton
+types $\tSngl{p}$, and object fields hold either nested values $v$ (lambdas or nested
+$\nu$-literals) or path aliases $p$ (typed at $\tSngl{p}$).
+Two operational differences distinguish \pDOT from Stage~1:
 \begin{enumerate}[leftmargin=*]
   \item \emph{Paths are normal forms, resolved by deterministic lookup ($\lstep$).}
   Field selection is no longer a reduction step; instead, \textsc{R-App} resolves the
   callee path $q$ to a lambda via multi-step lookup ($\lsteps$), and \textsc{R-LetPath}
   substitutes an unevaluated path $p$ directly.
   \item \emph{Cyclic path aliases and lookup safety.}
-  Because a nested field may alias itself (e.g., $x = \vNew{z}{T}{\{ a = z.a \}}$), a
-  well-typed path normal form $p$ need not reach a value.
-  Following \citet{DBLP:journals/pacmpl/RapoportL19}, type safety therefore guarantees
+  Because a nested field may alias itself ($x = \vNew{z}{T}{\{ a = z.a \}}$), a
+  well-typed path normal form $p$ need not terminate in a value.
+  Following \citet{DBLP:journals/pacmpl/RapoportL19}, type safety guarantees
   \emph{lookup safety} ($\text{PathSafe}(\sigma, p)$): every lookup sequence starting from
-  $p$ either reaches a value or takes a further $\lstep$ step, never getting stuck on a
-  missing field or projecting a field from a lambda.
-  Equivalently, under extended reduction (allowing a path normal form to take one lookup
-  step), every reachable configuration is either a value or steps.
+  $p$ either reaches a value or takes another $\lstep$ step, never getting stuck on a
+  missing field or projecting from a lambda.
 \end{enumerate}
 
-\subsection{Unified Source Typing and Elaboration}\label{sec:paths:sourcefix}
+\subsection{Unified Coercion-Free Source Calculus (\texttt{SourceFix})}\label{sec:paths:sourcefix}
 
 \begin{figure}[tp]
 \rulefigsetup
@@ -127,37 +122,35 @@ Two operational differences distinguish \pDOT from \cref{fig:codot-source}:
     {\Gamma \vdash \vNew{z}{T}{ds} : U}
 \end{mathpar}
 \caption{The seven source rules added to the 33 rules of plain \pDOT to form our unified
-coercion-free source calculus. Here $\Gamma \vdash^{\text{fix}}_o S \sub T$ is guarded
-coinductive subtyping (mode-indexed as in \cref{sec:core:guards}), which elaborates
-computably into a typed coercion.}
+coercion-free source calculus (\texttt{SourceFix}). Here $\Gamma \vdash^{\text{fix}}_o S \sub T$
+is guarded coinductive subtyping (mode-indexed as in \cref{tab:codot-guards}), which
+elaborates computably into a typed coercion.}
 \label{fig:sourcefix}
 \end{figure}
 
 To keep coercions invisible to source programmers, we define a unified coercion-free
-source typing system directly over \cref{fig:pdot-source}.
+source typing system (\texttt{SourceFix}) directly over \cref{fig:pdot-source}.
 It embeds all 33 typing and subtyping rules of plain
-\pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} and adds the seven rules in
+\pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} and adds the seven rules of
 \cref{fig:sourcefix}: native unions and left distributivity (\textsc{S-OrInl},
 \textsc{S-OrInr}, \textsc{S-OrCase}, \textsc{S-DistL}), non-dependent unfolding
 (\textsc{S-UnfoldFree}), guarded coinductive subtyping (\textsc{S-Fix}), and self-bound
-object packaging (\textsc{T-NewPub}, which packages a module literal at an abstract public
-interface using a bare self-variable $z$).
-As in \cref{sec:core:typing}, source derivations connect to cast-bearing \CoPDot terms
+object packaging (\textsc{T-NewPub}).
+Source derivations elaborate into cast-bearing \CoPDot terms
 ($a ::= P \mid v_a \coapp (z.\, c) \mid P\,Q \mid \formalkw{let}\,x = a\,\formalkw{in}\,b
-\mid a \coapp c$, where path-evidence terms $P, Q$ carry coercions along paths) by
-elaboration with literal erasure:
+\mid a \coapp c$, where path-evidence terms $P, Q$ carry coercions along paths) with
+literal erasure $\erase{a} = t$:
 
-\begin{theorem}[\pDOT Source Elaboration]\label{thm:pdot-elab}
-If $\Gamma \vdash t : T$ in either plain \pDOT or the extended source calculus of
-\cref{fig:sourcefix}, then there exists a cast-bearing \CoPDot term $a$ such that
+\begin{theorem}[\pDOT Source Elaboration, \texttt{elaboration} \& \texttt{elaborationFix}]\label{thm:pdot-elab}
+If $\Gamma \vdash t : T$ in either plain \pDOT (33 rules) or the extended source calculus
+of \cref{fig:sourcefix}, then there exists a cast-bearing \CoPDot term $a$ such that
 $\Gamma \vdash a : T$ and $\erase{a} = t$.
 \end{theorem}
 
-\subsection{Lifting Coercion Evaluation to Full Paths and Singletons}\label{sec:paths:eval}
+\subsection{Four Localized Extensions Lifting Views to Full Paths}\label{sec:paths:eval}
 
-The coercion-evaluation architecture from \cref{sec:core} and its unconditional
-termination proof (Appendix~\ref{app:termination}) carry over to full \pDOT with four
-localized extensions, summarized in \cref{fig:copdot-delta}.
+The view evaluator and its constructive termination proof (Appendix~\ref{app:termination})
+scale to full \pDOT through four localized extensions (\cref{fig:copdot-delta,fig:pathco}).
 
 \begin{figure}[tp]
 \rulefigsetup
@@ -193,96 +186,147 @@ localized extensions, summarized in \cref{fig:copdot-delta}.
       \tSngl{(p.\overline{b})} \sub \tSngl{(q.\overline{b})}}
 \end{mathpar}
 \caption{Deterministic alias reduction (with closures $\rightsquigarrow_a^*$ and
-$\simeq_{\Gamma}$) and the new/updated coercion typing rules lifting \CoDOT to \CoPDot.
-Here $\Gamma(p)$ denotes the concrete type of a nested object/lambda literal at path $p$
-(undefined at alias fields), and $\cdot.a = \cdot$. Symmetric backward singleton conversions,
-\textsc{Co-Down-Path}, \textsc{Co-BoxDown-Path}, and full path-evidence typing appear in
-Appendix~\ref{app:rules}.}
+$\simeq_{\Gamma}$) and the coercion typing delta lifting Stages~1--3 to \CoPDot.
+Here $\Gamma(p)$ is the concrete type of a nested object/lambda at path $p$ (undefined at
+alias fields), and $\cdot.a = \cdot$. \textsc{Co-Down-Path}, \textsc{Co-BoxDown-Path},
+and the symmetric backward singleton conversions (\texttt{convSelB}, \texttt{convSnglB})
+follow the same pattern.}
 \label{fig:copdot-delta}
 \end{figure}
 
-\paragraph{1. Functional-graph alias confluence.}
-In a closed store context $\Gamma$, a path $p$ that walks exclusively through nested
-concrete values reaches a \emph{canonical node} with precise type $\Gamma(p)$
-(either $\tMu{z}{T_0}$ or $\tAll{x}{S}{T}$); reaching a field alias $\{a = q\}$ typed at
-$\tSngl{q}$ instead triggers an alias step $p.a \rightsquigarrow_a q$
-(\cref{fig:copdot-delta}).
-Let $\rightsquigarrow_a^*$ be the reflexive-transitive closure and $\simeq_{\Gamma}$ the
-equivalence closure of $\rightsquigarrow_a$.
-Because $\rightsquigarrow_a$ is deterministic and canonical nodes have no outgoing alias
-step, canonical reachability is confluent even in stores containing cyclic aliases:
+\begin{figure}[tp]
+\rulefigsetup
+\judgheader{Complete Path-Evidence Typing (\texttt{PathCoTy})}{\Gamma; \Phi \vdash P : p \triangleright T}
+\begin{mathpar}
+  \infrule[P-Var]{}{\Gamma; \Phi \vdash x : x \triangleright \Gamma(x)}
+  \and
+  \infrule[P-Sel]
+    {\Gamma; \Phi \vdash P : p \triangleright \tFld{a}{T}}
+    {\Gamma; \Phi \vdash P.a : p.a \triangleright T}
+  \\
+  \infrule[P-FldI]
+    {\Gamma; \Phi \vdash Q : p.a \triangleright T}
+    {\Gamma; \Phi \vdash \formalkw{fldI}(p, a, Q) : p \triangleright \tFld{a}{T}}
+  \and
+  \infrule[P-Sngl]
+    {\Gamma; \Phi \vdash P : p \triangleright \tSngl{q} \and \Gamma; \Phi \vdash Q : q \triangleright T}
+    {\Gamma; \Phi \vdash \formalkw{sngl}(P, Q) : p \triangleright T}
+  \\
+  \infrule[P-SelS]
+    {\Gamma; \Phi \vdash P : p \triangleright \tSngl{q} \and \Gamma; \emptyset \vdash Q : q.a \triangleright U}
+    {\Gamma; \Phi \vdash \formalkw{selS}(P, a, Q) : p.a \triangleright \tSngl{q.a}}
+  \\
+  \infrule[P-Both]
+    {\Gamma; \Phi \vdash P : p \triangleright T \and \Gamma; \Phi \vdash Q : p \triangleright U}
+    {\Gamma; \Phi \vdash \cBoth{P}{Q} : p \triangleright T \tAnd U}
+  \and
+  \infrule[P-Cast]
+    {\Gamma; \Phi \vdash P : p \triangleright S \and \Gamma; \Phi \vdash_p c : S \sub T}
+    {\Gamma; \Phi \vdash P \coapp c : p \triangleright T}
+\end{mathpar}
+\caption{Complete path-evidence typing judgment (\texttt{CoPDotFix.PathCoTy}). Each
+constructor witnesses one \pDOT path-typing rule (\textsc{Fld-E}, \textsc{Fld-I},
+\textsc{Sngl-Trans}, \textsc{Sngl-E}, \textsc{And-I}, and \textsc{Sub}).}
+\label{fig:pathco}
+\end{figure}
 
-\begin{lemma}[Functional-Graph Confluence]\label{lem:alias-conf}
+\paragraph{1. Functional-graph alias confluence.}
+In a closed store context $\Gamma$, a path $p$ walking only through nested concrete values
+reaches a \emph{canonical node} with precise type $\Gamma(p)$ ($\tMu{z}{T_0}$ or
+$\tAll{x}{S}{T}$); reaching a field alias $\{a = q\}$ typed at $\tSngl{q}$ triggers an
+alias step $p.a \rightsquigarrow_a q$ (\cref{fig:copdot-delta}).
+Let $\rightsquigarrow_a^*$ be its reflexive-transitive closure and $\simeq_{\Gamma}$ its
+equivalence closure.
+Because $\rightsquigarrow_a$ is deterministic and canonical nodes have no outgoing step,
+canonical reachability is confluent even in stores containing cyclic aliases:
+
+\begin{lemma}[Functional-Graph Confluence, \texttt{AliasEq.reaches\_node\_iff}]\label{lem:alias-conf}
 If $p \simeq_{\Gamma} q$ and $r$ is a canonical node in $\Gamma$, then
 $p \rightsquigarrow_a^* r \iff q \rightsquigarrow_a^* r$.
 In particular, if $r_1$ and $r_2$ are canonical nodes with $r_1 \simeq_{\Gamma} r_2$, then
-$r_1 = r_2$.
+$r_1 = r_2$ (\texttt{AliasEq.node\_eq}).
 \end{lemma}
 
-\paragraph{2. Path evidence and singleton conversions.}
-Where \CoDOT passed a single variable $x$ to $\formalkw{up}$, $\formalkw{down}$, and
-$\formalkw{boxDown}$, \CoPDot passes a \emph{path-evidence} derivation
-$P : p \triangleright T$ (Appendix~\ref{app:rules}) witnessing how path $p$ acquires its
-record or singleton type through field projections, singleton dereferences, and coercions.
-\Cref{fig:copdot-delta} shows the four coercion rules that change or are added:
-\textsc{Co-Fld-Path} propagates the subject $p$ into $p.a$ so nested fields can unfold
-recursive types along their own path; \textsc{Co-Up-Path} (and dually
-$\formalkw{down}$/$\formalkw{boxDown}$) takes arbitrary path evidence $P$; and
-\textsc{Co-ConvSel}/\textsc{Co-ConvSngl} (plus their symmetric inverses) rewrite a path
-prefix along $P : p \triangleright \tSngl{q}$, from which general singleton replacement in
-types elaborates compositionally.
-During coercion evaluation, evaluating $P$ projects fields and checks singleton aliases
-before running the same cancellation and sealing rules as \cref{fig:codot-step}; the
-termination proof of Appendix~\ref{app:termination} handles field projection without
-adding a new lexicographic level.
+\paragraph{2. Path evidence (\texttt{PathCo}) and singleton conversions.}
+Where Stages~1--3 passed a variable $x$ and witness $k$ to $\formalkw{up}$,
+$\formalkw{down}$, and $\formalkw{boxDown}$, \CoPDot passes a path-evidence term
+$P : p \triangleright T$ (\cref{fig:pathco}).
+\Cref{fig:copdot-delta} shows the coercion rules that change or are added:
+\textsc{Co-Fld-Path} propagates subject $p$ into $p.a$ so nested fields can unfold along
+their own path; \textsc{Co-Up-Path} (and dually $\formalkw{down}$/$\formalkw{boxDown}$)
+takes arbitrary path evidence $P$; and \textsc{Co-ConvSel}/\textsc{Co-ConvSngl} (plus
+their symmetric inverses) rewrite a path prefix along $P : p \triangleright \tSngl{q}$,
+from which general singleton replacement $T[q/p]$ elaborates compositionally
+(\texttt{Repl.elab}).
+During coercion evaluation, evaluating $P$ projects fields ($\formalkw{proj}(e, a)$) and
+checks singleton aliases before running the exact same cancellation, sealing, and
+distributivity rules as Stages~1--3; in Appendix~\ref{app:termination}, $\formalkw{proj}$
+fits cleanly into Component~2 ($\text{Poly}$) via a shift by $\omega^2$, adding no fourth
+lexicographic level.
 
 \paragraph{3. Alias-up-to view typing and coercion materialization.}
 Lifting $p \simeq_{\Gamma} q$ structurally across types defines semantic type equivalence
 $S \equiv_{\Gamma} T$.
 Store-guided resolution $\Res$ follows alias chains before expanding concrete nodes, and
-evaluation typing tracks logical paths up to $\simeq_{\Gamma}$: normalizing an evaluation
-state at $p$ yields a view $w$ whose root satisfies $\text{root}(w) \simeq_{\Gamma} p$.
-Canonical forms (Lemma~\ref{lem:codot-canon}) gain a singleton clause: any view of type
+normalizing an evaluation state at $p$ yields a view $w$ with
+$\text{root}(w) \simeq_{\Gamma} p$.
+Canonical forms gain one singleton clause (\texttt{VTy.canon\_sngl}): any view of type
 $\tSngl{q}$ is a bare path $r$ with $r \simeq_{\Gamma} q$.
 
 When application peels a function view down to a bare lambda at canonical node $r$, its
 expected type $\tAll{z}{S}{T}$ and the lambda's stored type $\tAll{z}{S_0}{T_0}$ agree up
 to semantic equivalence ($S \equiv_{\Gamma} S_0$ and $T_0 \equiv_{\Gamma} T$).
 To keep the reduced term statically typed without adding semantic alias rules to the
-coercion system, we materialize semantic equivalence back into static coercions:
+static coercion system, we materialize semantic equivalence back into static coercions:
 
-\begin{theorem}[Semantic-to-Static Coercion Materialization]\label{thm:tyeq-toco}
+\begin{theorem}[Semantic-to-Static Coercion Materialization, \texttt{TyEq.toCo}]\label{thm:tyeq-toco}
 If $S \equiv_{\Gamma} T$, then there exists a static coercion $c$ such that
 $\Gamma \vdash c : S \sub T$ (and symmetrically $T \sub S$).
 \end{theorem}
 
 \paragraph{4. Path liveness and lookup safety.}
-Finally, to prove that path normal forms satisfy $\text{PathSafe}$, we call a path $p$
-\emph{live} in $\Gamma$ if for every prefix $q.a$ of $p$, any canonical node $r$ reachable
-from $q$ via $\rightsquigarrow_a^*$ is an object defining field $a$ (never a lambda).
-Normalizing each prefix of a path-evidence derivation via coercion evaluation and applying
+Call a path $p$ \emph{live} in $\Gamma$ if for every prefix $q.a$ of $p$, any canonical
+node $r$ reachable from $q$ via $\rightsquigarrow_a^*$ is an object defining field $a$
+(never a lambda).
+Normalizing each prefix of a path-evidence derivation and applying
 Lemma~\ref{lem:alias-conf} establishes liveness, which transfers directly to path lookup:
 
-\begin{theorem}[Path Lookup Safety]\label{thm:path-live}
+\begin{theorem}[Path Lookup Safety, \texttt{PathCoTy.live} \& \texttt{StoreTy.path\_safe}]\label{thm:path-live}
 In any well-typed store $\sigma : \Gamma$, if $\Gamma \vdash P : p \triangleright T$,
 then $\text{PathSafe}(\sigma, p)$ holds.
 \end{theorem}
 
-Combining source elaboration with direct progress and preservation on
-\cref{fig:pdot-source} gives our main soundness result for unmodified \pDOT:
+Combining source elaboration with lockstep progress and preservation on
+\cref{fig:pdot-source} yields our main end-to-end soundness theorem on unmodified \pDOT:
 
 \begin{theorem}[End-to-End Type Safety on Unmodified \pDOT]\label{thm:copdot-safety}
-Let $t$ be a closed source term with $\emptyset \vdash t : T$ in either plain \pDOT or the
-extended source calculus of \cref{fig:sourcefix}.
+Let $t$ be a closed source term with $\emptyset \vdash t : T$ in either plain \pDOT (all
+33 rules; \texttt{pdot\_source\_safety}) or \texttt{SourceFix} (\cref{fig:sourcefix};
+\texttt{pdotfix\_source\_safety}).
 For every configuration $c'$ reachable from $\langle \emptyset, t \rangle$ under
 \cref{fig:pdot-source}:
 \begin{enumerate}[leftmargin=*]
   \item $c'$ either takes a source reduction step, is a value, or is a lookup-safe path
   ($\text{PathSafe}$); and
-  \item under extended reduction, $c'$ either is a value or takes a further step.
+  \item under extended reduction (\texttt{ExtRed}), $c'$ either is a value or takes a
+  further step.
 \end{enumerate}
 \end{theorem}
 
-\noindent
-\Cref{sec:evaluation} details the Lean~4 mechanization of these results and their
-correspondence to the artifact's modules and theorems.
+\subsection{What Is Proved (and What Is Not) in Stage~4}\label{sec:paths:status}
+
+In \texttt{lean/Coercions/Direct/CoPDotFix/} (13,852~LOC across 12 files):
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Proved:} all 33 rules of plain \pDOT elaborate cleanly into \CoPDot
+  (\texttt{elaboration}), plain \pDOT embeds into \texttt{SourceFix} (\texttt{embedding}),
+  functional-graph alias confluence (\texttt{AliasEq.node\_eq}), unconditional polynomial
+  termination (\texttt{polyLt\_wf}, \texttt{Step.wf}), semantic-to-static materialization
+  (\texttt{TyEq.toCo}), path lookup safety (\texttt{StoreTy.path\_safe}), end-to-end
+  safety under both \texttt{Reds} and \texttt{ExtRed} (\texttt{pdot\_source\_safety},
+  \texttt{pdotfix\_source\_safety}), and proved-sound source and coercion runners with
+  kernel-checked traces (\texttt{Runner.lean}).
+  Zero \texttt{Classical.choice}, zero \texttt{sorry}, zero warnings.
+  \item \textbf{Not proved:} algorithmic type checking or cycle inference for
+  \texttt{SourceFix}, mutable fields, and explicit union annotations inside
+  \texttt{PDot.Source.Ty} (as detailed in \cref{sec:evaluation:limitations}).
+\end{itemize}

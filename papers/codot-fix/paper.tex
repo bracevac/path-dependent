@@ -1,16 +1,6 @@
-\documentclass[acmsmall,screen,review,nonacm]{acmart}
+\documentclass[acmsmall,screen,nonacm]{acmart}
 
-\setcopyright{acmlicensed}
-\copyrightyear{2027}
-\acmYear{2027}
-\acmDOI{XXXXXXX.XXXXXXX}
-
-\acmJournal{PACMPL}
-\acmVolume{11}
-\acmNumber{POPL}
-\acmArticle{1}
-\acmMonth{1}
-
+\settopmatter{printacmref=false, printfolios=true}
 \citestyle{acmauthoryear}
 
 \usepackage{mathtools}
@@ -76,6 +66,7 @@
 \begin{document}
 
 \title{Evaluating Subtyping: Constructive Type Soundness for Path-Dependent Types with Cycles and Unions}
+\subtitle{Technical Report on \CoDotPlain, \CoDOT, and \CoPDot}
 
 \author{Oliver Bra\v{c}evac}
 \email{oliver.bracevac@epfl.ch}
@@ -87,36 +78,48 @@
 
 \begin{abstract}
 Type soundness proofs for Dependent Object Types (\DOT) and its path-dependent extension (\pDOT)
-are notoriously delicate because subtyping combines transitivity with abstract type members
-whose bounds may be inconsistent in dead code, cyclic across recursive modules, or aliased
-through singleton paths.
+are delicate because subtyping combines transitivity with abstract type members whose bounds may
+be inconsistent in dead code, cyclic across recursive modules, or aliased through singleton paths.
 Existing syntactic proofs rely on pushing transitivity out of derivations through tight and
 invertible subtyping, a strategy that resists coinductive cycles and native union types with
 distributivity.
 Semantic proofs in Iris accommodate cycles and richer features, at the cost of step-indexing,
 guarded modalities, and impredicative models.
 
-We present a third, purely syntactic and constructive approach based on \emph{explicit
-coercions} and \emph{coercion evaluation}.
-Source subtyping derivations elaborate into coercion terms that erase completely before
-execution; soundness is established by evaluating coercions against a store oracle into
-canonical views.
-On concrete store values, type-member introductions and eliminations cancel directly, making
-transitivity benign without a separate tight-subtyping phase.
-The same evaluator handles guarded coinductive subtyping (via sealed views and a three-mode
-productivity guard), native unions with intersection-over-union distributivity, non-dependent
-recursive unfolding for flat module export, and full \pDOT paths and singleton types.
-Coercion evaluation terminates unconditionally and constructively without typing assumptions.
-The entire development, including both the variable-based core (\CoDOT) and full path-dependent
-calculus (\CoPDot), is mechanized in Lean~4 using zero classical choice, zero \texttt{sorry},
-and proved-sound computable runners that kernel-check concrete reduction traces.
+This report develops a purely syntactic, constructive alternative based on \emph{explicit
+coercions} and \emph{pure coercion evaluation into views}.
+Instead of interleaving cast reduction with term reduction and allocating proxy values in the
+store, we factor cast normalization into a standalone, store-preserving evaluator that reduces
+coerced references on demand into immutable views.
+Static typing of cast-bearing terms is preserved directly, and erasure yields unmodified \DOT
+and \pDOT execution with no proxy store and no second runtime typing judgment.
+
+To keep every mechanism transparent, we present the development as a four-stage ladder matching
+our Lean~4 formalizations:
+(1)~\CoDotPlain, plain WadlerFest \DOT with 14 coercions, 4 wrappers, and a 3-line linear
+natural-number termination proof;
+(2)~\CoDOT, adding guarded coinductive subtyping via lazy sealed views and a three-mode
+productivity guard, with termination in $\mathbb{N}^3$;
+(3)~native union types with intersection-over-union distributivity ($\cDistL$) and non-dependent
+recursive unfolding ($\cUnfoldFree$), where view duplication lifts termination to constructive
+polynomial ordinals below $\omega^\omega$; and
+(4)~\CoPDot, scaling the entire architecture to all 33 rules of full \pDOT (multi-step paths,
+nested literals, singleton aliases, and lookup safety).
+Every theorem in \CoDOT and \CoPDot is mechanized in Lean~4 using strictly Lean's constructive
+core (\texttt{propext} and \texttt{Quot.sound}), with zero \texttt{Classical.choice}, zero
+\texttt{sorry}, and proved-sound computable runners that kernel-check concrete reduction traces.
 \end{abstract}
 
 \maketitle
 
+\tableofcontents
+\clearpage
+
 \input{sections/intro}
 \input{sections/overview}
-\input{sections/core}
+\input{sections/codot}
+\input{sections/cycles}
+\input{sections/unions}
 \input{sections/paths}
 \input{sections/evaluation}
 \input{sections/related}
@@ -126,8 +129,6 @@ and proved-sound computable runners that kernel-check concrete reduction traces.
 
 \clearpage
 \appendix
-\input{sections/appendix_rules}
-\clearpage
 \input{sections/termination}
 
 \end{document}

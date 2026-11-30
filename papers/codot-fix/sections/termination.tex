@@ -1,36 +1,61 @@
 \section{Unconditional Constructive Termination of Coercion Evaluation}\label{app:termination}
 
-This appendix gives the full constructive proof of Theorem~\ref{thm:codot-wf}
-(\texttt{Step.wf} in \texttt{CoPDotFix/Eval.lean}): coercion evaluation
-$O \vdash e \step e'$ terminates unconditionally (without any typing assumption on $e$)
-via a lexicographic polynomial measure in $\omega^\omega \times \omega^\omega \times \omega$.
+This appendix gives the complete constructive termination proof for the full \CoPDot
+evaluator (\texttt{Step.wf} in \texttt{CoPDotFix/Eval.lean}): coercion evaluation
+$O \vdash e \step e'$ terminates unconditionally (with no typing assumption on $e$ and
+zero classical axioms) via a lexicographic polynomial measure in
+$\omega^\omega \times \omega^\omega \times \omega$.
 
-\subsection{Why Ordinary Size Measures Fail}\label{sec:termination:obstacles}
+\Cref{tab:term-ladder} summarizes how the termination measure grows across the four stages
+of this report — showing that polynomial ordinals enter only once view duplication
+(\textsc{St-DistLPair}) and multi-step field projections ($\formalkw{proj}$) are added.
 
-Three reduction rules in \cref{fig:codot-step} defeat naive AST-size measures:
+\begin{table}[t]
+\centering
+\caption{Progression of unconditional termination measures across the three Lean~4
+developments.}
+\label{tab:term-ladder}
+\scriptsize
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Stage / Artifact} & \textbf{New non-trivial step} & \textbf{Measure codomain} & \textbf{Lean proof} \\
+\midrule
+Stage~1 (\texttt{CoDot})         & None (linear weight drops)        & $\mathbb{N}$                               & \texttt{CoDot.Step.measure\_lt} (3 lines) \\
+Stage~2 (\texttt{CoDotFix})      & \textsc{St-Fix}, \textsc{St-UpSeal} & $\mathbb{N} \times \mathbb{N} \times \mathbb{N}$ & \texttt{CoDotFix.Step.wf} \\
+Stages~3--4 (\texttt{CoPDotFix}) & \textsc{St-DistLPair}, $\formalkw{proj}$ & $\omega^\omega \times \omega^\omega \times \omega$ & \texttt{CoPDotFix.Step.wf} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Why Ordinary Size Measures Fail in Stages~3--4}\label{sec:termination:obstacles}
+
+Three reduction rules in \cref{fig:codot-plain-step,fig:cycles-eval,fig:unions-eval}
+defeat naive AST-size measures:
 \begin{enumerate}[leftmargin=*]
   \item \emph{Extracting coercions from $\formalkw{typ}$ wrappers (\textsc{St-UpTyp},
   \textsc{St-DownTyp}, \textsc{St-BoxTyp}).}
-  The rule \textsc{St-DownTyp},
+  Rule \textsc{St-DownTyp},
   \[
     \eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}}
     \;\step\;
     \eDown{\eRet{w} \coapp c}{A}{\eRet{w'}},
   \]
-  moves the coercion $c$ from the witness view onto the subject $w$.
+  moves $c$ from the witness view onto the subject $w$.
   If $c$ contains eliminators or further $\formalkw{typ}$ coercions, applying $c$ to $w$
   can interact with wrappers inside $w$ that were previously dormant.
   \item \emph{View duplication in union distributivity (\textsc{St-DistLPair}).}
-  The rule
+  Rule
   \[
     \eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL
     \;\step\;
     \eDistL{\eRet{w} \coapp c_1}{\eRet{w} \coapp c_2}
   \]
   evaluates \emph{both} $c_1$ and $c_2$ on the same view $w$, literally duplicating $w$.
-  Any additive measure on $w$ doubles on this step.
+  Any additive natural-number measure on $w$ doubles on this step.
   \item \emph{Unfolding guarded fixed points (\textsc{St-Fix}).}
-  The rule
+  Rule
   \[
     \eRet{w} \coapp \cFix(\alpha.\, c)
     \;\step\;
@@ -42,9 +67,9 @@ Three reduction rules in \cref{fig:codot-step} defeat naive AST-size measures:
 The key structural separation between these three obstacles is that \emph{eliminators and
 $\formalkw{typ}$ wrappers are forbidden inside $\cFix$ bodies} (\cref{tab:codot-guards}).
 Because a $\cFix$ body can never introduce new eliminators, $\cDistL$, or $\formalkw{typ}$
-coercions, we can place all eliminator and distributivity work in the \emph{first}
-component of a lexicographic measure, all $\cFix$ unfoldings in the \emph{second}
-component, and remaining administrative steps in the \emph{third}.
+coercions, we place all eliminator and distributivity work in the \emph{first} component
+of a lexicographic measure, all $\cFix$ unfoldings (and guarded field projections) in the
+\emph{second} component, and remaining administrative steps in the \emph{third}.
 
 \subsection{Constructive Polynomial Ordinals Below \texorpdfstring{$\omega^\omega$}{omega to the omega}}\label{sec:termination:poly}
 
@@ -82,7 +107,7 @@ induction on $n$.
 For $n = 0$, every coefficient of $p$ is $0$, so no $q <_{\text{P}} p$ exists.
 For $n + 1$, we run well-founded induction on the leading coefficient $m = p_n \in \mathbb{N}$
 and, nested inside it, accessibility induction on the lower-degree prefix
-$r = p.\text{take}\,n$ (which is accessible by the outer induction hypothesis for $n$).
+$r = p.\text{take}\,n$ (accessible by the outer induction hypothesis for $n$).
 Given any $q <_{\text{P}} p$ witnessing disagreement at index $k$: since $\text{Bound}(n+1, p)$
 forces $k \le n$, either $k = n$ (so $q_n < m$, invoking the induction hypothesis on $m$)
 or $k < n$ (so $q_n = m$ and $q.\text{take}\,n <_{\text{P}} r$, invoking the inner
@@ -120,7 +145,6 @@ Because $\text{norm}$ collapses equal polynomials to equal lists, proving
 $\text{EPoly}(e') \equiv \text{EPoly}(e)$ and $\text{Poly}(e') <_{\text{P}} \text{Poly}(e)$
 (or equality on both and $\text{Pend}(e') < \text{Pend}(e)$) suffices to descend in
 $\text{LexEv}$.
-We now explain each component in turn.
 
 \subsubsection{Component 1: \texttt{EPoly} (Eliminators, \texttt{typ}, and \texttt{distL})}
 
@@ -193,8 +217,8 @@ Notice how the two hardest reduction cases now drop in $\text{EPoly}$ by pure al
   Let $s_1 = \text{elimShift}(c_1)$, $s_2 = \text{elimShift}(c_2)$, and
   $t = \text{typShift}(w)$.
   Before the step, $\cDistL$ has $\text{elimShift}(\cDistL) = 1$ and
-  $\text{EPoly}(\cDistL) = [2]$, so the left-hand side
-  $\eRet{(\cPair{c_1}{c_2} \coapp w)} \coapp \cDistL$ has measure
+  $\text{EPoly}(\cDistL) = [2]$, so the left-hand side of \textsc{St-DistLPair} has
+  measure
   \begin{align*}
     &\text{shift}(\max(s_1, s_2) + 1,\, \text{EPoly}(w))
      + \text{shift}(1 + t,\, \text{EPoly}(c_1) + \text{EPoly}(c_2)) \\
@@ -210,41 +234,26 @@ Notice how the two hardest reduction cases now drop in $\text{EPoly}$ by pure al
   $\text{shift}(\max(s_1, s_2) + 1, \text{EPoly}(w))$, monotonicity bounds the
   $\text{EPoly}(c_i)$ sum, and $[1] <_{\text{P}} \text{shift}(\dots, [2])$ yields a strict
   decrease in Component~1 (\texttt{lexEv\_distLPair}).
-  When \textsc{St-DistLInl} later finishes distributing the tag, it consumes the remaining
-  $[1]$ on $\eDistL{\dots}{\dots}$ and drops strictly in Component~1 as well.
   \item \emph{Peeling $\formalkw{typ}$ wrappers (\textsc{St-UpTyp}, \textsc{St-DownTyp},
   \textsc{St-BoxTyp}).}
-  In \textsc{St-DownTyp},
-  \[
-    \eDown{\eRet{w}}{A}{\eRet{(\cTyp{A}{c}{d} \coapp w')}}
-    \;\step\;
-    \eDown{\eRet{w} \coapp c}{A}{\eRet{w'}}.
-  \]
-  Because $\text{typShift}(\cTyp{A}{c}{d} \coapp w')$ equals
+  In \textsc{St-DownTyp}, $\text{typShift}(\cTyp{A}{c}{d} \coapp w')$ equals
   $\text{typShift}(w') + \text{elimShift}(c) + \text{elimShift}(d) + \text{typShift}(c) +
-  \text{typShift}(d)$, the pre-step shift on $\text{EPoly}(w)$ dominates
-  $\text{shift}(\text{ts}_?(w') + \text{elimShift}(c),\, \text{EPoly}(w))$
-  after the step, while the $[1]$ charges carried by $\cTyp{A}{c}{d} \coapp w'$ disappear
-  completely, producing a strict drop in Component~1 (\texttt{lexEv\_downTyp};
-  \texttt{lexEv\_upTyp} and \texttt{lexEv\_boxTyp} follow the same pattern).
+  \text{typShift}(d)$, so the pre-step shift on $\text{EPoly}(w)$ dominates the post-step
+  shift $\text{ts}_?(w') + \text{elimShift}(c)$, while the $[1]$ charges carried by
+  $\cTyp{A}{c}{d} \coapp w'$ vanish, giving a strict drop in Component~1
+  (\texttt{lexEv\_downTyp}).
   \item \emph{Pure witnesses (\texttt{PureEv}).}
   An evaluation state is \emph{pure} ($\text{PureEv}(e)$) if it contains no $\formalkw{typ}$,
   $\cDistL$, $\formalkw{boxDown}$, $\cSealed$, or $\cFix$.
   Inside $\eUp{e}{A}{e_k}$, $\eDown{e}{A}{e_k}$, and $\eBox{e}{A}{c}{e_k}$, a pure
   witness $e_k$ contributes $0$ to $\text{typShift}$ and $[]$ to $\text{EPoly}$ and
-  $\text{Poly}$.
-  Why? Because once $e_k$ is pure, it stays pure along every step (\texttt{PureEv\_step})
-  and strictly shrinks $\text{Pend}(e_k)$ (\texttt{Step.pend\_lt\_of\_pure}), so congruence
-  steps inside $e_k$ always descend cleanly in Component~3 without ever disturbing
-  Components~1 or~2.
-  This zeroing is also essential for \textsc{St-Fix}, whose $\formalkw{down}$ and
-  $\formalkw{boxDown}$ witnesses are required by \texttt{ProdSpine} to be pure.
+  $\text{Poly}$, because every pure step preserves purity (\texttt{PureEv\_step}) and
+  strictly shrinks $\text{Pend}(e_k)$ (\texttt{Step.pend\_lt\_of\_pure}).
 \end{itemize}
 
 \subsubsection{Component 2: \texttt{Poly} (Guarded Fixed Points and Field Projections)}
 
-Component~2 handles \textsc{St-Fix} (and, in \cref{sec:paths}, multi-step field
-projections).
+Component~2 handles \textsc{St-Fix} and multi-step field projections (\cref{sec:paths}).
 On coercions, $\text{PolyCo}$ ignores every sub-coercion suspended behind a view
 constructor or $\formalkw{boxDown}$ and charges $\omega = [0, 1]$ for each $\cFix$:
 \begin{align*}
@@ -259,71 +268,42 @@ $\formalkw{boxDown}$) equal to $[]$ when $\text{PureK0}(k)$ and $\text{PolyCo}(k
 otherwise.
 On evaluation states, $\text{Poly}(e \coapp c) = \text{Poly}(e) + \text{PolyCo}(c)$.
 
-Why does \textsc{St-Fix} strictly decrease $\text{nlex}$?
-Suppose $\eRet{w} \coapp \cFix(\alpha.\, c) \step \eRet{w} \coapp c[\cFix(\alpha.\, c)/\alpha]$
-with $\text{SpineSafe}(c) = \text{true}$.
-Three lemmas align:
+For \textsc{St-Fix}, three lemmas align:
 \begin{enumerate}[leftmargin=*]
-  \item \emph{Zero elimination work (\texttt{elimShift\_typShift\_EPoly\_of\_ProdPair}).}
-  Every coercion satisfying \texttt{ProdPair} (hence every \texttt{SpineSafe} coercion,
-  including $c[\cFix(\alpha.\, c)/\alpha]$ by \texttt{SpineSafe\_subst0}) has
-  $\text{elimShift} = 0$, $\text{typShift} = 0$, and $\text{EPoly} = []$.
-  Therefore Component~1 ($\text{EPoly}$) is \emph{identical} before and after unfolding.
-  \item \emph{Substitution invariance on spines (\texttt{PolyCo\_csubstCo\_ProdSpine}).}
-  In a \texttt{SpineSafe} coercion $c$, every occurrence of $\alpha$ sits inside a
-  constructor ($\formalkw{pair}$, $\formalkw{inl}$, $\formalkw{inr}$, $\formalkw{all}$), a
-  $\formalkw{boxDown}$, or a guarded $\formalkw{fld}$ whose $\text{PolyCo}$ does not
-  recurse into its argument.
-  Substituting $\cFix(\alpha.\, c)$ for $\alpha$ therefore leaves $\text{PolyCo}$
-  \emph{literally unchanged}:
-  \[
-    \text{PolyCo}(c[\cFix(\alpha.\, c)/\alpha]) \;=\; \text{PolyCo}(c).
-  \]
-  \item \emph{Strict drop by $\omega$.}
-  Unfolding removes the outer $\cFix$'s charge $[0, 1]$, so Component~2 drops from
-  $\text{Poly}(w) + [0, 1] + \text{PolyCo}(c)$ to $\text{Poly}(w) + \text{PolyCo}(c)$,
-  which is strictly smaller by~\eqref{eq:poly-omega}.
+  \item Every \texttt{ProdPair} (hence every \texttt{SpineSafe}) coercion has
+  $\text{elimShift} = 0$, $\text{typShift} = 0$, and $\text{EPoly} = []$, so Component~1
+  is identical before and after unfolding.
+  \item Every occurrence of $\alpha$ in a \texttt{SpineSafe} body sits inside a
+  constructor, $\formalkw{boxDown}$, or guarded $\formalkw{fld}$ whose $\text{PolyCo}$
+  does not recurse into its argument, so
+  $\text{PolyCo}(c[\cFix(\alpha.\, c)/\alpha]) = \text{PolyCo}(c)$.
+  \item Removing the outer $\cFix$ drops Component~2 from
+  $\text{Poly}(w) + [0, 1] + \text{PolyCo}(c)$ to $\text{Poly}(w) + \text{PolyCo}(c)$
+  by~\eqref{eq:poly-omega}.
 \end{enumerate}
-
-When we add multi-step field projection $\formalkw{proj}(e, a)$ in \cref{sec:paths}, the
-same $\text{Poly}$ component handles unwrapping a guarded field wrapper
-$\cFld{a}{c} \coapp w$ without adding a fourth lexicographic level:
-$\text{Poly}(\formalkw{proj}(e, a)) = \text{shift}_2(\text{Poly}(e))$ multiplies the
-inner polynomial by $\omega^2$.
-Because $\cFld{a}{c}$ with $\text{UnderPair}(c)$ contributes $[1]$ to $\text{Poly}(w)$,
-placing it under $\formalkw{proj}$ promotes $[1]$ to $[0, 0, 1] = \omega^2$.
-Unwrapping $\formalkw{proj}(\eRet{(\cFld{a}{c} \coapp w)}, a) \step
-\formalkw{proj}(\eRet{w}, a) \coapp c$ replaces $\omega^2$ with $\text{PolyCo}(c)$.
-Because every \texttt{UnderPair} coercion contains no field projections and adds only
-$[1]$ or $[0, 1]$ terms, we have $\text{Bound}(2, \text{PolyCo}(c))$
-(\texttt{PolyBound2\_of\_UnderPair}), hence $\text{PolyCo}(c) <_{\text{P}} [0, 0, 1]$
-by~\eqref{eq:poly-bound2}, giving a strict drop in Component~2 (\texttt{lexEv\_projFld}).
+For multi-step field projection $\formalkw{proj}(e, a)$, setting
+$\text{Poly}(\formalkw{proj}(e, a)) = \text{shift}_2(\text{Poly}(e))$ promotes $[1]$ on
+a guarded $\cFld{a}{c}$ to $[0, 0, 1] = \omega^2$; unwrapping replaces $\omega^2$ with
+$\text{PolyCo}(c)$, which satisfies $\text{Bound}(2, \text{PolyCo}(c))$ and thus drops
+strictly by~\eqref{eq:poly-bound2} (\texttt{lexEv\_projFld}).
 
 \subsubsection{Component 3: \texttt{Pend} (Administrative Steps)}
 
 Whenever a step leaves both $\text{EPoly}$ and $\text{Poly}$ unchanged, Component~3
-($\text{Pend}(e) \in \mathbb{N}$) counts remaining structural operations:
-$\text{Pend}(\cId) = \text{Pend}(\cUnfold) = \text{Pend}(\cUnfoldFree) =
-\text{Pend}(\cFold) = 1$; $\text{Pend}(c \coseq d) = \text{Pend}(c) + \text{Pend}(d) + 1$;
-wrapping constructors charge one unit more as active coercions than when stored inside a
-view ($\text{Wrap.stored}$), so \textsc{St-Wrap}, \textsc{St-BoxObj}, \textsc{St-Id},
-\textsc{St-Rec}, \textsc{St-Seq}, \textsc{St-DownObj}, and \textsc{St-Mu} all strictly
-decrease $\text{Pend}$ while preserving Components~1 and~2.
+($\text{Pend}(e) \in \mathbb{N}$) counts remaining structural operations just as in
+Stage~1 (\cref{sec:codot:eval}): wrapping constructors charge one unit more as active
+coercions than when stored inside a view, so \textsc{St-Wrap}, \textsc{St-BoxObj},
+\textsc{St-Id}, \textsc{St-Rec}, \textsc{St-Seq}, \textsc{St-DownObj}, and \textsc{St-Mu}
+all strictly decrease $\text{Pend}$ while preserving Components~1 and~2.
 
 \subsection{Measure Skeletons and Unconditional Well-Foundedness}\label{sec:termination:wf}
 
-Rule \textsc{St-Mu} substitutes the view's root $\text{root}(w)$ into the coercion body
-$c$ via $c[\text{root}(w)/z]$, guarded by $\text{okRoots}_{\neq z}(c)$.
-To show that \textsc{St-Mu} preserves $\text{EPoly}$ and $\text{Poly}$ and drops
-$\text{Pend}$ by $1$, all five auxiliary functions ($\text{elimShift}$, $\text{typShift}$,
-$\text{EPolyCo}$, $\text{PolyCo}$, and $\text{Pend}$) must be invariant under
-variable-for-variable path substitution on $\text{okRoots}$-safe coercions.
-In the Lean~4 development, rather than proving five separate substitution-invariance
-theorems, we erase labels and path payloads into a single \emph{measure skeleton}
-\texttt{CoMSkel} (storing only the constructor shape and the two boolean flags
-\texttt{UnderPair} and \texttt{PureK0}), define all five measures on \texttt{CoMSkel},
-and prove a single invariance theorem \texttt{Co.mskel\_psubst}.
-All five measure-substitution laws then reduce to one-line \texttt{congrArg} corollaries.
+Rule \textsc{St-Mu} substitutes $\text{root}(w)$ into $c$ via $c[\text{root}(w)/z]$ under
+$\text{okRoots}_{\neq z}(c)$.
+Rather than proving five separate substitution-invariance lemmas for $\text{elimShift}$,
+$\text{typShift}$, $\text{EPolyCo}$, $\text{PolyCo}$, and $\text{Pend}$, we erase labels
+and path payloads into a single \emph{measure skeleton} \texttt{CoMSkel}, define all five
+measures on \texttt{CoMSkel}, and prove one invariance theorem \texttt{Co.mskel\_psubst}.
 
 \begin{theorem}[Unconditional Constructive Termination, \texttt{Step.lex\_lt} and \texttt{Step.wf}]\label{thm:step-wf}
 For every store oracle $O$ and every pair of evaluation states $e, e'$ (typed or untyped):
@@ -343,7 +323,3 @@ for \textsc{St-DistL*}, \textsc{St-UpTyp}/\textsc{St-DownTyp}/\textsc{St-BoxTyp}
 Part~(2) follows immediately from Part~(1), Lemma~\ref{lem:poly-wf}, and standard
 well-foundedness of inverse images and lexicographic products.
 \end{proof}
-
-Because \cref{thm:step-wf} requires no typing hypothesis, coercion evaluation terminates on
-arbitrary (even ill-typed) states, decoupling termination entirely from the store typing
-and canonical-forms proofs of \cref{sec:core:eval}.
