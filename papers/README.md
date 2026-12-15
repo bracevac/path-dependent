@@ -2,10 +2,10 @@
 
 Write-ups, tutorials, and slides explaining the calculi and proofs in [`lean/`](../lean/README.md).
 
-- **[`codot-report/`](codot-report/)** — *Technical Report on `CoDot`, `CoDOT-Fix`, and `CoPDot-Fix`* (coercion-first, inline-rule presentation with worked traces and constructive termination).
+- **[`codot-report/`](codot-report/)** — *Direct Syntactic Coercion Calculi for DOT and pDOT* (25-page multi-colored TAPL-style technical report covering the unified snoc-list `CoDot` and `CoPDot` calculi, local cut-elimination, constructive $\mathbb{N}^3$ and $<\omega^\omega$ termination, worked traces, and Lean 4 mechanization).
   → Code: [`lean/Coercions/Direct/`](../lean/Coercions/Direct/README.md) · Build: `make -C papers/codot-report`
-- **[`codot-fix/`](codot-fix/)** — *Direct coercion evaluation for DOT and pDOT* (original conference-style `acmart` paper draft covering `CoDotFix` and `CoPDotFix`).
-  → Code: [`lean/Coercions/Direct/`](../lean/Coercions/Direct/README.md) · Build: `make -C papers/codot-fix`
+- **[`codot-fix/`](codot-fix/)** — *Direct coercion evaluation for DOT and pDOT* (conference-style `acmart` paper draft covering the earlier view-based `CoDotFix` and `CoPDotFix` prototypes).
+  → Code: [`lean/Coercions/Direct/Archive/`](../lean/Coercions/Direct/Archive/README.md) · Build: `make -C papers/codot-fix`
 - **[`fcdot/`](fcdot/)** — *Tutorial on DOT-MNF → FCdot*: compiling DOT into an explicit-evidence System FC-style calculus, aimed at readers who know System F but not DOT.
   → Code: [`lean/Coercions/FC/`](../lean/Coercions/FC/README.md) · Build: `make -C papers/fcdot`
 - **[`fcdot-captures/`](fcdot-captures/)** — *Tutorial on capture checking in FCdot*: capturing types, scopes/levels, and Capless(K) capability classifiers.

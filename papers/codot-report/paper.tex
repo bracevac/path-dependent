@@ -11,17 +11,21 @@
 \usepackage{stmaryrd}
 \usepackage{bcprules}
 \usepackage{commands}
-\usepackage[font=small,labelfont=bf,skip=4pt,hypcap=false]{caption}
-\usepackage{listings}
+\usepackage[font=small,labelfont=bf,skip=5pt]{caption}
 \usepackage{enumitem}
-\setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=3pt plus 1pt minus 1pt, parsep=0pt}
+\setlist[itemize,enumerate]{topsep=4pt plus 1pt minus 1pt, itemsep=2.5pt plus 1pt minus 1pt, parsep=0pt}
 \usepackage{booktabs}
 \usepackage{tabularx}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{placeins}
 \usepackage[numbers,sort&compress]{natbib}
-\usepackage[colorlinks=true,linkcolor=kwcolor,citecolor=kwcolor,urlcolor=kwcolor]{hyperref}
+\usepackage{aliascnt}
+\usepackage[colorlinks=true,linkcolor=linkcolor,citecolor=linkcolor,urlcolor=linkcolor]{hyperref}
 \usepackage{cleveref}
+
+%% Top-align float-only pages so reference figures sit cleanly at the top
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
 
 \AtBeginDocument{
 \crefname{section}{\S}{\S\S}
@@ -34,57 +38,40 @@
 \crefformat{subsection}{#2\S\,#1#3}
 \crefname{figure}{Figure}{Figures}
 \Crefname{figure}{Figure}{Figures}
+\crefname{theorem}{Theorem}{Theorems}
+\Crefname{theorem}{Theorem}{Theorems}
+\crefname{lemma}{Lemma}{Lemmas}
+\Crefname{lemma}{Lemma}{Lemmas}
+\crefname{corollary}{Corollary}{Corollaries}
+\Crefname{corollary}{Corollary}{Corollaries}
+\crefname{example}{Example}{Examples}
+\Crefname{example}{Example}{Examples}
 }
 
 \newtheorem{theorem}{Theorem}[section]
-\newtheorem{lemma}[theorem]{Lemma}
-\newtheorem{proposition}[theorem]{Proposition}
-\newtheorem{corollary}[theorem]{Corollary}
+\newaliascnt{lemma}{theorem}
+\newtheorem{lemma}[lemma]{Lemma}
+\aliascntresetthe{lemma}
+\newaliascnt{proposition}{theorem}
+\newtheorem{proposition}[proposition]{Proposition}
+\aliascntresetthe{proposition}
+\newaliascnt{corollary}{theorem}
+\newtheorem{corollary}[corollary]{Corollary}
+\aliascntresetthe{corollary}
 \theoremstyle{definition}
-\newtheorem{definition}[theorem]{Definition}
-\newtheorem{example}[theorem]{Example}
+\newaliascnt{definition}{theorem}
+\newtheorem{definition}[definition]{Definition}
+\aliascntresetthe{definition}
+\newaliascnt{example}{theorem}
+\newtheorem{example}[example]{Example}
+\aliascntresetthe{example}
 \theoremstyle{remark}
-\newtheorem{remark}[theorem]{Remark}
+\newaliascnt{remark}{theorem}
+\newtheorem{remark}[remark]{Remark}
+\aliascntresetthe{remark}
 
-\lstdefinelanguage{dotty}{
-  basicstyle=\footnotesize\ttfamily,
-  keywords={val, var, if, then, else, def, match, case, new, type, trait,
-    package, object, class, extends, sealed, override, private, protected,
-    this, final, abstract, opaque, transparent, inline, Any, Nothing},
-  keywordstyle=\bfseries\color{magenta!75!black},
-  sensitive=true,
-  comment=[l]{//},
-  morecomment=[s]{/*}{*/},
-  commentstyle=\color{green!40!black},
-  stringstyle=\color{green!60!black},
-  morestring=[b]',
-  morestring=[b]",
-  columns=fullflexible,
-}
-\lstset{
-  language=dotty,
-  aboveskip=3pt,
-  belowskip=3pt,
-  xleftmargin=2pt,
-}
-
-\lstnewenvironment{code}[1][]
-  {\lstset{language=dotty,
-    basicstyle=\footnotesize\ttfamily,
-    backgroundcolor=\color{gray!4},
-    frame=trbL, framerule=0.0pt, rulecolor=\color{blue!20!gray!40},
-    rulesep=1.5pt, rulesepcolor=\color{blue!20!gray!40},
-    framesep=0pt,
-    framexleftmargin=5pt, framexrightmargin=1pt,
-    framextopmargin=3pt, framexbottommargin=3pt,
-    xleftmargin=6pt,
-    columns=flexible, keepspaces=true, showstringspaces=false,
-    extendedchars=true, breaklines=false,
-    aboveskip=4pt, belowskip=4pt, #1}}
-  {}
-
-\title{\bfseries Direct Coercion Calculi for DOT and pDOT\\[3pt]
-\large Essentials of \CoDotPlain, \CoDOT, and \CoPDot}
+\title{\bfseries Direct Syntactic Coercion Calculi for DOT and pDOT\\[3pt]
+\large Explicit Subtyping Proofs, Local Cut-Elimination, and Type Soundness}
 \author{Oliver Bra\v{c}evac\\[-2pt]{\small EPFL, Lausanne, Switzerland \quad \texttt{oliver.bracevac@epfl.ch}}}
 \date{}
 
@@ -93,36 +80,39 @@
 \maketitle
 
 \begin{abstract}
-A concise technical overview of our Lean~4 coercion calculi for \DOT and full \pDOT,
-mechanized in \texttt{lean/Coercions/Direct/} (23,904~LOC, zero \texttt{sorry}, zero
-\texttt{Classical.choice} in \CoDOT/\CoPDot).
-Instead of tight/invertible subtyping or proxy-allocating cast reduction, coercions
-($t \coapp c$) act as purely static subtyping witnesses that erase before execution:
-operational semantics runs directly on standard bare-store \DOT/\pDOT terms.
-To prove type safety without transitivity elimination or inert contexts, a standalone,
-store-preserving evaluator normalizes coercions into immutable \emph{views} whose
-canonical forms are read off directly.
-Section~\ref{sec:system} presents the entire formal system in six consecutive color-coded
-reference figures: syntax, typing, and one unified operational semantics
-(Figures~1--4), followed by the soundness proof machinery—pure coercion evaluation and
-view/eval-state typing (Figures~5--6).
-Sections~\ref{sec:layers}--\ref{sec:summary} summarize the proof ideas, trade-offs, and
-mechanized status, with termination proofs, guard tables, worked traces, and artifact
-details in Appendices~\ref{app:termination}--\ref{app:artifact}.
+We present a direct syntactic coercion architecture for Dependent Object Types (\DOT) and its
+full-path generalization \pDOT, structured around a pure core calculus (\CoDotSimp) and three
+modular extensions: binary unions with intersection-over-union distributivity, guarded coinductive
+subtyping ($\cFix{\cdot}$), and arbitrary-length paths with singleton types (\CoPDotSimp).
+Instead of stratifying typing into layered general, tight, invertible, and precise judgments
+alongside tight subtyping, we represent subtyping derivations explicitly as first-class syntactic
+coercions~$c$ attached to terms and treat coercion reduction $c \cstep c'$ as local
+cut-elimination on subtyping proofs.
+Under a System-$F_C$-style small-step operational semantics, coercion normalization, cast
+composition, and wrapper pushing proceed through \emph{silent} steps that leave erased terms
+unchanged and terminate constructively, while \emph{real} computational steps simulate unmodified
+bare \DOT and \pDOT one-to-one.
+Unconditional termination of $c \cstep c'$ is proved constructively on $\mathbb{N}^3$ for \CoDotSimp
+and on polynomial ordinals below $\omega^\omega$ for \CoPDotSimp, yielding direct type safety
+(including \PathSafe{} and extended-reduction progress) for unmodified bare \DOT and \pDOT with
+zero runtime coercion overhead.
+Both the full store-based \CoPDotSimp calculus and a standalone store-free \CoDotSimp core,
+together with their source-language elaborations (Appendix~\ref{app:elab}), are constructively
+mechanized in Lean~4.
 \end{abstract}
 
 \input{sections/intro}
-\input{sections/system}
-\input{sections/layers}
-\input{sections/summary}
+\input{sections/codot}
+\input{sections/extensions}
+\input{sections/mech}
 
 \bibliographystyle{plainnat}
-{\small\setlength{\bibsep}{2pt plus 1pt}\bibliography{references}}
+{\footnotesize\setlength{\bibsep}{2pt plus 0.5pt}\bibliography{references}}
 
 \clearpage
 \appendix
-\input{sections/termination}
-\input{sections/appendix_details}
-\input{sections/appendix_artifact}
+\input{sections/app_elab}
+\input{sections/app_norm}
+\input{sections/app_traces}
 
 \end{document}

@@ -2,23 +2,121 @@
 \ProvidesPackage{commands}
 
 \RequirePackage{mathpartir}
-\RequirePackage{mdframed}
 \RequirePackage{xspace}
 \RequirePackage{xcolor}
 
-\definecolor{newrule}{RGB}{240, 243, 250}
-\definecolor{niceblue}{RGB}{30, 120, 255}
-\definecolor{kwcolor}{RGB}{24, 72, 138}
-\definecolor{rulecolor}{gray}{0.40}
-\definecolor{judgbg}{RGB}{244, 246, 251}
-\newcommand{\new}[1]{\colorbox{newrule}{$\displaystyle#1$}}
-\newcommand{\tnew}[1]{\colorbox{newrule}{#1}}
+%% Base typography & restrained POPL/TAPL UI palette
+%% Core CoDot is strictly monochrome (black text + dark charcoal keywords);
+%% links use a quiet slate-navy so hyperlinks never look like layer syntax colors.
+\definecolor{kwcolor}{RGB}{45, 55, 72}
+\definecolor{linkcolor}{RGB}{24, 72, 138}
+\definecolor{rulecolor}{gray}{0.48}
+\definecolor{judgbg}{RGB}{246, 247, 250}
+\definecolor{judgline}{gray}{0.66}
+\definecolor{figbd}{gray}{0.76}
 
-\newcommand{\eyebrowsize}{\fontsize{7}{8}\selectfont}
+%% High-contrast layer text colors + crisp left-bar accents + ultra-soft 4-5% tints
+%%   Unshaded (pure black/charcoal) = Pure Core CoDot
+%%   Violet                         = Binary unions & distributivity (distL)
+%%   Bronze                         = Guarded coinductive subtyping (fix)
+%%   Deep teal                      = Full pDOT paths, singletons, stat/run
+\definecolor{unitxt}{RGB}{92, 52, 168}
+\definecolor{unibd}{RGB}{126, 92, 202}
+\definecolor{unibg}{RGB}{246, 244, 253}
+
+\definecolor{fixtxt}{RGB}{156, 88, 12}
+\definecolor{fixbd}{RGB}{204, 142, 32}
+\definecolor{fixbg}{RGB}{254, 249, 237}
+
+\definecolor{pthtxt}{RGB}{14, 114, 100}
+\definecolor{pthbd}{RGB}{28, 146, 130}
+\definecolor{pthbg}{RGB}{239, 249, 247}
+
+%% Color-inheriting keywords and operators (zero \colorbox token confetti!)
+\newcommand{\kwcurrentcolor}{kwcolor}
+\newcommand{\formalttsize}{%
+  \fontsize{\dimexpr\f@size pt*93/100\relax}{\f@baselineskip}\selectfont}
+\DeclareTextFontCommand{\formalkw}{\upshape\mdseries\sffamily\color{\kwcurrentcolor}}
+\DeclareTextFontCommand{\formalid}{\upshape\mdseries\ttfamily\formalttsize}
+\newcommand{\coapp}{\mathbin{\textcolor{\kwcurrentcolor}{\triangleright}}}
+
+%% Clean colored-text inline syntax deltas (never \colorbox; robust for captions)
+\DeclareRobustCommand{\cUni}[1]{{\color{unitxt}\renewcommand{\kwcurrentcolor}{unitxt}#1}}
+\DeclareRobustCommand{\cFixT}[1]{{\color{fixtxt}\renewcommand{\kwcurrentcolor}{fixtxt}#1}}
+\DeclareRobustCommand{\cPth}[1]{{\color{pthtxt}\renewcommand{\kwcurrentcolor}{pthtxt}#1}}
+
+%% Uniform left-bar soft rule panels for whole added rules in mathpar
+%% Preserves exact baseline alignment with unshaded rules; 1.6pt bar, 3pt hpad, 2pt vpad
+\newbox\extrule@box
+\newdimen\extrule@ht
+\newdimen\extrule@dp
+\newcommand{\extRule}[3]{%
+  \setbox\extrule@box=\hbox{\renewcommand{\kwcurrentcolor}{kwcolor}#3}%
+  \extrule@ht=\ht\extrule@box \advance\extrule@ht 2pt
+  \extrule@dp=\dp\extrule@box \advance\extrule@dp 2pt
+  \leavevmode\hbox{%
+    \textcolor{#2}{\vrule width 1.6pt height \extrule@ht depth \extrule@dp}%
+    {\setlength{\fboxsep}{0pt}%
+     \lower\extrule@dp\hbox{\colorbox{#1}{%
+       \vrule width 0pt height \dimexpr\extrule@ht+\extrule@dp\relax depth 0pt
+       \kern 3pt\raise\extrule@dp\box\extrule@box\kern 3pt}}}%
+  }%
+}
+\newcommand{\uniRule}[1]{\extRule{unibg}{unibd}{#1}}
+\newcommand{\fixRule}[1]{\extRule{fixbg}{fixbd}{#1}}
+\newcommand{\pthRule}[1]{\extRule{pthbg}{pthbd}{#1}}
+
+%% Crisp 10pt x 6.5pt miniature left-bar pills for legends & section badges
+\DeclareRobustCommand{\coreswatch}{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.45pt}%
+  \raisebox{0.1pt}{\fcolorbox{gray!55}{white}{\rule{0pt}{6.0pt}\rule{9.5pt}{0pt}}}}}
+\DeclareRobustCommand{\swatch}[2]{{\setlength{\fboxsep}{0pt}%
+  \raisebox{0.1pt}{\textcolor{#2}{\vrule width 1.8pt height 6.5pt depth 0pt}%
+  \colorbox{#1}{\rule{0pt}{6.5pt}\rule{8.4pt}{0pt}}}}}
+\DeclareRobustCommand{\layerbadge}[4]{{\setlength{\fboxsep}{0pt}%
+  \raisebox{-0.5pt}{\textcolor{#2}{\vrule width 1.8pt height 7.5pt depth 2.0pt}%
+  \colorbox{#1}{\rule[-2.0pt]{0pt}{9.5pt}\kern 3.2pt{\scriptsize\sffamily\bfseries\color{#3}\renewcommand{\kwcurrentcolor}{#3}#4}\kern 3.4pt}}}}
+
+\newcommand{\layerlegend}{%
+  {\footnotesize\sffamily
+    \coreswatch\;Core \CoDotSimp\hspace{1.2em}%
+    \swatch{unibg}{unibd}\;\cUni{+ Unions \& $\cDistL$}\;(\S\ref{sec:ext:unions})\hspace{1.2em}%
+    \swatch{fixbg}{fixbd}\;\cFixT{+ Guarded $\cFix{\cdot}$}\;(\S\ref{sec:ext:fix})\hspace{1.2em}%
+    \swatch{pthbg}{pthbd}\;\cPth{+ \pDOT Paths \& Singletons}\;(\S\ref{sec:ext:cpdot})}}
+
+\newcommand{\layerlegendpdot}{%
+  {\footnotesize\sffamily
+    \coreswatch\;Shared Core \CoDotSimp\hspace{1.4em}%
+    \swatch{pthbg}{pthbd}\;\cPth{+ \pDOT Extension}\;(\S\ref{sec:ext:cpdot})\hspace{1.4em}%
+    {\color{rulecolor}(Unions \& $\cFix{\cdot}$ add no rules)}}}
+
+%% Clean eyebrow rule labels with tight gap (both mathpartir and bcprules)
+\newcommand{\eyebrowsize}{\fontsize{6.4}{7.4}\selectfont}
+\newcommand{\dagmark}{\raisebox{0.42ex}{\fontsize{5}{5}\selectfont\textdagger}}
+\renewcommand{\TirNameStyle}[1]{{\eyebrowsize\textcolor{rulecolor}{\textsc{#1}}}}
+\renewcommand{\lefttir@name}[1]{\hbox{\LeftTirNameStyle{#1}}}
+\renewcommand{\righttir@name}[1]{\hbox{\RightTirNameStyle{#1}}}
+\let\TirName\lefttir@name
+\let\LeftTirName\lefttir@name
+\let\DefTirName\lefttir@name
+\let\LabTirName\lefttir@name
+\let\RightTirName\righttir@name
+\renewcommand{\mpr@inferrule@}[3][]{%
+  \everymath={\displaystyle}%
+  \def\@test{#2}\ifx\empty\@test
+    \setbox0 \hbox{$\vcenter{\mpr@hovbox{B}{#3}}$}%
+  \else
+  \def\@test{#3}\ifx\empty\@test
+    \setbox0 \hbox{$\vcenter{\mpr@hovbox{T}{#2}}$}%
+  \else
+    \setbox0 \mpr@fraction{\mpr@hovbox{T}{#2}}{\mpr@hovbox{B}{#3}}%
+  \fi\fi
+  \def\@test{#1}\ifx\@test\empty \box0
+  \else \vbox{\hbox{\DefTirName{#1}}\nointerlineskip\kern 1.2pt\box0}\fi
+  \egroup}
 \newcommand{\eyebrowrule}[2]{%
   \setbox\rulebox\hbox{$\displaystyle #2$}%
   \setbox\@labelbox\hbox{\eyebrowsize\textcolor{rulecolor}{#1}}%
-  \vbox{\hbox{\box\@labelbox}\kern 1.4pt\hbox{\box\rulebox}}}
+  \vbox{\hbox{\box\@labelbox}\nointerlineskip\kern 1.2pt\hbox{\box\rulebox}}}
 \renewcommand{\layoutrule}[2]{\leavevmode\eyebrowrule{#1}{#2}}
 \renewcommand{\layoutrulenolabel}[1]{\leavevmode\hbox{$\displaystyle #1$}}
 \renewcommand{\inflabel}[1]{#1}
@@ -26,58 +124,84 @@
   \setbox\z@\hbox{$\begin{array}{@{}c@{}}#1\end{array}$}%
   \setbox\tw@\hbox{$\begin{array}{@{}c@{}}#2\end{array}$}%
   \dimen@\wd\z@ \ifdim\wd\tw@>\dimen@ \dimen@\wd\tw@ \fi
-  \vbox{\hbox to\dimen@{\hfil\box\z@\hfil}\kern2.2pt\hrule height.45pt\kern2.4pt
+  \vbox{\hbox to\dimen@{\hfil\box\z@\hfil}\kern2.0pt\hrule height.45pt\kern2.2pt
         \hbox to\dimen@{\hfil\box\tw@\hfil}}}
 \renewcommand{\typesetrule}[2]{\setrulebody{\ruleframe{#1}{#2}}}
-\mprset{andskip=1.8em plus 0.6fil minus 0.4em}
-\renewcommand{\MathparLineskip}{\lineskiplimit=1.0em\lineskip=1.2em plus 0.25em}
+\mprset{andskip=1.35em plus 0.5fil minus 0.3em}
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.85em\lineskip=1.05em plus 0.2em}
 
 \newcommand{\rulefigsetup}{%
-  \renewcommand{\andalso}{\hspace{1.2em}}%
-  \renewcommand{\arraystretch}{1.22}%
-  \setlength{\abovedisplayskip}{0.75em plus 0.15em minus 0.1em}%
-  \setlength{\belowdisplayskip}{0.75em plus 0.15em minus 0.1em}%
+  \renewcommand{\andalso}{\hspace{1.05em}}%
+  \renewcommand{\arraystretch}{1.18}%
+  \setlength{\abovedisplayskip}{0.50em plus 0.12em minus 0.08em}%
+  \setlength{\belowdisplayskip}{0.50em plus 0.12em minus 0.08em}%
 }
 
-\newcommand{\inlinerulesetup}{%
-  \rulefigsetup
-  \setlength{\abovedisplayskip}{0.8em plus 0.15em minus 0.1em}%
-  \setlength{\belowdisplayskip}{0.8em plus 0.15em minus 0.1em}%
-}
-
-\definecolor{judgline}{gray}{0.55}
-\newcommand{\stepname}[1]{\textcolor{rulecolor}{\textsc{(#1)}}}
 \newcommand{\judgtitle}[1]{{\sffamily\bfseries #1}}
 \newcommand{\judgbox}[1]{{%
   \setlength{\fboxrule}{0.35pt}%
   \fcolorbox{judgline}{judgbg}{\color{black}$\mathstrut#1$}}}
 \newcommand{\judgheader}[3][]{%
-  \par\addvspace{0.75em}%
+  \par\addvspace{0.55em}%
   \noindent\judgtitle{#2}%
-  \if\relax\detokenize{#1}\relax\else\quad #1\fi
-  \hfill{\setlength{\fboxsep}{2.5pt}\judgbox{#3}}\par
-  \nobreak\addvspace{0.4em}%
+  \if\relax\detokenize{#1}\relax\else\quad{\footnotesize #1}\fi
+  \hfill{\setlength{\fboxsep}{2.4pt}\judgbox{#3}}\par
+  \nobreak\addvspace{0.35em}%
 }
 
-\newcommand{\rwpar}[1]{\par\addvspace{0.3\baselineskip}%
-  \noindent{\sffamily\bfseries #1.}\enspace\ignorespaces}
+%% Clean bordered figure environment with optional legend bar
+\newenvironment{deffig}[3][]{%
+  \gdef\deffig@cap{#2}\gdef\deffig@lbl{#3}%
+  \begin{figure}[tbp]%
+  \rulefigsetup
+  \noindent\textcolor{figbd}{\rule{\linewidth}{0.6pt}}\par\vspace{4pt}%
+  \if\relax\detokenize{#1}\relax\else
+    \noindent\hfill #1\hfill\null\par\vspace{3pt}%
+  \fi
+}{%
+  \par\vspace{3pt}\noindent\textcolor{figbd}{\rule{\linewidth}{0.6pt}}\par\vspace{3pt}%
+  \caption{\deffig@cap}\label{\deffig@lbl}%
+  \end{figure}%
+}
 
+%% Unbreakable TAPL-style side-by-side pedagogical contrast block
+%% Keeps heading + setup prose + two-column comparison intact on ONE page
+\newenvironment{taplcontrast}[4]{%
+  \par\addvspace{0.70\baselineskip}%
+  \noindent\begin{minipage}{\linewidth}%
+  \noindent\textcolor{figbd}{\rule{\linewidth}{0.65pt}}\par\vspace{4.5pt}%
+  \noindent{\sffamily\bfseries\small #1.}\enspace{\small #2}\par\vspace{5pt}%
+  \noindent\begin{tabular}{@{}p{0.474\linewidth}@{\hspace{0.024\linewidth}\textcolor{figbd}{\vrule width 0.5pt}\hspace{0.024\linewidth}}p{0.474\linewidth}@{}}%
+  \multicolumn{1}{@{}l}{\sffamily\bfseries\footnotesize\color{kwcolor} #3} &
+  \multicolumn{1}{l@{}}{\sffamily\bfseries\footnotesize\color{kwcolor} #4} \\[2pt]
+  \hline\\[-7pt]
+}{%
+  \end{tabular}\par\vspace{4.5pt}%
+  \noindent\textcolor{figbd}{\rule{\linewidth}{0.65pt}}%
+  \end{minipage}%
+  \par\addvspace{0.70\baselineskip}%
+}
+
+%% Calculi names
 \newcommand{\DOT}{\textsf{DOT}\xspace}
 \newcommand{\pDOT}{\textsf{pDOT}\xspace}
-\newcommand{\gDOT}{\textsf{gDOT}\xspace}
-\newcommand{\SystemFC}{\textsf{System F}\ensuremath{_\textsf{C}}\xspace}
-\newcommand{\CoDotPlain}{\textsf{CoDot}\xspace}
-\newcommand{\CoDOT}{\textsf{CoDOT-Fix}\xspace}
-\newcommand{\CoPDot}{\textsf{CoPDot-Fix}\xspace}
+\newcommand{\CoDotSimp}{\textsf{CoDot}\xspace}
+\newcommand{\CoPDotSimp}{\textsf{CoPDot}\xspace}
+\newcommand{\CoPDotFix}{\textsf{CoPDot-Fix}\xspace}
+\newcommand{\DotMNF}{\textsf{DotMNF}\xspace}
+\newcommand{\SubFix}{\textsf{SubFix}\xspace}
 
-\newcommand{\formalttsize}{%
-  \fontsize{\dimexpr\f@size pt*94/100\relax}{\f@baselineskip}\selectfont}
-\DeclareTextFontCommand{\formalkw}{\upshape\mdseries\sffamily\color{kwcolor}}
-\DeclareTextFontCommand{\formalid}{\upshape\mdseries\ttfamily\formalttsize}
-
+%% Core mathematical notation
 \newcommand{\sub}{\mathrel{<:}}
-\newcommand{\coapp}{\mathbin{\textcolor{kwcolor}{\triangleright}}}
-\newcommand{\coseq}{\mathbin{;}}
+\newcommand{\cstep}{\longmapsto}
+\newcommand{\csteps}{\longmapsto^{*}}
+\newcommand{\tstep}{\longrightarrow}
+\newcommand{\tsteps}{\longrightarrow^{*}}
+\newcommand{\lstep}{\rightsquigarrow}
+\newcommand{\lsteps}{\rightsquigarrow^{*}}
+\newcommand{\erase}[1]{\lfloor #1 \rfloor}
+
+%% Types and terms
 \newcommand{\tTop}{\top}
 \newcommand{\tBot}{\bot}
 \newcommand{\tAnd}{\mathbin{\wedge}}
@@ -89,83 +213,53 @@
 \newcommand{\tMu}[2]{\mu(#1.\, #2)}
 \newcommand{\vNew}[3]{\nu(#1 : #2)\, #3}
 \newcommand{\vLam}[3]{\lambda(#1 : #2)\, #3}
+\newcommand{\tLet}[3]{\formalkw{let}\,#1 = #2\;\formalkw{in}\;#3}
+
+%% Coercions and elements
 \newcommand{\cId}{\formalkw{id}}
 \newcommand{\cTop}{\formalkw{top}}
 \newcommand{\cBot}{\formalkw{bot}}
 \newcommand{\cUnfold}{\formalkw{unfold}}
 \newcommand{\cUnfoldFree}{\formalkw{unfoldFree}}
 \newcommand{\cFold}{\formalkw{fold}}
-\newcommand{\cAndL}[1]{\formalkw{andL}(#1)}
-\newcommand{\cAndR}[1]{\formalkw{andR}(#1)}
+\newcommand{\cAndL}{\formalkw{andL}}
+\newcommand{\cAndR}{\formalkw{andR}}
 \newcommand{\cPair}[2]{\formalkw{pair}(#1,#2)}
-\newcommand{\cInl}[1]{\formalkw{inl}(#1)}
-\newcommand{\cInr}[1]{\formalkw{inr}(#1)}
+\newcommand{\cInl}{\formalkw{inl}}
+\newcommand{\cInr}{\formalkw{inr}}
 \newcommand{\cCase}[2]{\formalkw{case}(#1,#2)}
 \newcommand{\cDistL}{\formalkw{distL}}
-\newcommand{\cUp}[2]{\formalkw{up}\,#1.#2}
-\newcommand{\cDown}[2]{\formalkw{down}\,#1.#2}
-\newcommand{\cBoxDown}[3]{\formalkw{boxDown}\,#1.#2\,#3}
+\newcommand{\cBoth}[2]{\formalkw{both}(#1,#2)}
+\newcommand{\cDistBoth}[2]{\formalkw{distBoth}(#1,#2)}
 \newcommand{\cFld}[2]{\formalkw{fld}\,#1\,#2}
+\newcommand{\cPrj}[1]{\formalkw{prj}\,#1}
+\newcommand{\cFldI}[3]{\formalkw{fldI}\,#1.#2\,#3}
+\newcommand{\cSngl}[2]{\formalkw{sngl}(#1,#2)}
+\newcommand{\cSelS}[2]{\formalkw{selS}\,#1\,#2}
 \newcommand{\cTyp}[3]{\formalkw{typ}\,#1\,#2\,#3}
 \newcommand{\cAll}[2]{\formalkw{all}(#1,#2)}
-\newcommand{\cBoth}[2]{\formalkw{both}(#1,#2)}
-\newcommand{\cUpK}[3]{\formalkw{up}\,#1.#2\,#3}
-\newcommand{\cDownK}[3]{\formalkw{down}\,#1.#2\,#3}
-\newcommand{\cBoxDownK}[4]{\formalkw{boxDown}\,#1.#2\,#3\,#4}
-\newcommand{\eRet}[1]{\formalkw{ret}\,#1}
-\newcommand{\eDistL}[2]{\formalkw{distL}(#1,#2)}
-\newcommand{\eUp}[3]{\formalkw{up}(#1,#2,#3)}
-\newcommand{\eDown}[3]{\formalkw{down}(#1,#2,#3)}
-\newcommand{\eBox}[4]{\formalkw{box}(#1,#2,#3,#4)}
+\newcommand{\cMu}[1]{\formalkw{mu}(#1)}
+\newcommand{\cUp}[2]{\formalkw{up}\,#1\,#2}
+\newcommand{\cDn}[3]{\formalkw{dn}\,#1\,#2\,#3}
+\newcommand{\cIn}[2]{\formalkw{in}\,#1\,#2}
+\newcommand{\cOut}[1]{\formalkw{out}\,#1}
+\newcommand{\cConv}[1]{\formalkw{conv}\,#1}
+\newcommand{\cFix}[1]{\formalkw{fix}(#1)}
+\newcommand{\cVar}[1]{\alpha_{#1}}
+
+%% Judgments and predicates
+\newcommand{\Base}{\mathsf{Base}}
+\newcommand{\NF}{\mathsf{NF}}
+\newcommand{\PureK}{\mathsf{PureK}}
+\newcommand{\ProdSpine}{\mathsf{ProdSpine}}
+\newcommand{\ProdPair}{\mathsf{ProdPair}}
+\newcommand{\ProdValid}{\mathsf{ProdValid}}
+\newcommand{\AliasStep}{\mathrel{\rightsquigarrow^{\mathrm{a}}}}
+\newcommand{\AliasStar}{\mathrel{\rightsquigarrow^{\mathrm{a}*}}}
+\newcommand{\AliasEq}{\equiv^{\mathrm{a}}}
+\newcommand{\TyEq}{\equiv^{\mathrm{t}}}
+\newcommand{\PathSafe}{\ensuremath{\mathsf{PathSafe}}\xspace}
+\newcommand{\FieldOk}{\ensuremath{\mathsf{FieldOk}}}
+\newcommand{\Live}{\ensuremath{\mathsf{Live}}}
 \newcommand{\bare}{\textsf{b}}
 \newcommand{\coerced}{\textsf{c}}
-\newcommand{\Res}{\mathrel{\rightsquigarrow}}
-\newcommand{\ResStar}{\mathrel{\rightsquigarrow^*}}
-\newcommand{\cFix}{\formalkw{fix}}
-\newcommand{\cMu}{\formalkw{mu}}
-\newcommand{\cSealed}{\formalkw{sealed}}
-\newcommand{\step}{\longrightarrow}
-\newcommand{\steps}{\longrightarrow^{*}}
-\newcommand{\lstep}{\rightsquigarrow_{L}}
-\newcommand{\lsteps}{\rightsquigarrow_{L}^{*}}
-\definecolor{cycbg}{RGB}{254, 243, 214}
-\definecolor{cycbd}{RGB}{210, 148, 30}
-\definecolor{unibg}{RGB}{236, 231, 252}
-\definecolor{unibd}{RGB}{120, 88, 198}
-\definecolor{pthbg}{RGB}{218, 244, 238}
-\definecolor{pthbd}{RGB}{24, 136, 118}
-\definecolor{figbd}{gray}{0.78}
-
-\newcommand{\hlCyc}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{cycbg}{$#1$}}}
-\newcommand{\hlUni}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{unibg}{$#1$}}}
-\newcommand{\hlPth}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{pthbg}{$#1$}}}
-\newcommand{\hlCycS}[1]{{\setlength{\fboxsep}{0.8pt}\colorbox{cycbg}{$\scriptstyle #1$}}}
-\newcommand{\hlPthS}[1]{{\setlength{\fboxsep}{0.8pt}\colorbox{pthbg}{$\scriptstyle #1$}}}
-\newcommand{\hlCycT}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{cycbg}{#1}}}
-\newcommand{\hlUniT}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{unibg}{#1}}}
-\newcommand{\hlPthT}[1]{{\setlength{\fboxsep}{1.5pt}\colorbox{pthbg}{#1}}}
-\newcommand{\hlCycRule}[1]{{\setlength{\fboxsep}{3pt}\colorbox{cycbg}{#1}}}
-\newcommand{\hlUniRule}[1]{{\setlength{\fboxsep}{3pt}\colorbox{unibg}{#1}}}
-\newcommand{\hlPthRule}[1]{{\setlength{\fboxsep}{3pt}\colorbox{pthbg}{#1}}}
-
-\newcommand{\swatch}[2]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.5pt}%
-  \fcolorbox{#2}{#1}{\rule{0pt}{6pt}\rule{8pt}{0pt}}}}
-\newcommand{\layerlegend}{%
-  {\scriptsize\sffamily
-    \swatch{white}{gray!60}\,\CoDotPlain (base)\quad
-    \swatch{cycbg}{cycbd}\,+ Cycles (\CoDOT)\quad
-    \swatch{unibg}{unibd}\,+ Unions \& Flat Export\quad
-    \swatch{pthbg}{pthbd}\,+ Paths \& Singletons (\CoPDot)}}
-
-\newenvironment{deffig}[2]{%
-  \gdef\deffig@cap{#1}\gdef\deffig@lbl{#2}%
-  \par\addvspace{0.6em}%
-  \noindent\begin{minipage}{\linewidth}%
-  \noindent\textcolor{figbd}{\rule{\linewidth}{0.6pt}}\par\vspace{5pt}%
-}{%
-  \par\vspace{3pt}\noindent\textcolor{figbd}{\rule{\linewidth}{0.6pt}}\par\vspace{3pt}%
-  \captionof{figure}{\deffig@cap}\label{\deffig@lbl}%
-  \end{minipage}\par\addvspace{0.7em}%
-}
-
-\newcommand{\erase}[1]{\lfloor #1 \rfloor}

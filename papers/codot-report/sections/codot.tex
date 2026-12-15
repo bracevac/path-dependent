@@ -1,0 +1,678 @@
+\section{Pure Core \CoDotSimp}\label{sec:codot}
+
+We begin with the pure core calculus \CoDotSimp: WadlerFest \DOT with multi-member records,
+intersections, recursive self-types, and path-dependent type selections, stripped of binary unions,
+coinductive fixed points, and multi-step \pDOT paths.
+Throughout this section, read \emph{only the monochrome unshaded rules and syntax} in
+\Cref{fig:syntax,fig:coty,fig:costep,fig:tmty,fig:opsem,fig:opsem-bare}; the colored syntax deltas and left-bar
+tinted panels belong to the three modular extensions layered on in \S\ref{sec:ext}.
+
+\subsection{Syntax, Coercion Typing, and Coercion Cut-Elimination}\label{sec:codot:core}
+
+\begin{deffig}[\layerlegend]{Unified syntax, contexts, and coercion normal forms of \CoDotSimp and its extensions.}{fig:syntax}
+\small
+\[
+\begin{array}{@{}l@{\;\;}r@{\;\;}c@{\;\;}l@{}}
+\text{Paths} & p, q & ::= & x \;\mid\; \cPth{p.a}
+  \qquad\text{\footnotesize(variables $x, y$ in core \CoDotSimp)} \\
+\text{Types} & S, T, U & ::= & \tTop \mid \tBot \mid \tFld{a}{T} \mid \tTyp{A}{S}{T} \mid S \tAnd T \mid \tAll{z}{S}{T} \mid \tMu{z}{T} \mid p.A
+  \;\mid\; \cUni{S \tOr T} \;\mid\; \cPth{\tSngl{p}} \\[3pt]
+\text{Terms} & t, u & ::= & v \coapp_x c \mid p \coapp c \mid (p \coapp c_p)\,(q \coapp c_q) \mid (x \coapp c).a^{\dag} \mid \tLet{x}{t}{u} \mid t \coapp c \\
+  & & & \mid \cPth{(\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q)} \\
+\text{Values} & v & ::= & \vNew{z}{T}{ds} \mid \vLam{z}{S}{t} \\
+\text{Definitions} & ds & ::= & d \mid ds \tAnd d \qquad d \;::=\; \{A = T\} \mid \{a = t\}^{\dag} \;\mid\; \cPth{\{a = r_{\mathrm{a}}\}} \\
+\cPth{\text{\pDOT Field RHS}} & \cPth{r_{\mathrm{a}}} & \cPth{::=} & \cPth{q \coapp c_q \mid (\vLam{z}{S}{t}) \coapp c \mid \vNew{z}{T}{ds_{\mathrm{raw}}}\,\langle ds_{\mathrm{op}} \rangle} \\[3pt]
+\text{Coercions} & c, d, k, Q & ::= & \cId \mid x \mid c \cdot e
+  \;\mid\; \cUni{\cBoth{c_1}{c_2} \mid \cDistBoth{c_1}{c_2}}
+  \;\mid\; \cPth{\cFldI{p}{a}{Q} \mid \cSngl{k}{c}} \\
+\text{Elements} & e & ::= & \cTop \mid \cBot \mid \cUnfold \mid \cFold \mid \cAndL \mid \cAndR \mid \cPair{d_1}{d_2} \mid \cFld{a}{d} \mid \cTyp{A}{d_1}{d_2} \mid \cAll{d_1}{d_2} \\
+  & & & \mid \cUp{p.A}{k} \mid \cDn{p.A}{k}{d} \mid \cIn{p.A}{d} \mid \cOut{p.A}
+  \;\mid\; \cUni{\cInl \mid \cInr \mid \cCase{d_1}{d_2} \mid \cDistL} \\
+  & & & \mid \cFixT{\cVar{i} \mid \cFix{c}}
+  \;\mid\; \cPth{\cPrj{a} \mid \cSelS{a}{Q} \mid \cConv{k} \mid \cMu{d} \mid \cUnfoldFree} \\[3pt]
+\text{Contexts} & \Gamma & ::= & \emptyset \mid \Gamma, x :_{\bare} T \mid \Gamma, x :_{\coerced} T
+  \qquad \cFixT{\Phi \;::=\; \emptyset \mid \Phi, \cVar{i} :_{o} S \Rightarrow T} \\[3pt]
+\text{Base Co.} & b & ::= & x \mid b \cdot \cUnfold \mid b \cdot \cAndL \mid b \cdot \cAndR \;\mid\; \cPth{b \cdot \cPrj{a}} \\
+\text{Normal Co.} & n & ::= & b \mid n \cdot \cTop \mid n \cdot \cFold \mid n \cdot \cPair{d_1}{d_2} \mid n \cdot \cFld{a}{d} \mid n \cdot \cTyp{A}{d_1}{d_2} \mid n \cdot \cAll{d_1}{d_2} \\
+  & & & \mid n \cdot \cIn{p.A}{d} \;\mid\; \cUni{\cBoth{c_1}{c_2} \mid n \cdot \cInl \mid n \cdot \cInr}
+  \;\mid\; \cPth{\cId \mid \cFldI{p}{a}{Q} \mid n \cdot \cSelS{a}{Q} \mid n \cdot \cMu{d}}
+\end{array}
+\]
+\vspace{1pt}
+\noindent{\footnotesize\emph{Notes:} $\bare$ = bare concrete value, $\coerced$ = coerced/abstract variable.
+Syntax marked $\dag$ belongs to core \DOT; \CoPDotSimp (\S\ref{sec:ext:cpdot}) replaces it with path projection $p.a$ and \pDOT field RHS $r_{\mathrm{a}}$, omits $p$ from $\formalkw{up}/\formalkw{dn}/\formalkw{in}/\formalkw{out}$, and uses $(\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q)$ only at runtime.}
+\end{deffig}
+
+\begin{deffig}[\layerlegend]{Unified coercion typing judgment $\Gamma\cFixT{;\,\Phi} \vdash_o^{\cPth{\mathrm{rt}}} c : \mathit{src} \Rightarrow T$.}{fig:coty}
+\small
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.62em\lineskip=0.76em plus 0.12em}
+\mprset{andskip=0.85em plus 0.4fil minus 0.2em, sep=1.15em}
+\judgheader[($\mathit{src} ::= S \mid p,\; o ::= \bullet \mid p,\; \bullet \sqsubseteq o,\; p \sqsubseteq p,\; \cPth{\mathrm{rt} \in \{\mathsf{stat},\mathsf{run}\}}$)]{Coercion Typing}{\Gamma\cFixT{;\,\Phi} \vdash_o^{\cPth{\mathrm{rt}}} c : \mathit{src} \Rightarrow T}
+\noindent{\footnotesize\emph{Convention:} Rules thread $\cFixT{\Phi}$ and $\cPth{\mathrm{rt}}$ unchanged unless annotated; in \textsc{C-Fld}, $o' = \bullet$ in core \CoDotSimp and $o' = \cPth{o.a}$ in \CoPDotSimp.}
+\begin{mathpar}
+\inferrule[C-Id]{ }{\Gamma \vdash_o \cId : S \Rightarrow S}
+\and
+\inferrule[C-Var]{ }{\Gamma \vdash_x x : x \Rightarrow \Gamma(x)}
+\and
+\inferrule[C-Top]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S}{\Gamma \vdash_o c \cdot \cTop : \mathit{src} \Rightarrow \tTop}
+\and
+\inferrule[C-Bot]{\Gamma \vdash_o c : \mathit{src} \Rightarrow \tBot}{\Gamma \vdash_o c \cdot \cBot : \mathit{src} \Rightarrow T}
+\and
+\inferrule[C-Unfold]{\Gamma \vdash_p c : \mathit{src} \Rightarrow \tMu{z}{T}}{\Gamma \vdash_p c \cdot \cUnfold : \mathit{src} \Rightarrow T[p/z]}
+\and
+\inferrule[C-Fold]{\Gamma \vdash_p c : \mathit{src} \Rightarrow T[p/z]}{\Gamma \vdash_p c \cdot \cFold : \mathit{src} \Rightarrow \tMu{z}{T}}
+\and
+\inferrule[C-AndL]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S \tAnd U}{\Gamma \vdash_o c \cdot \cAndL : \mathit{src} \Rightarrow S}
+\and
+\inferrule[C-AndR]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S \tAnd U}{\Gamma \vdash_o c \cdot \cAndR : \mathit{src} \Rightarrow U}
+\and
+\inferrule[C-Pair]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S \\\\ \Gamma \vdash_o^{\cPth{\mathsf{stat}}} d_1 : S \Rightarrow T_1 \\ \Gamma \vdash_o^{\cPth{\mathsf{stat}}} d_2 : S \Rightarrow T_2}{\Gamma \vdash_o c \cdot \cPair{d_1}{d_2} : \mathit{src} \Rightarrow T_1 \tAnd T_2}
+\and
+\inferrule[C-Fld]{\Gamma \vdash_o c : \mathit{src} \Rightarrow \tFld{a}{S} \\\\ \Gamma \vdash_{o'}^{\cPth{\mathsf{stat}}} d : S \Rightarrow T}{\Gamma \vdash_o c \cdot \cFld{a}{d} : \mathit{src} \Rightarrow \tFld{a}{T}}
+\and
+\inferrule[C-Typ]{\Gamma \vdash_o c : \mathit{src} \Rightarrow \tTyp{A}{S_1}{T_1} \\\\ \Gamma \vdash_\bullet^{\cPth{\mathsf{stat}}} d_1 : S_2 \Rightarrow S_1 \\ \Gamma \vdash_\bullet^{\cPth{\mathsf{stat}}} d_2 : T_1 \Rightarrow T_2}{\Gamma \vdash_o c \cdot \cTyp{A}{d_1}{d_2} : \mathit{src} \Rightarrow \tTyp{A}{S_2}{T_2}}
+\and
+\inferrule[C-All]{\Gamma \vdash_o c : \mathit{src} \Rightarrow \tAll{z}{S_1}{T_1} \\ \Gamma \vdash_\bullet^{\cPth{\mathsf{stat}}} d_1 : S_2 \Rightarrow S_1 \\\\ \Gamma, z :_{\coerced} S_2 \vdash_\bullet^{\cPth{\mathsf{stat}}} d_2 : T_1 \Rightarrow T_2}{\Gamma \vdash_o c \cdot \cAll{d_1}{d_2} : \mathit{src} \Rightarrow \tAll{z}{S_2}{T_2}}
+\and
+\inferrule[C-Up]{\Gamma \vdash_o c : \mathit{src} \Rightarrow q.A \\ \Gamma \vdash_q k : q \Rightarrow \tTyp{A}{S}{T}}{\Gamma \vdash_o c \cdot \cUp{q.A}{k} : \mathit{src} \Rightarrow T}
+\and
+\inferrule[C-Dn]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S' \\ \Gamma \vdash_o^{\cPth{\mathsf{stat}}} d : S' \Rightarrow S \\\\ \Gamma \vdash_q k : q \Rightarrow \tTyp{A}{S}{T}}{\Gamma \vdash_o c \cdot \cDn{q.A}{k}{d} : \mathit{src} \Rightarrow q.A}
+\and
+\inferrule[C-In]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S' \\ \Delta_\Gamma(q, A) = T \\\\ \Gamma \vdash_o^{\cPth{\mathsf{stat}}} d : S' \Rightarrow T}{\Gamma \vdash_o c \cdot \cIn{q.A}{d} : \mathit{src} \Rightarrow q.A}
+\and
+\inferrule[C-Out]{\Gamma \vdash_o c : \mathit{src} \Rightarrow q.A \\ \Delta_\Gamma(q, A) = T}{\Gamma \vdash_o c \cdot \cOut{q.A} : \mathit{src} \Rightarrow T}
+\\
+\uniRule{\inferrule[C-Inl]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S}{\Gamma \vdash_o c \cdot \cInl : \mathit{src} \Rightarrow S \tOr U}}
+\and
+\uniRule{\inferrule[C-Both]{\Gamma \vdash_p c_1 : p \Rightarrow T_1 \\\\ \Gamma \vdash_p c_2 : p \Rightarrow T_2}{\Gamma \vdash_p \cBoth{c_1}{c_2} : p \Rightarrow T_1 \tAnd T_2}}
+\and
+\uniRule{\inferrule[C-DistBoth (run only)]{\Gamma \vdash_o^{\cPth{\mathsf{run}}} c_1 : \mathit{src} \Rightarrow S_1 \tOr S_2 \\ \Gamma \vdash_o^{\cPth{\mathsf{run}}} c_2 : \mathit{src} \Rightarrow U}{\Gamma \vdash_o^{\cPth{\mathsf{run}}} \cDistBoth{c_1}{c_2} : \mathit{src} \Rightarrow (S_1 \tAnd U) \tOr (S_2 \tAnd U)}}
+\\
+\uniRule{\inferrule[C-Inr]{\Gamma \vdash_o c : \mathit{src} \Rightarrow U}{\Gamma \vdash_o c \cdot \cInr : \mathit{src} \Rightarrow S \tOr U}}
+\and
+\uniRule{\inferrule[C-Case]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S_1 \tOr S_2 \\\\ \Gamma \vdash_o^{\cPth{\mathsf{stat}}} d_1 : S_1 \Rightarrow T \\ \Gamma \vdash_o^{\cPth{\mathsf{stat}}} d_2 : S_2 \Rightarrow T}{\Gamma \vdash_o c \cdot \cCase{d_1}{d_2} : \mathit{src} \Rightarrow T}}
+\and
+\uniRule{\inferrule[C-DistL]{\Gamma \vdash_o c : \mathit{src} \Rightarrow (S_1 \tOr S_2) \tAnd U}{\Gamma \vdash_o c \cdot \cDistL : \mathit{src} \Rightarrow (S_1 \tAnd U) \tOr (S_2 \tAnd U)}}
+\\
+\fixRule{\inferrule[C-CVar]{\Gamma;\Phi \vdash_o c : \mathit{src} \Rightarrow S \\\\ \Phi(\cVar{i}) = (o', S, T) \\ o' \sqsubseteq o}{\Gamma;\Phi \vdash_o c \cdot \cVar{i} : \mathit{src} \Rightarrow T}}
+\and
+\fixRule{\inferrule[C-Fix]{\Gamma;\Phi \vdash_o c : \mathit{src} \Rightarrow S \\ \ProdSpine(\mathsf{bare}(\Gamma), d) \\\\ \Gamma;\Phi,\cVar{0}:_{o'} S \Rightarrow T \vdash_{o'}^{\cPth{\mathsf{stat}}} d : S \Rightarrow T \\ o' \sqsubseteq o}{\Gamma;\Phi \vdash_o c \cdot \cFix{d} : \mathit{src} \Rightarrow T}}
+\\
+\pthRule{\inferrule[C-FldI]{\Gamma \vdash_{p.a} Q : p.a \Rightarrow T}{\Gamma \vdash_p \cFldI{p}{a}{Q} : p \Rightarrow \tFld{a}{T}}}
+\and
+\pthRule{\inferrule[C-Sngl]{\Gamma \vdash_p k : p \Rightarrow \tSngl{q} \\ \Gamma \vdash_q c : q \Rightarrow T}{\Gamma \vdash_p \cSngl{k}{c} : p \Rightarrow T}}
+\and
+\pthRule{\inferrule[C-Prj]{\Gamma \vdash_p c : p \Rightarrow \tFld{a}{T}}{\Gamma \vdash_{p.a} c \cdot \cPrj{a} : p.a \Rightarrow T}}
+\\
+\pthRule{\inferrule[C-SelS]{\Gamma \vdash_p k : p \Rightarrow \tSngl{q} \\ \Gamma \vdash_{q.a} Q : q.a \Rightarrow U}{\Gamma \vdash_{p.a} k \cdot \cSelS{a}{Q} : p.a \Rightarrow \tSngl{q.a}}}
+\and
+\pthRule{\inferrule[C-UnfoldFree]{\Gamma \vdash_o c : \mathit{src} \Rightarrow \tMu{z}{T} \\ z \notin \mathrm{fv}(T)}{\Gamma \vdash_o c \cdot \cUnfoldFree : \mathit{src} \Rightarrow T}}
+\and
+\pthRule{\inferrule[C-TyEq]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S \\ S \TyEq_{\Gamma} T}{\Gamma \vdash_o c : \mathit{src} \Rightarrow T}}
+\\
+\pthRule{\inferrule[C-Conv]{\Gamma \vdash_o c : \mathit{src} \Rightarrow S \\ S \leftrightarrow_{p,q} T \\\\ \Gamma \vdash_p k : p \Rightarrow \tSngl{q}}{\Gamma \vdash_o c \cdot \cConv{k} : \mathit{src} \Rightarrow T}}
+\and
+\pthRule{\inferrule[C-Mu]{\Gamma \vdash_o c : \mathit{src} \Rightarrow \tMu{z}{S} \\ z \notin \mathrm{roots}(d) \\\\ \Gamma,z:_{\coerced}\tTop \vdash_\bullet^{\cPth{\mathsf{stat}}} d : S \Rightarrow T}{\Gamma \vdash_o c \cdot \cMu{d} : \mathit{src} \Rightarrow \tMu{z}{T}}}
+\and
+\pthRule{\inferrule[C-PathEq (run only)]{\Gamma \vdash_q^{\cPth{\mathsf{run}}} c : q \Rightarrow T \\ p \AliasEq_{\Gamma} q}{\Gamma \vdash_p^{\cPth{\mathsf{run}}} c : p \Rightarrow T}}
+\end{mathpar}
+\vspace{2pt}
+\noindent{\footnotesize\textbf{Bare type-member lookup $\Delta_\Gamma(q, A) = T$:}
+In core \CoDotSimp, $q = y$ with $y :_{\bare} \tMu{z}{R} \in \Gamma$, $\mathsf{Record}(R)$, $\tTyp{A}{U}{U} \in R$, and $T = U[y/z]$.
+In \CoPDotSimp (\S\ref{sec:ext:cpdot}), $q \AliasStar_{\Gamma} q_0$ with $\mathsf{nodeTy}_\Gamma(q_0) = \tMu{z}{R}$ and $T = U[q_0/z]$; elements $\formalkw{up}/\formalkw{dn}/\formalkw{in}/\formalkw{out}$ omit $q$.}
+\end{deffig}
+
+\begin{deffig}[\layerlegend]{Unified pure syntactic, deterministic coercion reduction $c \cstep c'$ (11 core + 9 union + 1 fix + 10 \pDOT rules).}{fig:costep}
+\small
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.68em\lineskip=0.82em plus 0.14em}
+\mprset{andskip=1.0em plus 0.4fil minus 0.25em, sep=1.25em}
+\judgheader{Congruence, Structural Cut-Elimination, and Sealing}{c \cstep c'}
+\begin{mathpar}
+\inferrule[R-SnocL]{c \cstep c'}{c \cdot e \cstep c' \cdot e}
+\and
+\inferrule[R-UpK]{\NF(c) \\ k \cstep k'}{c \cdot \cUp{p.A}{k} \cstep c \cdot \cUp{p.A}{k'}}
+\and
+\inferrule[R-DnK]{\NF(c) \\ k \cstep k'}{c \cdot \cDn{p.A}{k}{d} \cstep c \cdot \cDn{p.A}{k'}{d}}
+\and
+\inferrule[R-FoldUnfold]{\NF(c)}{c \cdot \cFold \cdot \cUnfold \cstep c}
+\and
+\inferrule[R-PairAndL]{\NF(c)}{c \cdot \cPair{d_1}{d_2} \cdot \cAndL \cstep c \mathbin{;} d_1}
+\and
+\inferrule[R-PairAndR]{\NF(c)}{c \cdot \cPair{d_1}{d_2} \cdot \cAndR \cstep c \mathbin{;} d_2}
+\and
+\inferrule[R-UpTyp]{\NF(c) \\ \NF(k)}{c \cdot \cUp{p.A}{(k \cdot \cTyp{A}{d_1}{d_2})} \cstep (c \cdot \cUp{p.A}{k}) \mathbin{;} d_2}
+\and
+\inferrule[R-UpBase]{\NF(c) \\ \Base(k)}{c \cdot \cUp{p.A}{k} \cstep c \cdot \cOut{p.A}}
+\and
+\inferrule[R-DnTyp]{\NF(c) \\ \NF(k)}{c \cdot \cDn{p.A}{(k \cdot \cTyp{A}{d_1}{d_2})}{d} \cstep c \cdot \cDn{p.A}{k}{(d \mathbin{;} d_1)}}
+\and
+\inferrule[R-DnBase]{\NF(c) \\ \Base(k)}{c \cdot \cDn{p.A}{k}{d} \cstep c \cdot \cIn{p.A}{d}}
+\and
+\inferrule[R-InOut]{\NF(c)}{c \cdot \cIn{p.A}{d} \cdot \cOut{p.A} \cstep c \mathbin{;} d}
+\\
+\uniRule{\inferrule[R-BothAndL]{ }{\cBoth{c_1}{c_2} \cdot \cAndL \cstep c_1}}
+\and
+\uniRule{\inferrule[R-BothAndR]{ }{\cBoth{c_1}{c_2} \cdot \cAndR \cstep c_2}}
+\and
+\uniRule{\inferrule[R-InlCase]{\NF(c)}{c \cdot \cInl \cdot \cCase{d_1}{d_2} \cstep c \mathbin{;} d_1}}
+\and
+\uniRule{\inferrule[R-InrCase]{\NF(c)}{c \cdot \cInr \cdot \cCase{d_1}{d_2} \cstep c \mathbin{;} d_2}}
+\and
+\uniRule{\inferrule[R-PairDistL]{\NF(c)}{c \cdot \cPair{d_1}{d_2} \cdot \cDistL \cstep \cDistBoth{c \mathbin{;} d_1}{c \mathbin{;} d_2}}}
+\and
+\uniRule{\inferrule[R-BothDistL]{ }{\cBoth{c_1}{c_2} \cdot \cDistL \cstep \cDistBoth{c_1}{c_2}}}
+\and
+\uniRule{\inferrule[R-DistStep]{c_1 \cstep c_1'}{\cDistBoth{c_1}{c_2} \cstep \cDistBoth{c_1'}{c_2}}}
+\and
+\uniRule{\inferrule[R-DistInl]{\NF(c_1)}{\cDistBoth{c_1 \cdot \cInl}{c_2} \cstep \cBoth{c_1}{c_2} \cdot \cInl}}
+\and
+\uniRule{\inferrule[R-DistInr]{\NF(c_1)}{\cDistBoth{c_1 \cdot \cInr}{c_2} \cstep \cBoth{c_1}{c_2} \cdot \cInr}}
+\\
+\fixRule{\inferrule[R-Fix]{\NF(c) \\ \mathsf{SpineSafe}(d)}{c \cdot \cFix{d} \cstep c \mathbin{;} d[\cFix{d}/\cVar{0}]}}
+\\
+\pthRule{\inferrule[R-SnglK]{k \cstep k'}{\cSngl{k}{c} \cstep \cSngl{k'}{c}}}
+\and
+\pthRule{\inferrule[R-SnglDone]{\NF(k)}{\cSngl{k}{c} \cstep c}}
+\and
+\pthRule{\inferrule[R-ConvK]{\NF(c) \\ k \cstep k'}{c \cdot \cConv{k} \cstep c \cdot \cConv{k'}}}
+\and
+\pthRule{\inferrule[R-ConvDone]{\NF(c) \\ \NF(k)}{c \cdot \cConv{k} \cstep c}}
+\and
+\pthRule{\inferrule[R-FldPrj]{\NF(c)}{c \cdot \cFld{a}{d} \cdot \cPrj{a} \cstep (c \cdot \cPrj{a}) \mathbin{;} d}}
+\and
+\pthRule{\inferrule[R-FldIPrj]{ }{\cFldI{p}{a}{Q} \cdot \cPrj{a} \cstep Q}}
+\and
+\pthRule{\inferrule[R-FoldUnfoldF]{\NF(c)}{c \cdot \cFold \cdot \cUnfoldFree \cstep c}}
+\and
+\pthRule{\inferrule[R-BaseUnfoldF]{\Base(b)}{b \cdot \cUnfoldFree \cstep b \cdot \cUnfold}}
+\and
+\pthRule{\inferrule[R-MuUnfold]{\NF(c) \\ \mathsf{root}(c) = p \\ z \notin \mathrm{roots}(d)}{c \cdot \cMu{d} \cdot \cUnfold \cstep (c \cdot \cUnfold) \mathbin{;} d[p/z]}}
+\and
+\pthRule{\inferrule[R-MuUnfoldF]{\NF(c) \\ \mathsf{root}(c) = p \\ z \notin \mathrm{roots}(d)}{c \cdot \cMu{d} \cdot \cUnfoldFree \cstep (c \cdot \cUnfold) \mathbin{;} d[p/z]}}
+\end{mathpar}
+\end{deffig}
+
+Reading only the monochrome unshaded rules of \Cref{fig:syntax,fig:coty,fig:costep} gives the
+entire pure core coercion calculus.
+
+\paragraph{Types and snoc-list coercions.}
+Core types are standard WadlerFest \DOT types: $\tTop$, $\tBot$, field declarations $\tFld{a}{T}$,
+bounded type members $\tTyp{A}{S}{T}$, intersections $S \tAnd T$, dependent functions
+$\tAll{z}{S}{T}$, recursive self-types $\tMu{z}{T}$, and type selections $x.A$.
+A coercion $c$ is a snoc-list of atomic elements $e$ built either from the ungrounded identity
+$\cId$ (a standalone subtyping witness $S \Rightarrow T$) or from a grounded variable $x$ (a
+witness $x \Rightarrow T$ attached to a value in scope).
+Meta-level composition $c \mathbin{;} d$ appends an ungrounded static coercion $d$ (headed by $\cId$)
+onto $c$:
+\[
+  c \mathbin{;} \cId = c, \qquad
+  c \mathbin{;} (d \cdot e) = (c \mathbin{;} d) \cdot e.
+\]
+Every static payload $d : M \Rightarrow T$ in \Cref{fig:coty} is ungrounded (headed by $\cId$, never
+a grounded head such as $x$ or $\cBoth{\cdot}{\cdot}$), so $c \mathbin{;} d$ always concatenates
+the elements of $d$ onto $c$ without discarding $c$.
+For readability, we omit a leading $\cId \cdot$ when writing ungrounded coercions (writing $e$
+for $\cId \cdot e$), and worked reduction traces elide congruence steps (\textsc{R-SnocL},
+\textsc{E-CastCtx}).
+
+\paragraph{Single coercion typing judgment.}
+The unshaded rules of \Cref{fig:coty} define the single typing judgment
+$\Gamma \vdash_o c : \mathit{src} \Rightarrow T$.
+The source $\mathit{src}$ is a type $S$ (for head $\cId$) or a variable $x$ (for head $x$).
+The optional subject $o \in \{\bullet, x\}$ tracks which variable's recursive self-type may be
+unfolded or folded (\textsc{C-Unfold}, \textsc{C-Fold}); subject-free coercions ($o = \bullet$)
+lift to any subject via $\bullet \sqsubseteq o$.
+Typing contexts $\Gamma$ tag each variable as either \emph{bare} ($x :_{\bare} T$, bound to a
+store value or an object's self-reference) or \emph{coerced} ($x :_{\coerced} T$, a function
+parameter or general $\formalkw{let}$-binding).
+When a bare object $y :_{\bare} \tMu{z}{R} \in \Gamma$ declares an exact type member
+$\{A = U\}$ inside a well-formed record type $\mathsf{Record}(R)$ (an intersection of exact type
+members $\tTyp{A}{U}{U}$ and fields $\tFld{a}{U}$ with pairwise distinct labels), we write
+$\Delta_\Gamma(y, A) = U[y/z]$.
+Because labels are distinct, $\Delta_\Gamma$ is a partial function read directly from $\Gamma$ with
+no separate store.
+
+Notice why type-member introduction $\cDn{y.A}{k}{d}$ carries an explicit payload $d$ alongside
+the type-member evidence $k : y \Rightarrow \tTyp{A}{S}{T}$.
+When $\cDn{y.A}{k}{d}$ reduces against type-member wrappers on $k$, each contravariant lower-bound
+coercion $d_1$ peeled off $k$ is accumulated \emph{lazily} onto $d$ inside
+$\cDn{y.A}{k}{(d \mathbin{;} d_1)}$, and never evaluated until a matching $\cOut{y.A}$ unseals the
+resulting normal form $\cIn{y.A}{d}$.
+This laziness keeps core sealing local and later ensures termination under cyclic type aliases
+(\S\ref{sec:ext:fix}).
+
+\paragraph{Normal forms and 11-rule cut-elimination.}
+Two subsets of grounded coercions drive reduction (\Cref{fig:syntax}): \emph{base coercions}
+$\Base(b)$ project out of a variable $x$ using only $\cUnfold$, $\cAndL$, and $\cAndR$;
+\emph{normal coercions} $\NF(n)$ stack introduction forms ($\cTop$, $\cFold$, $\cPair{\cdot}{\cdot}$,
+$\cFld{a}{\cdot}$, $\cTyp{A}{\cdot}{\cdot}$, $\cAll{\cdot}{\cdot}$, and the seal $\cIn{y.A}{d}$)
+atop a base coercion.
+The 11 unshaded rules of \Cref{fig:costep} define deterministic left-to-right cut-elimination:
+\textsc{R-SnocL} normalizes the prefix $c$ first; once $\NF(c)$ holds, structural eliminators
+cancel introductions (\textsc{R-FoldUnfold}, \textsc{R-PairAndL}, \textsc{R-PairAndR}), while
+\textsc{R-UpK}/\textsc{R-DnK} normalize the type-member witness $k$.
+As $k$ exposes type-member wrappers $k_0 \cdot \cTyp{A}{d_1}{d_2}$, \textsc{R-UpTyp} pushes the
+covariant upper bound $d_2$ outside and \textsc{R-DnTyp} accumulates the contravariant lower bound
+$d_1$ into the lazy payload $d$.
+Once $\Base(k)$ reaches a bare object, \textsc{R-UpBase} emits $\cOut{y.A}$ and \textsc{R-DnBase}
+seals into the normal form $\cIn{y.A}{d}$; when a seal meets an unseal for the same $y.A$,
+\textsc{R-InOut} cancels them and releases the deferred payload $d$.
+
+\subsection{Term Typing, Erasure, and Store-Based Operational Semantics}\label{sec:codot:terms}
+
+Core \CoDotSimp terms (\Cref{fig:syntax,fig:tmty}) are in A-normal form (ANF) with explicit
+coercions attached to values ($v \coapp_x c$, binding a fresh bare name $x$ so $c$ may unfold $v$
+before allocation), variable references ($x \coapp c$), applications ($(x \coapp c)\,(y \coapp d)$),
+field projections ($(x \coapp c).a$), and casts ($t \coapp c$).
+We present both core \CoDotSimp and \CoPDotSimp in one uniform store-based format so \pDOT layers
+cleanly atop the core; our Lean~4 artifact (\S\ref{sec:mech}) mechanizes the full store-based
+\CoPDotSimp calculus together with a standalone store-free environment variant of \CoDotSimp.
+Term typing (\Cref{fig:tmty}, unshaded rules) is completely syntax-directed, with subtyping
+entering solely through coercion premises.
+Object literals (\textsc{V-New}) type their definitions under the bare self-binding
+$z :_{\bare} \tMu{z}{R}$, where $\mathsf{Record}(R)$ enforces exact type members and pairwise
+distinct labels.
+
+\begin{deffig}[\layerlegendpdot]{Unified term, value, and definition typing and coercion erasure for \CoDotSimp and \CoPDotSimp.}{fig:tmty}
+\small
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.60em\lineskip=0.74em plus 0.12em}
+\mprset{andskip=0.95em plus 0.4fil minus 0.2em, sep=1.25em}
+\judgheader{Term, Value, and Definition Typing}{\Gamma \vdash^{\cPth{\mathrm{rt}}} t : T \quad \Gamma \vdash v : P \quad \Gamma \vdash_{\cPth{p}}^{\mathrm{d}} d : D \quad \Gamma \vdash_{\cPth{p}} ds : T}
+\noindent{\footnotesize\emph{Convention:} Rules thread $\cPth{\mathrm{rt}}$ unchanged unless annotated; in core \CoDotSimp, $p$ is $x$ and $\vdash_p$ omits $p$. Rules marked $\dag$ belong to core \DOT; \CoPDotSimp replaces them with path projection $p.a$ and \textsc{D-Lam}--\textsc{D-Path}.}
+\begin{mathpar}
+\inferrule[T-Val]{\Gamma \vdash v : P \\ \Gamma, x :_{\bare} P \vdash_x^{\cPth{\mathsf{stat}}} c : x \Rightarrow T \\ x \notin \mathrm{fv}(T)}{\Gamma \vdash v \coapp_x c : T}
+\and
+\inferrule[T-Path]{\Gamma \vdash_p^{\cPth{\mathsf{stat}}} c : p \Rightarrow T}{\Gamma \vdash p \coapp c : T}
+\and
+\inferrule[T-App]{\Gamma \vdash_p c_p : p \Rightarrow \tAll{z}{S}{T} \\ \Gamma \vdash_q^{\cPth{\mathsf{stat}}} c_q : q \Rightarrow S}{\Gamma \vdash (p \coapp c_p)\,(q \coapp c_q) : T[q/z]}
+\and
+\inferrule[T-Proj\dagmark]{\Gamma \vdash_x c : x \Rightarrow \tFld{a}{T}}{\Gamma \vdash (x \coapp c).a : T}
+\and
+\inferrule[T-Let]{\Gamma \vdash t : T \\ \Gamma, x :_{\coerced} T \vdash^{\cPth{\mathsf{stat}}} u : U \\ x \notin \mathrm{fv}(U)}{\Gamma \vdash \tLet{x}{t}{u} : U}
+\and
+\inferrule[T-Cast]{\Gamma \vdash t : S \\ \Gamma \vdash_\bullet^{\cPth{\mathsf{stat}}} c : S \Rightarrow T}{\Gamma \vdash t \coapp c : T}
+\and
+\inferrule[V-New]{\Gamma, z :_{\bare} \tMu{z}{R} \vdash_{\cPth{z}} ds : R \\ \mathsf{Record}(R)}{\Gamma \vdash \vNew{z}{R}{ds} : \tMu{z}{R}}
+\and
+\inferrule[V-Lam]{\Gamma, z :_{\coerced} S \vdash^{\cPth{\mathsf{stat}}} t : U}{\Gamma \vdash \vLam{z}{S}{t} : \tAll{z}{S}{U}}
+\and
+\inferrule[D-Typ]{ }{\Gamma \vdash_{\cPth{p}}^{\mathrm{d}} \{A = T\} : \tTyp{A}{T}{T}}
+\and
+\inferrule[D-Trm\dagmark]{\Gamma \vdash t : T}{\Gamma \vdash^{\mathrm{d}} \{a = t\} : \tFld{a}{T}}
+\and
+\inferrule[D-One]{\Gamma \vdash_{\cPth{p}}^{\mathrm{d}} d : D}{\Gamma \vdash_{\cPth{p}} d : D}
+\and
+\inferrule[D-Cons]{\Gamma \vdash_{\cPth{p}} ds : T \\ \Gamma \vdash_{\cPth{p}}^{\mathrm{d}} d : D \\ \mathsf{label}(d) \notin \mathsf{labels}(ds)}{\Gamma \vdash_{\cPth{p}} ds \tAnd d : T \tAnd D}
+\\
+\pthRule{\inferrule[T-TyEq (run only)]{\Gamma \vdash^{\cPth{\mathsf{run}}} t : S \\ S \TyEq_{\Gamma} T}{\Gamma \vdash^{\cPth{\mathsf{run}}} t : T}}
+\and
+\pthRule{\inferrule[T-AppLam (run only)]{\Gamma, z :_{\coerced} S_0 \vdash^{\cPth{\mathsf{stat}}} t_0 : T_0 \\ \Gamma \vdash_\bullet^{\cPth{\mathsf{run}}} c_{\mathrm{lam}} : \tAll{z}{S_0}{T_0} \Rightarrow \tAll{z}{U}{V} \\ \Gamma \vdash_q^{\cPth{\mathsf{stat}}} c_q : q \Rightarrow U}{\Gamma \vdash^{\cPth{\mathsf{run}}} (\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q) : V[q/z]}}
+\and
+\pthRule{\inferrule[D-Lam]{\Gamma, z :_{\coerced} S \vdash^{\cPth{\mathsf{stat}}} t : T_0 \\ \Gamma \vdash_\bullet^{\cPth{\mathsf{stat}}} c : \tAll{z}{S}{T_0} \Rightarrow \tAll{z}{U}{V}}{\Gamma \vdash_p^{\mathrm{d}} \{a = (\vLam{z}{S}{t}) \coapp c\} : \tFld{a}{\tAll{z}{U}{V}}}}
+\and
+\pthRule{\inferrule[D-New]{\mathsf{tight}(\tMu{z}{T}) \\ \erase{ds_{\mathrm{op}}} = ds_{\mathrm{raw}}[p.a/z] \\ \Gamma \vdash_{p.a} ds_{\mathrm{op}} : T[p.a/z]}{\Gamma \vdash_p^{\mathrm{d}} \{a = \vNew{z}{T}{ds_{\mathrm{raw}}}\,\langle ds_{\mathrm{op}} \rangle\} : \tFld{a}{\tMu{z}{T}}}}
+\and
+\pthRule{\inferrule[D-Path]{\Gamma \vdash_q^{\cPth{\mathsf{stat}}} c_q : q \Rightarrow T}{\Gamma \vdash_p^{\mathrm{d}} \{a = q \coapp c_q\} : \tFld{a}{\tSngl{q}}}}
+\end{mathpar}
+
+\judgheader[(homomorphic on $ds \tAnd d$ and $\{a = r_{\mathrm{a}}\}$)]{Coercion Erasure}{\erase{t},\; \erase{v},\; \erase{ds}}
+\[
+\begin{array}{@{}l@{\hspace{1.05em}}l@{\hspace{1.05em}}l@{}}
+\erase{v \coapp_x c} = \erase{v} &
+\erase{p \coapp c} = p &
+\erase{(p \coapp c_p)\,(q \coapp c_q)} = p\,q \\
+\erase{(x \coapp c).a} = x.a &
+\erase{\tLet{x}{t}{u}} = \tLet{x}{\erase{t}}{\erase{u}} &
+\erase{t \coapp c} = \erase{t},\; \erase{\{A=T\}} = \{A=T\} \\
+\erase{\vNew{z}{T}{ds}} = \vNew{z}{T}{\erase{ds}} &
+\erase{\vLam{z}{S}{t}} = \vLam{z}{S}{\erase{t}} &
+\erase{\{a=t\}} = \{a=\erase{t}\} \\[2pt]
+\cPth{\erase{(\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q)} = p\,q} &
+\cPth{\erase{(\vLam{z}{S}{t}) \coapp c} = \vLam{z}{S}{\erase{t}}} &
+\cPth{\erase{\vNew{z}{T}{ds_{\mathrm{raw}}}\,\langle ds_{\mathrm{op}}\rangle} = \vNew{z}{T}{ds_{\mathrm{raw}}}}
+\end{array}
+\]
+\end{deffig}
+
+\begin{deffig}[\layerlegendpdot]{Unified store-based coerced operational semantics ($\mathrm{s} \in \{\mathsf{sil},\mathsf{real}\}$) and coerced store lookup for \CoDotSimp and \CoPDotSimp.}{fig:opsem}
+\small
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.64em\lineskip=0.78em plus 0.12em}
+\mprset{andskip=0.95em plus 0.4fil minus 0.2em, sep=1.25em}
+\judgheader{Coerced Small-Step Reduction}{\langle \sigma, t \rangle \tstep^{\mathrm{s}} \langle \sigma', t' \rangle}
+\noindent{\footnotesize\emph{Convention:} Rules marked $\dag$ belong to core \DOT; \CoPDotSimp replaces them with path projection $p.a$ and \textsc{E-AppLookup}--\textsc{E-LamBeta}, preserving determinism.}
+\begin{mathpar}
+\inferrule[E-LetCtx]{\langle \sigma, t_0 \rangle \tstep^{\mathrm{s}} \langle \sigma', t_0' \rangle}{\langle \sigma, \tLet{x}{t_0}{u} \rangle \tstep^{\mathrm{s}} \langle \sigma', \tLet{x}{t_0'}{u} \rangle}
+\and
+\inferrule[E-CastCtx]{\langle \sigma, t_0 \rangle \tstep^{\mathrm{s}} \langle \sigma', t_0' \rangle}{\langle \sigma, t_0 \coapp c \rangle \tstep^{\mathrm{s}} \langle \sigma', t_0' \coapp c \rangle}
+\and
+\inferrule[E-AppCo]{c_p \cstep c_p'}{\langle \sigma, (p \coapp c_p)\,(q \coapp c_q) \rangle \tstep^{\mathsf{sil}} \langle \sigma, (p \coapp c_p')\,(q \coapp c_q) \rangle}
+\\
+\inferrule[E-CastVal]{ }{\langle \sigma, (v \coapp_x c_0) \coapp c \rangle \tstep^{\mathsf{sil}} \langle \sigma, v \coapp_x (c_0 \mathbin{;} c) \rangle}
+\and
+\inferrule[E-CastPath]{ }{\langle \sigma, (p \coapp c_0) \coapp c \rangle \tstep^{\mathsf{sil}} \langle \sigma, p \coapp (c_0 \mathbin{;} c) \rangle}
+\and
+\inferrule[E-LetPath]{ }{\langle \sigma, \tLet{x}{(p \coapp c_0)}{u} \rangle \tstep^{\mathsf{real}} \langle \sigma, u[p \coapp c_0 / x] \rangle}
+\\
+\inferrule[E-LetVal]{x \notin \mathrm{dom}(\sigma)}{\langle \sigma, \tLet{x}{(v \coapp_x c_0)}{u} \rangle \tstep^{\mathsf{real}} \langle (\sigma, x \mapsto v),\, u[x \coapp c_0 / x] \rangle}
+\and
+\inferrule[E-AppBeta\dagmark]{\sigma(x) = \vLam{z}{S}{t}}{\langle \sigma, (x \coapp x)\,(y \coapp d) \rangle \tstep^{\mathsf{real}} \langle \sigma, t[y \coapp d / z] \rangle}
+\\
+\inferrule[E-AppAll]{\NF(c)}{\langle \sigma, (p \coapp (c \cdot \cAll{d_1}{d_2}))\,(q \coapp c_q) \rangle \tstep^{\mathsf{sil}} \langle \sigma, ((p \coapp c)\,(q \coapp (c_q \mathbin{;} d_1))) \coapp d_2[q \coapp c_q / z] \rangle}
+\\
+\inferrule[E-ProjCo\dagmark]{c \cstep c'}{\langle \sigma, (x \coapp c).a \rangle \tstep^{\mathsf{sil}} \langle \sigma, (x \coapp c').a \rangle}
+\and
+\inferrule[E-ProjFld\dagmark]{\NF(c)}{\langle \sigma, (x \coapp (c \cdot \cFld{a}{d})).a \rangle \tstep^{\mathsf{sil}} \langle \sigma, ((x \coapp c).a) \coapp d \rangle}
+\and
+\inferrule[E-ProjObj\dagmark]{\Base(c) \\ \sigma(x) = \vNew{z}{R}{ds} \\ ds(a) = t}{\langle \sigma, (x \coapp c).a \rangle \tstep^{\mathsf{real}} \langle \sigma, t[x \coapp x / z] \rangle}
+\\
+\pthRule{\inferrule[E-AppLookup]{\Base(b) \\ \sigma \vdash p \lsteps_{\mathrm{c}} (\vLam{z}{S_0}{t_0}) \coapp c_{\mathrm{lam}}}{\langle \sigma, (p \coapp b)\,(q \coapp c_q) \rangle \tstep^{\mathsf{sil}} \langle \sigma, (\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q) \rangle}}
+\and
+\pthRule{\inferrule[E-LamBeta]{ }{\langle \sigma, (\vLam{z}{S_0}{t_0} \coapp \cId)_p\,(q \coapp c_q) \rangle \tstep^{\mathsf{real}} \langle \sigma, t_0[q \coapp c_q / z] \rangle}}
+\\
+\pthRule{\inferrule[E-LamCo]{c_{\mathrm{lam}} \cstep c_{\mathrm{lam}}'}{\langle \sigma, (\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q) \rangle \tstep^{\mathsf{sil}} \langle \sigma, (\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}}')_p\,(q \coapp c_q) \rangle}}
+\\
+\pthRule{\inferrule[E-LamAll]{\NF(c)}{\langle \sigma, (\vLam{z}{S_0}{t_0} \coapp (c \cdot \cAll{d_1}{d_2}))_p\,(q \coapp c_q) \rangle \tstep^{\mathsf{sil}} \langle \sigma, ((\vLam{z}{S_0}{t_0} \coapp c)_p\,(q \coapp (c_q \mathbin{;} d_1))) \coapp d_2[q \coapp c_q / z] \rangle}}
+\end{mathpar}
+
+\judgheader[($r_{\mathrm{c}} ::= p \mid (\vLam{z}{S}{t}) \coapp c \mid \vNew{z}{T}{ds_{\mathrm{raw}}}\,\langle ds_{\mathrm{op}} \rangle$)]{\cPth{Coerced Store Lookup}}{\sigma \vdash r_{\mathrm{c}} \lstep_{\mathrm{c}} r_{\mathrm{c}}'}
+\begin{mathpar}
+\pthRule{\inferrule[AL-VarNew]{\sigma(x) = \vNew{z}{T}{ds}}{\sigma \vdash x \lstep_{\mathrm{c}} \vNew{z}{T}{\erase{ds}}\,\langle ds[x/z] \rangle}}
+\and
+\pthRule{\inferrule[AL-VarLam]{\sigma(x) = \vLam{z}{S}{t}}{\sigma \vdash x \lstep_{\mathrm{c}} (\vLam{z}{S}{t}) \coapp \cId}}
+\and
+\pthRule{\inferrule[AL-SelP]{\sigma \vdash p \lstep_{\mathrm{c}} q}{\sigma \vdash p.a \lstep_{\mathrm{c}} q.a}}
+\and
+\pthRule{\inferrule[AL-SelV]{\sigma \vdash p \lstep_{\mathrm{c}} \vNew{z}{T}{ds_{\mathrm{raw}}}\,\langle ds_{\mathrm{op}} \rangle \\ ds_{\mathrm{op}}(a) = r_{\mathrm{a}}}{\sigma \vdash p.a \lstep_{\mathrm{c}} \mathsf{rhs}(r_{\mathrm{a}})}}
+\end{mathpar}
+\vspace{-2pt}
+\noindent{\footnotesize\emph{where} $\mathsf{rhs}(q \coapp c_q) = q$, and $\mathsf{rhs}(r_{\mathrm{a}}) = r_{\mathrm{a}}$ on lambda and nested-object fields.}
+\end{deffig}
+
+\begin{deffig}[\layerlegendpdot]{Unmodified bare \DOT{} / \pDOT operational semantics, store lookup, and extended reduction.}{fig:opsem-bare}
+\small
+\renewcommand{\MathparLineskip}{\lineskiplimit=0.68em\lineskip=0.82em plus 0.14em}
+\mprset{andskip=1.05em plus 0.4fil minus 0.2em, sep=1.25em}
+\judgheader{Unmodified Bare \DOT{} / \pDOT Semantics}{\langle \bar{\sigma}, e \rangle \tstep \langle \bar{\sigma}', e' \rangle \quad \cPth{\bar{\sigma} \vdash r \lstep r' \quad \langle \bar{\sigma}, e \rangle \twoheadrightarrow \langle \bar{\sigma}', e' \rangle}}
+\noindent{\footnotesize\emph{Convention:} Rules marked $\dag$ belong to core \DOT; \pDOT replaces them with path lookup $\lstep$ and \textsc{S-AppP}.}
+\begin{mathpar}
+\inferrule[S-LetCtx]{\langle \bar{\sigma}, e_0 \rangle \tstep \langle \bar{\sigma}', e_0' \rangle}{\langle \bar{\sigma}, \tLet{x}{e_0}{e} \rangle \tstep \langle \bar{\sigma}', \tLet{x}{e_0'}{e} \rangle}
+\and
+\inferrule[S-LetVal]{x \notin \mathrm{dom}(\bar{\sigma})}{\langle \bar{\sigma}, \tLet{x}{\bar{v}}{e} \rangle \tstep \langle (\bar{\sigma}, x \mapsto \bar{v}), e \rangle}
+\and
+\inferrule[S-LetPath]{ }{\langle \bar{\sigma}, \tLet{x}{p}{e} \rangle \tstep \langle \bar{\sigma}, e[p/x] \rangle}
+\\
+\inferrule[S-App\dagmark]{\bar{\sigma}(x) = \vLam{z}{S}{e}}{\langle \bar{\sigma}, x\,y \rangle \tstep \langle \bar{\sigma}, e[y/z] \rangle}
+\and
+\inferrule[S-Proj\dagmark]{\bar{\sigma}(x) = \vNew{z}{R}{\bar{ds}} \\ \bar{ds}(a) = e}{\langle \bar{\sigma}, x.a \rangle \tstep \langle \bar{\sigma}, e[x/z] \rangle}
+\\
+\pthRule{\inferrule[S-AppP]{\bar{\sigma} \vdash p \lsteps \vLam{z}{S}{e}}{\langle \bar{\sigma}, p\,q \rangle \tstep \langle \bar{\sigma}, e[q/z] \rangle}}
+\and
+\pthRule{\inferrule[L-Var]{\bar{\sigma}(x) = \bar{v}}{\bar{\sigma} \vdash x \lstep \bar{v}}}
+\and
+\pthRule{\inferrule[L-SelP]{\bar{\sigma} \vdash p \lstep q}{\bar{\sigma} \vdash p.a \lstep q.a}}
+\\
+\pthRule{\inferrule[L-SelV]{\bar{\sigma} \vdash p \lstep \vNew{z}{T}{\bar{ds}} \\ \bar{ds}(a) = r}{\bar{\sigma} \vdash p.a \lstep r[p/z]}}
+\and
+\pthRule{\inferrule[Ext-Red]{\langle \bar{\sigma}, e \rangle \tstep \langle \bar{\sigma}', e' \rangle}{\langle \bar{\sigma}, e \rangle \twoheadrightarrow \langle \bar{\sigma}', e' \rangle}}
+\and
+\pthRule{\inferrule[Ext-Lookup]{\bar{\sigma} \vdash p \lstep r}{\langle \bar{\sigma}, p \rangle \twoheadrightarrow \langle \bar{\sigma}, r \rangle}}
+\end{mathpar}
+\end{deffig}
+
+\Cref{fig:opsem,fig:opsem-bare} give both the System-$F_C$-style coerced small-step semantics
+$\langle \sigma, t \rangle \tstep^{\mathrm{s}} \langle \sigma', t' \rangle$
+($\mathrm{s} \in \{\mathsf{sil}, \mathsf{real}\}$) and unmodified bare \DOT reduction
+$\langle \bar{\sigma}, e \rangle \tstep \langle \bar{\sigma}', e' \rangle$.
+Here $u[p \coapp c_0 / x]$ denotes \emph{coerced substitution}: each occurrence of $x$ is replaced
+by $p$ while any coercion rooted at $x$ has head $x$ replaced by $c_0$ (so $x \cdot e_1 \cdots e_k$
+becomes $c_0 \cdot e_1 \cdots e_k$).
+A final core \emph{answer} is either a coerced value $v \coapp_x c$ or a coerced variable
+$x \coapp c$ (erasing to a bare value $\bar{v}$ or variable $x$).
+Silent steps ($\mathrm{s} = \mathsf{sil}$) normalize receiver coercions, push $\cAll{d_1}{d_2}$ or
+$\cFld{a}{d}$ wrappers onto arguments and results, and compose casts, leaving both $\sigma$ and
+$\erase{t}$ unchanged; real steps ($\mathrm{s} = \mathsf{real}$) match unmodified bare \DOT
+one-to-one.
+
+\FloatBarrier
+\subsection{How Coercion Reduction Replaces Layered \DOT Metatheory}\label{sec:codot:contrasts}
+
+Before proving soundness, two side-by-side contrasts show how local coercion cut-elimination
+operationalizes the proof machinery of standard layered \DOT proofs~\cite{DBLP:journals/pacmpl/RapoportKHL17}.
+
+\begin{taplcontrast}%
+{Contrast 1: Collapsing transitivity through $x.A$ ($S \sub x.A \sub T$)}%
+{Bad bounds such as $\tTyp{A}{\tTop}{\tBot}$ are ruled out at runtime by canonical forms (\Cref{lem:codot-canon}); here we compare how good-bounds transitivity collapses. Suppose $w$ of type $S$ is cast through $x.A$ to $T$, where $x :_{\bare} \tMu{z}{\tTyp{A}{U}{U} \tAnd \dots}$ was widened by $k = k_0 \cdot \cTyp{A}{d_1}{d_2} : x \Rightarrow \tTyp{A}{S}{T}$ ($k_0 = x \cdot \cUnfold \cdot \cAndL$, $d_1 : S \Rightarrow U$, $d_2 : U \Rightarrow T$). Attached to a normal prefix $n : w \Rightarrow S$, the explicit proof is $n \cdot \cDn{x.A}{k}{\cId} \cdot \cUp{x.A}{k}$.}%
+{Standard Layered \DOT Proof}%
+{Core \CoDotSimp Cut-Elimination (5 local steps)}
+\small
+To justify eliminating \mbox{$S \sub x.A \sub T$} on a value $w$:
+\begin{enumerate}[leftmargin=1.4em]
+\item Stratify term typing into four relations: general ($\vdash$), tight ($\vdash_\#$), invertible
+  ($\vdash_{\#\#}$), and precise ($\vdash_!$), alongside general ($\sub$) and tight ($\sub_\#$)
+  subtyping.
+\item Prove \emph{general-to-tight} translation (\mbox{$\vdash \;\to\; \vdash_\#$}) under an inert
+  runtime context $\Gamma$ so type-selection rules read precise bounds from $\Gamma$.
+\item Prove \emph{tight-to-invertible} translation (\mbox{$\vdash_\# \;\to\; \vdash_{\#\#}$}) so
+  subtyping steps through \mbox{$x.A$} collapse into direct bounds \mbox{$S \sub_\# U$} and
+  \mbox{$U \sub_\# T$} via \mbox{$\{A : U \mathbin{..} U\}$}.
+\end{enumerate}
+&
+\small
+The coercion carries its own proof and normalizes locally via \Cref{fig:costep}:
+\[
+\begin{aligned}
+  &n \cdot \cDn{x.A}{(k_0 \cdot \cTyp{A}{d_1}{d_2})}{\cId} \cdot \cUp{x.A}{k} \\
+  &\cstep_{\textsc{R-DnTyp}}\;
+    n \cdot \cDn{x.A}{k_0}{d_1} \cdot \cUp{x.A}{k} \\
+  &\cstep_{\textsc{R-DnBase}}\;
+    n \cdot \cIn{x.A}{d_1} \cdot \cUp{x.A}{k} \\
+  &\cstep_{\textsc{R-UpTyp}}\;
+    \bigl(n \cdot \cIn{x.A}{d_1} \cdot \cUp{x.A}{k_0}\bigr) \mathbin{;} d_2 \\
+  &\cstep_{\textsc{R-UpBase}}\;
+    \bigl(n \cdot \cIn{x.A}{d_1} \cdot \cOut{x.A}\bigr) \mathbin{;} d_2 \\
+  &\cstep_{\textsc{R-InOut}}\;
+    (n \mathbin{;} d_1) \mathbin{;} d_2.
+\end{aligned}
+\]
+No auxiliary typing layers are needed: \textsc{R-InOut} cancels the seal against the unseal and
+stitches \mbox{$d_1 : S \Rightarrow U$} and \mbox{$d_2 : U \Rightarrow T$} directly onto~$n$.
+\end{taplcontrast}
+
+\begin{taplcontrast}%
+{Contrast 2: Peeling function and intersection wrappers at application}%
+{Suppose $\sigma(x) = \vLam{z}{S_1}{t_0}$ has bare type $\tAll{z}{S_1}{T_1}$ and a client calls $x$ after widening it through both pairing and a function upcast: $c = x \cdot \cPair{\cAll{d_1}{d_2}}{\cTop} \cdot \cAndL : x \Rightarrow \tAll{z}{S_2}{T_2}$, applied to $y \coapp d$ with $d : y \Rightarrow S_2$.}%
+{Standard Layered \DOT Proof}%
+{Core \CoDotSimp Operational Semantics (3 steps)}
+\small
+To justify $\beta$-reducing \mbox{$\langle \bar{\sigma}, x\,y \rangle \tstep \langle \bar{\sigma}, \erase{t_0}[y/z] \rangle$}:
+\begin{enumerate}[leftmargin=1.4em]
+\item Translate $x$'s general typing through tight ($\vdash_\#$), invertible ($\vdash_{\#\#}$),
+  and precise ($\vdash_!$) typing to peel the intersection and function upcasts, exposing
+  $\Gamma(x) = \mbox{$\tAll{z}{S_1}{T_1}$}$ with \mbox{$S_2 \sub S_1$} and
+  $\Gamma, \mbox{$z : S_2$} \vdash \mbox{$T_1 \sub T_2$}$.
+\item Prove a \emph{narrowing lemma} to retype $t_0$ under the narrower binding \mbox{$z : S_2$},
+  substitute~$y$, and apply subsumption (\mbox{$T_1[y/z] \sub T_2[y/z]$}) to preserve the call's
+  type.
+\end{enumerate}
+&
+\small
+The operational semantics peels wrappers directly in place (\Cref{fig:opsem}):
+\[
+\begin{aligned}
+  &\langle \sigma,\, (x \coapp (x \cdot \cPair{\cAll{d_1}{d_2}}{\cTop} \cdot \cAndL))\,(y \coapp d) \rangle \\
+  &\tstep^{\mathsf{sil}}_{\textsc{E-AppCo}}\;
+    \langle \sigma,\, (x \coapp (x \cdot \cAll{d_1}{d_2}))\,(y \coapp d) \rangle \\
+  &\tstep^{\mathsf{sil}}_{\textsc{E-AppAll}}\;
+    \langle \sigma,\, ((x \coapp x)\,(y \coapp (d \mathbin{;} d_1))) \coapp d_2[y \coapp d / z] \rangle \\
+  &\tstep^{\mathsf{real}}_{\textsc{E-AppBeta}}\;
+    \langle \sigma,\, t_0[y \coapp (d \mathbin{;} d_1) / z] \coapp d_2[y \coapp d / z] \rangle.
+\end{aligned}
+\]
+No narrowing lemma is needed: $d_1$ is pushed onto the argument, $d_2$ becomes a result cast, and
+the single real step erases to \mbox{$\langle \erase{\sigma}, x\,y \rangle \tstep \langle \erase{\sigma}, \erase{t_0}[y/z] \rangle$}.
+\end{taplcontrast}
+
+\subsection{Type Soundness of Pure Core \CoDotSimp}\label{sec:codot:meta}
+
+We now verify the four-step soundness argument for pure core \CoDotSimp.
+A context $\Gamma$ is \emph{well-formed} ($\Gamma\;\mathsf{wf}$) when every binding in $\Gamma$ is
+bare ($x :_{\bare} P$) and $P$ is a concrete value shape: either $\tMu{z}{R}$ with
+$\mathsf{Record}(R)$ (exact type members $\tTyp{A}{U}{U}$ and pairwise distinct labels) or
+$\tAll{z}{S}{U}$.
+A store typing $\sigma \vdash \Gamma$ pairs $\sigma = [x_1 \mapsto v_1, \dots, x_k \mapsto v_k]$
+with a well-formed bare context $\Gamma = [x_1 :_{\bare} P_1, \dots, x_k :_{\bare} P_k]$ such that
+$\Gamma_{<i} \vdash v_i : P_i$ for each~$i$.
+By structural induction on coercion typing, meta-level composition is admissible for every
+ungrounded static coercion $d$: if $\Gamma \vdash_o c : \mathit{src} \Rightarrow M$ and
+$\Gamma \vdash_o d : M \Rightarrow T$, then $\Gamma \vdash_o c \mathbin{;} d : \mathit{src} \Rightarrow T$.
+Likewise, both coerced substitution $u[y \coapp d / z]$ (for $z :_{\coerced} S$ and
+$\Gamma \vdash_y d : y \Rightarrow S$) and bare self-renaming $t[x \coapp x / z]$ (for
+$z :_{\bare} \tMu{z}{R}$ and $x :_{\bare} \tMu{z}{R} \in \Gamma$) preserve term typing and commute
+with erasure.
+
+\begin{lemma}[Core Canonical Forms]\label{lem:codot-canon}
+Assume $\Gamma\;\mathsf{wf}$.
+\begin{enumerate}
+\item \emph{(Base shapes)} If $\Base(b)$ and $\Gamma \vdash_x b : x \Rightarrow T$, then either
+  $b = x$ with $T = \Gamma(x) \in \{\tMu{z}{R},\, \tAll{z}{S}{U}\}$, or $\Gamma(x) = \tMu{z}{R}$ and
+  $T$ is a component of $R[x/z]$ (an intersection, a field $\tFld{a}{U}$ in $R[x/z]$, or an exact
+  type member $\tTyp{A}{U}{U}$ with $\Delta_\Gamma(x, A) = U$).
+  In particular, no base coercion has type $\tBot$ or $y.A$.
+\item \emph{(Normal forms)} If $\NF(n)$ and $\Gamma \vdash_x n : x \Rightarrow T$, then:
+  $T \neq \tBot$;
+  if $T = \tTyp{A}{S}{U}$ then $n = n_0 \cdot \cTyp{A}{d_1}{d_2}$ or ($\Base(n)$ with $S = U = \Delta_\Gamma(x, A)$);
+  if $T = y.A$ then $n = n_0 \cdot \cIn{y.A}{d}$ for that exact $(y, A)$;
+  if $T = S_1 \tAnd S_2$ then $n = n_0 \cdot \cPair{d_1}{d_2}$ or $\Base(n)$;
+  if $T = \tMu{z}{U}$ then $n = n_0 \cdot \cFold$ or $\Base(n)$;
+  if $T = \tAll{z}{S}{U}$ then $n = n_0 \cdot \cAll{d_1}{d_2}$ or ($n = x$ with $\Gamma(x) = \tAll{z}{S}{U}$);
+  and if $T = \tFld{a}{U}$ then $n = n_0 \cdot \cFld{a}{d}$ or ($\Base(n)$ with $\Gamma(x) = \tMu{z}{R}$ declaring $\tFld{a}{U}$).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}[Proof idea]
+Part~(1) inducts on $\Base(b)$: \textsc{C-Unfold} opens $\tMu{z}{R}$ to $R[x/z]$ and
+\textsc{C-AndL}/\textsc{C-AndR} descend into components of $R[x/z]$, where $\mathsf{Record}(R)$
+guarantees exactness $S = U = \Delta_\Gamma(x, A)$.
+Part~(2) is an immediate case split on $\NF(n)$: each non-base constructor fixes its outer type
+constructor, and none produces $\tBot$.
+\end{proof}
+
+\begin{lemma}[Determinism of Coercion Reduction]\label{lem:codot-det}
+If $c \cstep c_1$ and $c \cstep c_2$, then $c_1 = c_2$.
+\end{lemma}
+
+\begin{proof}[Proof idea]
+No normal coercion steps, so the $\NF$ and $\Base$ side conditions of all 11 unshaded rules in
+\Cref{fig:costep} are pairwise disjoint.
+\end{proof}
+
+\begin{theorem}[Coercion Preservation]\label{thm:codot-copres}
+If $\Gamma\;\mathsf{wf}$, $\Gamma \vdash_x c : x \Rightarrow T$, and $c \cstep c'$, then
+$\Gamma \vdash_x c' : x \Rightarrow T$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+By induction on $c \cstep c'$: \textsc{R-UpBase} and \textsc{R-DnBase} invoke
+\Cref{lem:codot-canon}(1) to get exactness $S = U = \Delta_\Gamma(y, A)$ for
+\textsc{C-Out}/\textsc{C-In}; \textsc{R-InOut} equates the two $\Delta_\Gamma(y, A)$ lookups by
+determinism of $\Delta_\Gamma$ and retypes $c_0 \mathbin{;} d$ by Composition; all remaining rules
+follow directly from inversion and Composition.
+\end{proof}
+
+\begin{theorem}[Coercion Progress]\label{thm:codot-coprog}
+If $\Gamma\;\mathsf{wf}$ and $\Gamma \vdash_x c : x \Rightarrow T$, then either $\NF(c)$ or
+$\exists c'.\; c \cstep c'$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+By induction on $\Gamma \vdash_x c : x \Rightarrow T$: for $c_0 \cdot e$ with $\NF(c_0)$,
+\textsc{C-Bot} is vacuous by \Cref{lem:codot-canon}(2) (no normal form has type $\tBot$), and every
+remaining eliminator matches its corresponding canonical form in \Cref{lem:codot-canon}(2).
+\end{proof}
+
+\begin{theorem}[Coercion Normalization]\label{thm:codot-norm}
+Every core coercion $c$ terminates unconditionally under $\cstep$.
+Consequently, whenever $\Gamma\;\mathsf{wf}$ and $\Gamma \vdash_x c : x \Rightarrow T$, there
+exists a unique normal coercion $n$ such that $c \csteps n$, $\NF(n)$, and
+$\Gamma \vdash_x n : x \Rightarrow T$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Every core step strictly decreases the lexicographic measure $(\mathsf{Elim}(c), \mathsf{Size}(c)) \in \mathbb{N}^2$
+(the restriction of Appendix~\ref{app:norm:codot}'s $\mathbb{N}^3$ measure to $\cFix{\cdot}$-free terms):
+$\beta$- and type-peeling rules consume an active eliminator, while \textsc{R-FoldUnfold} and
+\textsc{R-UpBase}/\textsc{R-DnBase} shrink syntactic size.
+Combining unconditional termination with \Cref{lem:codot-det,thm:codot-copres,thm:codot-coprog}
+yields unique well-typed normal forms.
+\end{proof}
+
+\begin{theorem}[Term Preservation]\label{thm:codot-tmpres}
+If $\sigma \vdash \Gamma$, $\Gamma \vdash t : T$, and
+$\langle \sigma, t \rangle \tstep^{\mathrm{s}} \langle \sigma', t' \rangle$, then there exists
+$\Gamma' \supseteq \Gamma$ such that $\sigma' \vdash \Gamma'$ and $\Gamma' \vdash t' : T$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+By induction on $\tstep^{\mathrm{s}}$: \textsc{E-LetVal} extends $\Gamma$ with $x :_{\bare} P$ and
+applies coerced substitution; \textsc{E-AppCo}/\textsc{E-ProjCo} invoke \Cref{thm:codot-copres};
+\textsc{E-AppAll}/\textsc{E-ProjFld} push wrappers using Composition and coerced substitution; and
+\textsc{E-AppBeta}/\textsc{E-ProjObj} substitute into stored lambdas or object fields.
+\end{proof}
+
+\begin{theorem}[Term Progress]\label{thm:codot-tmprog}
+If $\sigma \vdash \Gamma$ and $\Gamma \vdash t : T$, then either $t$ is a core answer
+($v \coapp_x c$ or $x \coapp c$) or there exist $\sigma', t', \mathrm{s}$ such that
+$\langle \sigma, t \rangle \tstep^{\mathrm{s}} \langle \sigma', t' \rangle$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+By induction on $\Gamma \vdash t : T$: applications $(x \coapp c)\,(y \coapp d)$ step by
+\textsc{E-AppCo} (\Cref{thm:codot-coprog}) until $\NF(c)$, peel $\cAll{d_1}{d_2}$ via
+\textsc{E-AppAll}, and then fire \textsc{E-AppBeta} once \Cref{lem:codot-canon}(2) forces $c = x$
+and $\sigma(x) = \vLam{z}{S}{t_0}$; field projections proceed identically via \textsc{E-ProjCo},
+\textsc{E-ProjFld}, and \textsc{E-ProjObj}.
+\end{proof}
+
+\begin{theorem}[Erasure Simulation]\label{thm:codot-sim}
+If $\langle \sigma, t \rangle \tstep^{\mathrm{s}} \langle \sigma', t' \rangle$, then
+$\sigma' = \sigma$ and $\erase{t'} = \erase{t}$ when $\mathrm{s} = \mathsf{sil}$, and
+$\langle \erase{\sigma}, \erase{t} \rangle \tstep \langle \erase{\sigma'}, \erase{t'} \rangle$
+in unmodified bare \DOT when $\mathrm{s} = \mathsf{real}$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Immediate by inspection of every unshaded rule in \Cref{fig:opsem} and commutation of coerced
+substitution with erasure ($\erase{u[y \coapp d / z]} = \erase{u}[y/z]$).
+\end{proof}
+
+\begin{theorem}[Silent-Step Termination]\label{thm:codot-sil}
+Every core configuration $\langle \sigma, t \rangle$ terminates constructively under
+$\tstep^{\mathsf{sil}}$.
+Hence under $\sigma \vdash \Gamma$ and $\Gamma \vdash t : T$, finitely many silent steps reach
+either a core answer or a configuration that takes a $\mathsf{real}$ step.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+By structural induction on $t$: \textsc{E-AppCo}/\textsc{E-ProjCo} decrease the coercion
+termination measure (\Cref{thm:codot-norm}), \textsc{E-AppAll}/\textsc{E-ProjFld} decrease
+coercion size, and \textsc{E-CastVal}/\textsc{E-CastPath} eliminate a cast wrapper directly.
+\end{proof}
+
+\begin{theorem}[Type Safety for Bare \DOT]\label{thm:codot-safety}
+For any well-typed configuration $\sigma \vdash \Gamma$ and $\Gamma \vdash t : T$, either
+$\erase{t}$ is a bare answer ($\bar{v}$ or $x$) or there exist $\sigma', t'$ with
+$\sigma' \vdash \Gamma'$, $\Gamma' \vdash t' : T$, and
+$\langle \erase{\sigma}, \erase{t} \rangle \tstep \langle \erase{\sigma'}, \erase{t'} \rangle$.
+In particular, for any closed program $\emptyset \vdash t : T$, every reachable state along a
+deterministic bare \DOT execution $\langle \emptyset, \erase{t} \rangle \tsteps \langle \bar{\sigma}, e \rangle$
+either is a bare answer or steps.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+By \Cref{thm:codot-sil,thm:codot-tmprog,thm:codot-tmpres}, finitely many silent steps preserve
+typing and $\erase{t}$ while reaching either an answer or a real step matching bare \DOT via
+\Cref{thm:codot-sim}; the multi-step statement follows by induction along $\tsteps$ using
+determinism of bare \DOT reduction (in Lean, \S\ref{sec:mech}, the standalone store-free
+\CoDotSimp development mechanizes the single-step theorem directly, while full store-based
+\CoPDotSimp mechanizes multi-step safety in \Cref{thm:cpdot-safety}).
+\end{proof}

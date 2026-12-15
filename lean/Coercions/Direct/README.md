@@ -1,15 +1,17 @@
-# Direct coercion evaluation (`Direct/`)
+# Direct syntactic coercion calculi (`Direct/`)
 
-Direct, constructive type soundness for DOT and full pDOT — **without** compiling to a separate FC target and **without** runtime proxy objects.
+Direct, constructive type soundness for DOT and full pDOT — **without** compiling to a separate System FC target, **without** runtime proxy objects, and **without** layered typing hierarchies (`⊢`, `⊢#`, `⊢##`, `⊢!`).
 
-**Core idea:** instead of interleaving coercions with terms during reduction, the calculus keeps ordinary DOT/pDOT types, attaches explicit coercions to references and paths, and evaluates coercions **purely** into canonical *views* of stored values. Separating coercion evaluation from term reduction makes substitution, narrowing, canonical forms, and erasure lifting clean and elementary — even with guarded cyclic subtyping and native union types.
+**Core idea:** represent subtyping derivations explicitly as first-class snoc-list syntactic coercions (`c`) attached to terms, and treat coercion reduction (`c ⟼ c'`) as deterministic local cut-elimination on subtyping proofs. Under a System-$F_C$-style small-step operational semantics, coercion normalization, cast composition, and wrapper pushing proceed through *silent* steps that leave erased terms unchanged and terminate constructively, while *real* computational steps simulate unmodified bare DOT and pDOT one-to-one.
 
-The three developments build on each other:
+The active developments (16,208 LOC across 13 core modules, 0 `sorry`, strictly constructive with zero `Classical.choice`):
 
-1. **[`CoDot/`](CoDot/README.md)** — **WadlerFest DOT-MNF.** Proves direct safety for coerced DOT-MNF, elaboration from unannotated `DotMNF`, administrative-step termination, and safety for all WadlerFest presentations (`CoDot.source_safety`).
-2. **[`CoDotFix/`](CoDotFix/README.md)** — **Guarded cyclic subtyping + constructive termination.** Adds productive recursive coercions (`fix`) and lazy lower-bound sealing (`boxDown`) to support both guarded and unguarded cyclic abstract type members (`BoolModule`, `Figure2`, `Option`, `List`), with unconditional constructive termination (zero `Classical.choice`) and a proved-sound computable runner.
-3. **[`CoPDotFix/`](CoPDotFix/README.md)** — **Full pDOT + cycles + native union types.** Scales `CoDotFix` to all 33 rules of pDOT (multi-step paths, nested literals, singleton aliases, `PathSafe`) plus guarded cycles, native union types with distributivity (`distL`), non-dependent unfolding (`unfoldFree`), and kernel-checked execution traces.
+1. **[`CoDotSimp/`](CoDotSimp/)** (4,556 LOC) — **Store-free DOT core + guarded `fix`.** Unified snoc-list coercion grammar, single `CoTy` judgment, deterministic 12-rule `Step`, constructive $\mathbb{N}^3$ termination (`Elim`, `Unf`, `Size`), bare DOT-MNF soundness, declarative `DotMNF` and 3-mode `SubFix` elaborations, and worked examples (including the bareness counterexample).
+2. **[`CoPDotSimp/`](CoPDotSimp/)** (11,652 LOC) — **Full store-based pDOT + unions + guarded `fix` + paths/singletons.** Extends the same snoc-list architecture to all 33 rules of pDOT with binary unions and left distributivity (`distL`), guarded coinductive subtyping (`fix`), arbitrary-length paths and singleton types, constructive $<\omega^\omega$ polynomial-ordinal termination (`Poly.lean`, `Norm.lean`), `PathSafe`, extended-reduction safety for bare pDOT, and all 8 pDOT benchmarks (`E1`–`E8`).
+3. **[`Types.lean`](Types.lean)** — Shared pDOT type/declaration AST extended with binary unions (`Ty.or`) and exact embedding/erasure to `PDot.Source`.
 
-**Write-ups:** [`papers/codot-report/`](../../../papers/codot-report/) (coercion-first technical report covering `CoDot`, `CoDotFix`, and `CoPDotFix`) and [`papers/codot-fix/`](../../../papers/codot-fix/) (original `acmart` paper draft).
+**Superseded prototypes:** [`Archive/`](Archive/README.md) preserves the earlier view/wrapper/CEK prototypes (`CoDot`, `CoDotFix`, `CoPDotFix`) for reference.
 
-**Build:** `lake build CoDot CoDotFix CoPDotFix`
+**Write-ups:** [`papers/codot-report/`](../../../papers/codot-report/) (25-page direct syntactic coercion technical report covering `CoDotSimp` and `CoPDotSimp`) and [`papers/codot-fix/`](../../../papers/codot-fix/) (earlier `acmart` paper draft covering the archived view-based prototypes).
+
+**Build:** `lake build CoDotSimp CoPDotSimp` (or `lake build CoDot CoDotFix CoPDotFix` for the archived prototypes)

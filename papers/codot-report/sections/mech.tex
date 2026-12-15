@@ -1,0 +1,184 @@
+\section{Mechanization and Related Work}\label{sec:mech}
+
+Our Lean~4~\cite{DBLP:conf/cade/Moura021} artifact mechanizes both the full store-based
+\CoPDotSimp calculus (11,652~LOC, where field access is path projection $p.a$ and all three
+extensions are active) and a standalone store-free environment variant of the \CoDotSimp core with
+term field selection $(x \coapp c).a$ and guarded $\cFix{\cdot}$ (4,556~LOC), using intrinsically
+scoped de~Bruijn indices.
+Both developments also include their declarative source-language elaborations
+(Appendix~\ref{app:elab}) and worked examples.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedleft\arraybackslash}p{3.1em}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Calc.} & \textbf{Module} & \textbf{LOC} & \textbf{Key Mechanized Contents} \\
+\midrule
+\CoDotSimp & \formalid{CoDotSimp/Core.lean} & 987 & Syntax, $\ProdSpine$, single \formalid{CoTy}, \formalid{Base}/\formalid{NF}, 12-rule \formalid{Step}, determinism \\
+\CoDotSimp & \formalid{CoDotSimp/Eval.lean} & 2,024 & Canonical forms, preservation, progress, $(\mathsf{Elim},\mathsf{Unf},\mathsf{Size})$ normalization \\
+\CoDotSimp & \formalid{CoDotSimp/Term.lean} & 930 & Store-free term typing/reduction, silent termination, bare \DOT soundness \\
+\CoDotSimp & \formalid{CoDotSimp/Elab.lean} & 344 & Declarative \DotMNF and 3-mode \SubFix elaborations (Appendix~\ref{app:elab}) \\
+\CoDotSimp & \formalid{CoDotSimp/Examples.lean} & 271 & Church booleans, self-alias, alias chains, bareness counterexample \\
+\cmidrule(lr){2-4}
+ & \emph{\CoDotSimp subtotal} & \emph{4,556} & \\
+\midrule
+\CoPDotSimp & \formalid{CoPDotSimp/Poly.lean} & 397 & Constructive $<\omega^\omega$ polynomial ordinals and well-foundedness \\
+\CoPDotSimp & \formalid{CoPDotSimp/Core.lean} & 1,153 & Paths, alias/type equivalence, unions, $\mathsf{stat}$/$\mathsf{run}$ \formalid{CoTy}, 31-rule \formalid{Step} \\
+\CoPDotSimp & \formalid{CoPDotSimp/Subst.lean} & 2,803 & Weakening, renaming, path substitution, coerced substitution \\
+\CoPDotSimp & \formalid{CoPDotSimp/Eval.lean} & 1,688 & Grounded \& ungrounded canonical forms, preservation, progress \\
+\CoPDotSimp & \formalid{CoPDotSimp/Norm.lean} & 1,759 & $(\mathsf{epoly}, \mathsf{poly}, \mathsf{size})$ unconditional termination and normalization \\
+\CoPDotSimp & \formalid{CoPDotSimp/Term.lean} & 3,079 & Coerced \pDOT opsem, store typing, \PathSafe, erasure simulation \\
+\CoPDotSimp & \formalid{CoPDotSimp/Elab.lean} & 479 & Full 33-rule declarative \pDOT elaboration + 3-mode \SubFix \\
+\CoPDotSimp & \formalid{CoPDotSimp/Examples.lean} & 294 & All 8 \pDOT benchmarks (\formalid{E1}--\formalid{E8}), union trace, cyclic nested-alias safety \\
+\cmidrule(lr){2-4}
+ & \emph{\CoPDotSimp subtotal} & \emph{11,652} & \\
+\midrule
+\textbf{Total} & \textbf{13 modules} & \textbf{16,208} & \textbf{0 \texttt{sorry}, strictly constructive (\texttt{propext}, \texttt{Quot.sound})} \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of the 13 core Lean~4 modules for \CoDotSimp and \CoPDotSimp (excluding shared bare AST and source-language definitions).}
+\label{tab:mech}
+\end{table}
+
+\Cref{tab:mech} summarizes the 13 core mechanization modules (16,208~LOC in total), and
+\Cref{tab:leanmap} maps our main theorems to their exact Lean~4 declarations.\footnote{Consolidating
+an earlier prototype (\CoPDotFix, 13,850~LOC for \pDOT) that separated coercion views, wrapper stacks,
+and abstract-machine states into the single snoc-list grammar and syntactic reduction relation of
+\CoPDotSimp reduced the \pDOT development to 11,652~LOC ($\approx 16\%$) while also yielding the
+standalone 4,556-LOC \CoDotSimp calculus.}
+All theorems compile with zero \texttt{sorry} and zero custom axioms, and Lean's axiom audit
+(\texttt{\#print axioms}) confirms that every top-level theorem depends only on the constructive
+axioms \texttt{propext} and \texttt{Quot.sound}, with no use of \texttt{Classical.choice}.
+In addition, \formalid{CoPDotSimp/Examples.lean} verifies end-to-end type safety with \PathSafe{}
+for all 8 benchmark programs \formalid{E1}--\formalid{E8} from Rapoport and Lhot\'ak's \pDOT
+suite~\cite{DBLP:journals/pacmpl/RapoportL19} (explicitly instantiating extended-reduction safety
+for \formalid{E1}, \formalid{E5}, and \formalid{E8}, while \formalid{pdot\_source\_ext\_safety}
+covers every closed well-typed \pDOT program), as well as a closed cyclic nested-alias program
+combining $\cFix{\cdot}$, $\formalkw{dn}$, and $\formalkw{conv}$ across nested modules.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Paper Result} & \textbf{\CoDotSimp (Store-Free Core + $\cFix{\cdot}$)} & \textbf{\CoPDotSimp (Full Store-Based \pDOT)} \\
+\midrule
+Coercion det./pres./prog. & \formalid{Step.\{det,preservation,progress\}} & \formalid{Step.\{det,preservation,progress\}}, \formalid{Step.\{preservation\_all,progress\_all\}} \\
+Coercion normalization & \formalid{Step.terminates}, \formalid{CoTy.normalizes} & \formalid{Step.terminates}, \formalid{CoTy.\{normalizes,normalizes\_all\}} \\
+Bareness counterexample (\S\ref{sec:ext:fix}) & \formalid{counterexample\_blocked} (\formalid{Examples.lean}) & --- (same $\PureK$ guard) \\
+Term pres./prog./silent term. & \formalid{TmStep.\{preservation,progress\}}, \formalid{SilentStep.terminates} & \formalid{CoRed.\{det,preservation,progress\}}, \formalid{ConfTy.silent\_terminates} \\
+Liveness \& \PathSafe & --- & \formalid{CoTy.live}, \formalid{StoreTy.path\_safe} \\
+Bare type safety & \formalid{erased\_sound}, \formalid{erased\_sound\_closed} (1-step) & \formalid{TypedTm.\{safety,ext\_safety\}} (multi-step) \\
+Source elaborations (App.~\ref{app:elab}) & \formalid{dot\_erased\_sound}, \formalid{SubFix.elab} & \formalid{pdot\_source\_\{safety,ext\_safety\}}, \formalid{SubFix.elab} \\
+\bottomrule
+\end{tabularx}
+\caption{Correspondence between main paper theorems and verified Lean~4 declarations.}
+\label{tab:leanmap}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}Xcccccc@{}}
+\toprule
+\textbf{System} & \textbf{Unions} & \textbf{Distrib.} & \textbf{Rec.\ sub.} & \textbf{Paths / sngl.} & \textbf{Unmod.\ sem.} & \textbf{Constructive} \\
+\midrule
+\CoDotSimp (this work) & -- & -- & \checkmark{} ($\cFix{\cdot}$) & -- & \checkmark{} (\DotMNF) & \checkmark{} ($\mathbb{N}^3$) \\
+\CoPDotSimp (this work) & \checkmark & \checkmark & \checkmark{} ($\cFix{\cdot}$) & \checkmark & \checkmark{} (\pDOT) & \checkmark{} ($<\omega^\omega$) \\
+Layered \DOT~\cite{DBLP:journals/pacmpl/RapoportKHL17} & -- & -- & -- & -- & \checkmark{} (direct) & classical (TLC) \\
+Layered \pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} & -- & -- & -- & \checkmark & \checkmark{} (direct) & classical (TLC) \\
+\textsf{gDOT} / Iris~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20} & \checkmark & \checkmark & \checkmark{} ($\blacktriangleright$) & \checkmark{} ($\blacktriangleright$) & $\circ$ (guarded) & $\circ$ (Iris) \\
+\bottomrule
+\end{tabularx}
+\caption{Feature and proof-technique comparison across \DOT-family soundness developments.
+The Coq proofs of layered \DOT/\pDOT import TLC's classical axioms; in \textsf{gDOT}/Iris,
+$\blacktriangleright$ denotes later-guarded recursive and path rules (with semantic union and
+distributivity rules proved in the Iris model), and $\circ$ indicates a guarded semantics rather
+than a direct syntactic proof for unmodified \pDOT.}
+\label{tab:comparison}
+\end{table}
+
+\paragraph{Related work.}
+\Cref{tab:comparison} compares \CoDotSimp and \CoPDotSimp with existing \DOT-family soundness
+developments.
+
+\emph{Explicit coercions and coercion abstraction.}
+Our operational architecture descends from System~$F_C$~\cite{DBLP:conf/tldi/SulzmannCJD07}, where
+coercions are erased after pushing casts across eliminators and checking context consistency.
+In our setting, context well-formedness $\Gamma\;\mathsf{wf}$ (exact type-member bounds on every
+runtime binding) plays the role of $F_C$'s consistency condition, while bad bounds may still occur
+under abstract parameters.
+Cretin and R\'emy~\cite{DBLP:conf/popl/CretinR12,DBLP:conf/lics/CretinR14} study erasable coercion
+abstraction and recursive coercion constraints in System~$F$.
+Their coercions are abstractable retyping terms whose soundness relies on strong normalization of
+coercion reduction under a consistent environment; by contrast, \CoDotSimp and \CoPDotSimp handle
+path-dependent type projections, potentially inconsistent local bounds, path aliasing, and guarded
+coinductive subtyping ($\cFix{\cdot}$) while keeping coercion reduction unconditionally terminating
+even on ill-typed coercions.
+
+\emph{Coercive distributive subtyping for intersections and unions.}
+Coercive interpretations of subtyping with intersections and unions have been studied by
+Dunfield~\cite{DBLP:journals/jfp/Dunfield14} (elaborating intersection and union types into
+explicit merges and case expressions) and by Bi, Oliveira, and
+Schrijvers~\cite{DBLP:conf/ecoop/BiOS18} (BCD-style distributive subtyping compiled into runtime
+coercion terms).
+Those systems compile subtyping into term-level coercions that execute at runtime (or alter the
+evaluation semantics).
+In \CoPDotSimp, binary unions and left distributivity ($\cDistL$) are witnessed purely inside the
+erasable coercion language, so coercion reduction resolves distributivity statically or via silent
+normalization steps while the erased operational semantics remains unmodified bare \pDOT.
+
+\emph{Soundness proofs for \DOT and \pDOT.}
+Layered syntactic proofs for \DOT~\cite{DBLP:journals/pacmpl/RapoportKHL17} and
+\pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} stratify typing into general ($\vdash$), tight
+($\vdash_\#$), invertible ($\vdash_{\#\#}$), and precise ($\vdash_!$) judgments alongside general
+and tight subtyping, with separate inversion lemmas per layer.
+Our coercion architecture trades those typing hierarchies for a single coercion typing judgment
+(split only by $\mathsf{stat}$/$\mathsf{run}$ for runtime path-equivalence retyping), a syntactic
+coercion-reduction relation, and its termination proof.
+While adding binary unions and $\cDistL$ still extends canonical forms and requires upgrading the
+termination measure from $\mathbb{N}^3$ to $<\omega^\omega$, all subtyping witnesses remain
+uniformly represented in one snoc-list calculus.
+Step-indexed logical relations in Iris (\textsf{gDOT})~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20}
+and definitional interpreters~\cite{DBLP:conf/popl/AminR17} support rich semantic typing rules
+(including unions, distributivity, and later-guarded recursive subtyping in \textsf{gDOT}) at the
+cost of step-indexing and higher-order separation logic; by comparison, our proof stays syntactic
+and strictly constructive, proving soundness directly for unmodified bare \DOT and \pDOT via
+well-founded induction on $\mathbb{N}^3$ or constructive ordinals below $\omega^\omega$.
+
+\emph{Recursive subtyping and complementary extensions.}
+Our guarded fixed-point coercion $\cFix{\cdot}$ adapts coinductive recursive
+subtyping~\cite{DBLP:journals/toplas/AmadioC93,DBLP:journals/fuin/BrandtH98} to \DOT's
+path-dependent type members and bad bounds using the syntactic $\ProdSpine$/$\PureK$ guard.
+Extensions of \DOT with GADT reasoning and pattern
+matching~\cite{DBLP:conf/scala/ParreauxBG19,DBLP:journals/pacmpl/Boruch-GruszeckiWXP22},
+higher-order type intervals~\cite{DBLP:journals/pacmpl/StuckiG21}, and type-preserving compilation
+for Scala~\cite{martres2023compilation} are complementary.
+
+\section{Conclusion and Limitations}\label{sec:conc}
+
+We have presented a direct syntactic coercion architecture for \DOT and \pDOT that replaces layered
+typing hierarchies with first-class erasable subtyping proofs, local coercion cut-elimination, and
+constructive termination proofs on $\mathbb{N}^3$ and polynomial ordinals below $\omega^\omega$.
+The resulting Lean~4 mechanization is strictly constructive and proves type safety (including
+\PathSafe{} and extended-reduction progress) directly for unmodified bare \DOT and \pDOT.
+
+Three limitations suggest natural directions for future work:
+\begin{itemize}
+\item \emph{Syntactic productivity of $\cFix{\cdot}$.}
+  The $\ProdSpine$/$\PureK$ guard is syntactic and rejects unguarded recursive coercions---for
+  instance, recursive subtyping through eliminators or through abstract coerced type-member
+  parameters---whereas step-indexed semantic models such as \textsf{gDOT} can justify some
+  non-syntactically guarded equivalences under a later modality.
+\item \emph{Diverging alias chains under \PathSafe.}
+  Following Rapoport and Lhot\'ak~\cite{DBLP:journals/pacmpl/RapoportL19}, \PathSafe guarantees
+  that bare path lookup never gets stuck on a missing field or non-object, not that lookup
+  terminates on cyclic alias graphs (e.g., $\{a = z.a\}$).
+  Static cycle rejection would strengthen \PathSafe to lookup termination.
+\item \emph{Richer Scala~3 features and type-preserving compilation.}
+  Extending the coercion language with higher-kinded type members~\cite{DBLP:journals/pacmpl/StuckiG21}
+  or GADT equality constraints~\cite{DBLP:journals/pacmpl/Boruch-GruszeckiWXP22}, and using
+  erasable snoc-list coercions as an explicit evidence IR for type-preserving Scala~3
+  compilation~\cite{martres2023compilation}, remain open avenues.
+\end{itemize}
