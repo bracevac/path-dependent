@@ -1,0 +1,415 @@
+\section{Modular Extensions}\label{sec:ext}
+
+Each of the three extensions below layers a localized set of accented rules onto the exact same
+six figures (\Cref{fig:syntax,fig:coty,fig:costep,fig:tmty,fig:opsem,fig:opsem-bare}) while preserving the
+four-step soundness architecture of \S\ref{sec:codot:meta}.
+Binary unions (\S\ref{sec:ext:unions}) and guarded coinductive subtyping (\S\ref{sec:ext:fix})
+add \emph{zero} rules to term typing (\Cref{fig:tmty}) or operational semantics
+(\Cref{fig:opsem,fig:opsem-bare}).
+
+\subsection{Binary Unions and Distributivity~\texorpdfstring{\layerbadge{unibg}{unibd}{unitxt}{Unions}}{(Unions)}}\label{sec:ext:unions}
+
+Scala~3 supports first-class union types $S \tOr T$ together with intersection-over-union
+distributivity $(S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)$.
+We present this extension modularly atop core \CoDotSimp; in our Lean~4 artifact (\S\ref{sec:mech})
+it is mechanized inside full \CoPDotSimp.
+The violet-accented rules of \Cref{fig:syntax,fig:coty,fig:costep} add one type former $S \tOr T$,
+two grounded coercion heads ($\cBoth{c_1}{c_2}$ for an already-split intersection witness, and
+$\cDistBoth{c_1}{c_2}$ for the transient redex that normalizes $c_1$ to a union tag before
+re-attaching $c_2$), four elements ($\cInl$, $\cInr$, $\cCase{d_1}{d_2}$, $\cDistL$), six coercion
+typing rules, and nine reduction rules.
+Normal forms extend with $\NF(\cBoth{c_1}{c_2})$, $\NF(n \cdot \cInl)$, and $\NF(n \cdot \cInr)$.
+Static \textsc{C-Both} is restricted to grounded path subjects $p$ so that static payloads $d$
+always remain ungrounded (preserving admissibility of $c \mathbin{;} d$); runtime normalization
+($\vdash^{\mathsf{run}}$) uses \textsc{C-DistBoth} and generalizes \textsc{C-Both} to arbitrary
+$(o, \mathit{src})$ so ungrounded lambda coercions can also distribute unions.
+
+\begin{taplcontrast}%
+{Contrast 3: Why distributivity breaks layered inversion but normalizes locally}%
+{Adding intersection-over-union distributivity \mbox{$(S_1 \tOr S_2) \tAnd U \sub (S_1 \tAnd U) \tOr (S_2 \tAnd U)$} exposes a sharp structural contrast between layered \DOT typing and explicit coercion cut-elimination.}%
+{Standard Layered \DOT Typing}%
+{Coercion Cut-Elimination (4 local steps)}
+\small
+With distributivity, union and intersection canonical forms can no longer be inverted
+independently on a variable \mbox{$x : (S_1 \tOr S_2) \tAnd U$}:
+\begin{enumerate}[leftmargin=1.4em]
+\item A tight derivation of \mbox{$\Gamma \vdash_\# x : (S_1 \tAnd U) \tOr (S_2 \tAnd U)$} may cross
+  through \mbox{$(S_1 \tOr S_2) \tAnd U$}, so invertible typing ($\vdash_{\#\#}$) cannot invert
+  union introductions separately from intersection introductions.
+\item Restoring inversion requires reworking the tight and invertible typing layers jointly around
+  distributive normal forms.
+\end{enumerate}
+&
+\small
+\textsc{R-PairDistL} pushes $\cPair{d_1}{d_2}$ past $\cDistL$, normalizes the left branch to
+$\cInl$/$\cInr$, and re-attaches the right branch in $\cBoth{\cdot}{\cdot}$ (\Cref{fig:costep}):
+\[
+\begin{aligned}
+  &x \cdot \cPair{\cInl}{\cId} \cdot \cDistL \cdot \cCase{\cAndL}{\cAndR} \\
+  &\cstep_{\textsc{R-PairDistL}}\;
+    \cDistBoth{x \cdot \cInl}{x} \cdot \cCase{\cAndL}{\cAndR} \\
+  &\cstep_{\textsc{R-DistInl}}\;
+    \cBoth{x}{x} \cdot \cInl \cdot \cCase{\cAndL}{\cAndR} \\
+  &\cstep_{\textsc{R-InlCase}}\;
+    \cBoth{x}{x} \cdot \cAndL
+  \;\cstep_{\textsc{R-BothAndL}}\; x.
+\end{aligned}
+\]
+No global inversion restructuring is needed: distributivity resolves locally at reduction time.
+\end{taplcontrast}
+
+Because concrete record types $\mathsf{Record}(R)$ contain no union types $S_1 \tOr S_2$, a base
+coercion $\Base(b)$ can have neither a union type nor a distributed intersection type, adding two
+clauses to canonical forms.
+
+\begin{lemma}[Union Canonical Forms]\label{lem:uni-canon}
+Assume $\Gamma\;\mathsf{wf}$, $\NF(n)$, and $\Gamma \vdash_x^{\mathsf{run}} n : x \Rightarrow T$.
+\begin{enumerate}
+\item If $T = S_1 \tOr S_2$, then $n = n_0 \cdot \cInl$ or $n = n_0 \cdot \cInr$ with $\NF(n_0)$.
+\item If $T = (S_1 \tOr S_2) \tAnd U$, then $n = n_0 \cdot \cPair{d_1}{d_2}$ or
+  $n = \cBoth{c_1}{c_2}$ (never $\Base(n)$).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}[Proof idea]
+Direct case analysis on $\NF(n)$: no base coercion yields $S_1 \tOr S_2$ or $(S_1 \tOr S_2) \tAnd U$
+because concrete records contain no unions.
+\end{proof}
+
+\begin{theorem}[Coercion Normalization with Unions]\label{thm:uni-norm}
+With the violet union rules added to \Cref{fig:coty,fig:costep}, coercion reduction $c \cstep c'$
+remains deterministic, type-preserving in $\vdash^{\mathsf{run}}$, progressive, and
+unconditionally terminating.
+Hence every well-typed coercion under $\Gamma\;\mathsf{wf}$ reduces to a unique normal form.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Preservation (in $\vdash^{\mathsf{run}}$, since \textsc{R-PairDistL} produces the runtime-only
+$\cDistBoth{\cdot}{\cdot}$) and progress follow from \Cref{lem:uni-canon}: at \textsc{C-DistL},
+part~(2) fires \textsc{R-PairDistL} or \textsc{R-BothDistL}; inside $\cDistBoth{c_1}{c_2}$,
+\textsc{R-DistStep} normalizes $c_1$ until part~(1) fires \textsc{R-DistInl} or \textsc{R-DistInr};
+and \textsc{C-Case} fires \textsc{R-InlCase} or \textsc{R-InrCase}.
+For termination, \textsc{R-PairDistL} duplicates an arbitrary normal prefix $c$ across
+$\cDistBoth{c \mathbin{;} d_1}{c \mathbin{;} d_2}$, so an additive $\mathbb{N}$-weight on $c$ can
+grow; weighting prefixes to the left of each $\cDistL$ by $\omega$ inside constructive polynomial
+ordinals below $\omega^\omega$ ensures $\alpha \oplus \alpha < \omega \cdot \alpha$ for all
+$\alpha > 0$, strictly decreasing the lexicographic triple $(\mathsf{epoly}, \mathsf{poly}, \mathsf{size})$
+on every step without typing assumptions (full equations in Appendix~\ref{app:norm}).
+\end{proof}
+
+\subsection{Guarded Coinductive Subtyping~\texorpdfstring{\layerbadge{fixbg}{fixbd}{fixtxt}{Guarded $\cFix{\cdot}$}}{(Guarded fix)}}\label{sec:ext:fix}
+
+Recursive type members such as Church booleans $\{B = z.B \tAnd R\}$ or self-aliases $\{A = z.A\}$
+require cyclic subtyping derivations that relate a type to its own unfolding.
+The bronze-accented rules of \Cref{fig:syntax,fig:coty,fig:costep} add guarded coinductive
+subtyping with a minimal delta: a de~Bruijn coercion-variable environment $\Phi$, coercion
+variables $\cVar{i}$ and fixed points $\cFix{c}$, two typing rules (\textsc{C-CVar},
+\textsc{C-Fix}), and \emph{one} reduction rule (\textsc{R-Fix}).
+
+\paragraph{Syntactic productivity guard ($\ProdSpine$ and $\PureK$).}
+Unrestricted fixed points $\cFix{\cVar{0}}$ would diverge immediately under \textsc{R-Fix}.
+Rule \textsc{C-Fix} therefore imposes a syntactic productivity check
+$\ProdSpine(\mathsf{bare}(\Gamma), d)$ (defined in full in Appendix~\ref{app:norm}), where
+$\mathsf{bare}(\Gamma)(x)$ holds iff $x :_{\bare} T \in \Gamma$.
+It enforces two invariants on the body~$d$:
+\begin{enumerate}
+\item \emph{Guarded recursion and forbidden spine elements.}
+  $\ProdSpine$ rejects grounded heads ($x$), any top-level $\cVar{i}$, and all
+  \emph{spine-forbidden elements}---every eliminator ($\cAndL$, $\cAndR$, $\cUp{p.A}{\cdot}$,
+  $\cOut{p.A}$, and union/\pDOT eliminators) together with $\cTyp{A}{\cdot}{\cdot}$ (which exposes
+  its sub-coercions onto the spine under \textsc{R-UpTyp}/\textsc{R-DnTyp})---both along the
+  top-level spine and inside $\cPair{\cdot}{\cdot}$, $\cDn{p.A}{k}{\cdot}$, and $\cIn{p.A}{\cdot}$
+  payloads (checked by the companion predicate $\ProdPair$, which allows $\cVar{i}$).
+  Recursive calls $\cVar{i}$ may appear only inside those deferred payloads or inside
+  $\cFld{a}{\cdot}$ and $\cAll{\cdot}{\cdot}$ payloads (in \CoPDotSimp, $\cFld{a}{\cdot}$ also
+  uses $\ProdPair$ because $\cPrj{a}$ peels it).
+\item \emph{Bare targets and pure bare evidence ($\PureK$).}
+  Any $\cDn{y.A}{k}{d_0}$ or $\cIn{y.A}{d_0}$ on the spine or under $\ProdPair$ requires $y$ to be
+  bare in $\Gamma$, and $\cDn{y.A}{k}{d_0}$ further requires $\PureK(\mathsf{bare}(\Gamma), k)$:
+  $k$ contains no $\cDistBoth{\cdot}{\cdot}$, $\cDistL$, $\cTyp{A}{\cdot}{\cdot}$, $\cFix{\cdot}$,
+  or $\cVar{i}$, and every variable in $k$ is bare in $\Gamma$.
+  \emph{Counterexample without bareness:} under a coerced lambda parameter
+  $w :_{\coerced} \tTyp{B}{S}{T}$, the body $\cDn{w.B}{w}{\cPair{\cVar{0}}{\cId}}$ would pass the
+  spine check, yet instantiating $w$ at runtime with a coerced object carrying a $\cFix{\cdot}$
+  wrapper inside $\cTyp{B}{d_1}{d_2}$ could unfold into an unguarded loop.
+  Requiring bare targets and pure bare evidence rules out this counterexample statically (verified
+  in our mechanization, \S\ref{sec:mech}) while admitting recursive modules.
+\end{enumerate}
+In \textsc{R-Fix}, the untyped side condition $\mathsf{SpineSafe}(d)$ erases the bareness checks
+from $\ProdSpine$ so reduction remains context-free.
+
+\begin{example}[Recursive Church Booleans]\label{ex:church-bool}
+Let $x :_{\bare} \tMu{z}{\tTyp{B}{z.B \tAnd R}{z.B \tAnd R} \tAnd \dots}$ with $k_B = x \cdot \cUnfold \cdot \cAndL$
+pure and bare, and let $c_{\mathrm{in}} = \cFix{\cDn{x.B}{k_B}{\cPair{\cVar{0}}{\cId}}} : R \Rightarrow x.B$.
+Injecting a bare $r_0 = r \cdot \cUnfold : r \Rightarrow R$ into $x.B$ seals in two steps without
+unfolding the inner $c_{\mathrm{in}}$, and projecting back via $\cUp{x.B}{k_B} \cdot \cAndR$ recovers
+$r_0$ in three steps:
+\begin{gather*}
+  r_0 \mathbin{;} c_{\mathrm{in}}
+  \;\cstep_{\textsc{R-Fix}}\;
+    r_0 \cdot \cDn{x.B}{k_B}{\cPair{c_{\mathrm{in}}}{\cId}}
+  \;\cstep_{\textsc{R-DnBase}}\;
+    r_0 \cdot \cIn{x.B}{\cPair{c_{\mathrm{in}}}{\cId}} \;=\; n_0, \\[2pt]
+  n_0 \cdot \cUp{x.B}{k_B} \cdot \cAndR
+  \;\cstep_{\textsc{R-UpBase}}\;
+    n_0 \cdot \cOut{x.B} \cdot \cAndR
+  \;\cstep_{\textsc{R-InOut}}\;
+    r_0 \cdot \cPair{c_{\mathrm{in}}}{\cId} \cdot \cAndR
+  \;\cstep_{\textsc{R-PairAndR}}\; r_0.
+\end{gather*}
+Appendix~\ref{app:traces} (\Cref{ex:self-alias}) gives the 9-step round-trip for the unguarded
+self-alias $\{A = z.A\}$ and notes mutual alias chains.
+\end{example}
+
+\begin{theorem}[Preservation and Normalization with Guarded Fix]\label{thm:fix-norm}
+With \textup{\textsc{C-CVar}}, \textup{\textsc{C-Fix}}, and \textup{\textsc{R-Fix}} added to \Cref{fig:coty,fig:costep},
+coercion reduction $c \cstep c'$ remains deterministic, type-preserving, progressive (for closed
+$\Phi = \emptyset$), and unconditionally terminating.
+Hence every closed well-typed coercion under $\Gamma\;\mathsf{wf}$ normalizes to a unique normal
+form.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+For preservation at \textsc{R-Fix}, $\ProdSpine(\mathsf{bare}(\Gamma), d)$ implies
+$\ProdPair(\mathsf{bare}(\Gamma), \cFix{d})$, so substituting $\cFix{d}$ for $\cVar{0}$ preserves
+both typing and every nested $\ProdSpine$ check.
+Progress at $c_0 \cdot \cFix{d}$ fires \textsc{R-Fix} immediately once $\NF(c_0)$ holds, and
+\textsc{C-CVar} is vacuous under $\Phi = \emptyset$.
+For termination, $\mathsf{SpineSafe}(d)$ guarantees that $d[\cFix{d}/\cVar{0}]$ contributes zero
+active eliminators and places every recursive occurrence of $\cVar{0}$ inside a deferred payload
+ignored by the unfolding count $\mathsf{Unf}$ (in $\mathbb{N}^3$ for \CoDotSimp) or $\mathsf{poly}$
+(in $\omega^\omega \times \omega^\omega \times \mathbb{N}$ with unions; Appendix~\ref{app:norm}),
+so the measure drops strictly on \textsc{R-Fix}.
+\end{proof}
+
+\subsection{Full \pDOT Paths, Singletons, and \PathSafe~\texorpdfstring{\layerbadge{pthbg}{pthbd}{pthtxt}{\pDOT}}{(pDOT)}}\label{sec:ext:cpdot}
+
+Scaling from core \DOT to full \pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} (combining all three
+extensions into \CoPDotSimp) introduces arbitrary-length paths $p ::= x \mid p.a$, nested objects
+with singleton alias fields $\{a = q \coapp c_q\} : \tFld{a}{\tSngl{q}}$, coerced lambda fields
+$\{a = (\vLam{z}{S}{t}) \coapp c\}$, and path lookup safety (\PathSafe).
+The teal-accented rules of \Cref{fig:syntax,fig:coty,fig:costep,fig:tmty,fig:opsem,fig:opsem-bare} give the
+complete \pDOT extension, replacing the $\dag$-marked core-\DOT term-projection and
+\textsc{E-AppBeta}/\textsc{S-App} rules with path projection $p.a$ and
+\textsc{E-AppLookup}--\textsc{E-LamBeta} / \textsc{S-AppP} so reduction remains deterministic:
+\begin{itemize}
+\item \emph{Paths and singletons:} $\cPrj{a}$ projects a field along a path ($p \Rightarrow \tFld{a}{T}$
+  to $p.a \Rightarrow T$); $\cFldI{p}{a}{Q}$ packages $Q : p.a \Rightarrow T$ back into $\tFld{a}{T}$
+  (\textsc{Fld-I}); $\cSngl{k}{c}$ delegates $p$ to $q$ via $k : p \Rightarrow \tSngl{q}$
+  (\textsc{Sngl-Trans}); $\cSelS{a}{Q}$ propagates singleton equality across fields (\textsc{Sngl-E});
+  and $\cConv{k}$ replaces one occurrence of $p$ with $q$ (or vice versa, written
+  $S \leftrightarrow_{p,q} T$) inside a type (\textsc{Sngl-pq}/\textsc{Sngl-qp}).
+\item \emph{Covariant recursive subtyping and subject-free unfolding:} $\cMu{d}$ maps
+  $\tMu{z}{S} \Rightarrow \tMu{z}{T}$ (requiring $z \notin \mathrm{roots}(d)$, where
+  $\mathrm{roots}(c)$ collects all free variables occurring as grounded heads in $c$, so
+  substituting a path for $z$ leaves $d$ unchanged), and $\cUnfoldFree$ unfolds $\tMu{z}{T}$ to $T$
+  when $z \notin \mathrm{fv}(T)$ without needing a path subject.
+\item \emph{Generalized field subject and label-only seals:} in \textsc{C-Fld}, the inner subject
+  generalizes from $\bullet$ to $o.a$ (with $\bullet.a = \bullet$).
+  Moreover, $\formalkw{up}/\formalkw{dn}/\formalkw{in}/\formalkw{out}$ carry only label $A$: under
+  path aliasing ($p \AliasEq_{\Gamma} q$), a value sealed at $q.A$ may be unsealed at $p.A$, and
+  label-only \textsc{R-InOut} fires directly because $\Delta_\Gamma(\cdot, A)$ is invariant under
+  $\AliasEq_{\Gamma}$.
+\end{itemize}
+Syntactic root extraction $\mathsf{root}(c)$ reads the subject path directly from any grounded
+coercion~$c$: $\mathsf{root}(x) = x$, $\mathsf{root}(\cFldI{p}{a}{Q}) = p$,
+$\mathsf{root}(\cBoth{c_1}{c_2}) = \mathsf{root}(\cDistBoth{c_1}{c_2}) = \mathsf{root}(c_1)$,
+$\mathsf{root}(\cSngl{k}{c}) = \mathsf{root}(k)$,
+$\mathsf{root}(c \cdot \cPrj{a}) = \mathsf{root}(c \cdot \cSelS{a}{Q}) = \mathsf{root}(c).a$,
+and $\mathsf{root}(c \cdot e) = \mathsf{root}(c)$ otherwise.
+
+\paragraph{Static path resolution from $\Gamma$ alone.}
+In \pDOT, concrete value shapes and records are mutually inductive:
+\begin{align*}
+  \mathsf{ValShape}(T) &\;::=\; \tMu{z}{R}\;\;(\mathsf{Record}(R)) \mid \tAll{z}{S}{U}, \\
+  \mathsf{Record}(R) &\;::=\; \tTyp{A}{U}{U} \mid \tFld{a}{T}\;\;(\mathsf{ValShape}(T)) \mid \tFld{a}{\tSngl{q}} \mid R_1 \tAnd R_2,
+\end{align*}
+with distinct labels in $R_1 \tAnd R_2$.
+Under a well-formed bare context $\Gamma\;\mathsf{wf}$ (every binding $x :_{\bare} P$ satisfies
+$\mathsf{ValShape}(P)$), three purely static relations are read from $\Gamma$ with no store (see
+Appendix~\ref{app:traces}, \Cref{ex:cpdot-alias}, for a worked nested-alias trace):
+\begin{enumerate}
+\item \emph{Literal node lookup $\mathsf{nodeTy}_\Gamma(p)$:} $\mathsf{nodeTy}_\Gamma(x) = U$ when
+  $x :_{\bare} U \in \Gamma$, and $\mathsf{nodeTy}_\Gamma(p.a) = U$ when
+  $\mathsf{nodeTy}_\Gamma(p) = \tMu{z}{R}$, $\tFld{a}{U} \in R[p/z]$, and $\mathsf{ValShape}(U)$
+  (undefined on singleton alias fields).
+\item \emph{Deterministic alias reduction $p \AliasStep_{\Gamma} q$ and equivalence $p \AliasEq_{\Gamma} q$:}
+  $p.a \AliasStep_{\Gamma} q$ when $\mathsf{nodeTy}_\Gamma(p) = \tMu{z}{R}$ and
+  $\tFld{a}{\tSngl{q}} \in R[p/z]$, closed under $p.a \AliasStep_{\Gamma} p'.a$.
+  Its reflexive-transitive closure is $\AliasStar_{\Gamma}$, its equivalence closure is
+  $\AliasEq_{\Gamma}$, and lifting $\AliasEq_{\Gamma}$ structurally across types gives
+  \emph{type equivalence} $S \TyEq_{\Gamma} T$.
+\item \emph{Bare type-member lookup $\Delta_\Gamma(p, A) = T$:} holds iff $p \AliasStar_{\Gamma} p_0$
+  with $\mathsf{nodeTy}_\Gamma(p_0) = \tMu{z}{R}$, $\tTyp{A}{U}{U} \in R$, and $T = U[p_0/z]$.
+  By determinism of $\AliasStep_{\Gamma}$, $\Delta_\Gamma(\cdot, A)$ is unique and invariant under
+  $\AliasEq_{\Gamma}$.
+\end{enumerate}
+
+\paragraph{Why \textnormal{\textsc{C-PathEq}} is runtime-only ($\mathsf{stat}$ vs.\ $\mathsf{run}$).}
+Coercion typing (\Cref{fig:coty}) is indexed by $\mathrm{rt} \in \{\mathsf{stat}, \mathsf{run}\}$,
+restricting \textsc{C-PathEq} to $\mathsf{run}$ while forcing $\mathsf{stat}$ in all static
+term/value rules and inside \textsc{C-All}/\textsc{C-Fix} payloads.
+Allowing \textsc{C-PathEq} statically would make cyclic self-aliases unsound:
+\begin{quote}\small
+Let $\Gamma = [y :_{\bare} \tMu{w}{\tTyp{A}{\tTop}{\tTop}}]$, where $y.\mathsf{bad}$ is stuck, and
+consider defining $x = \vNew{z}{\tFld{a}{\tSngl{y.\mathsf{bad}}}}{\{a = y.\mathsf{bad} \coapp c_{\mathrm{bad}}\}}$.
+Inside $x$'s body, \textsc{V-New} binds $z :_{\bare} \tMu{z}{\tFld{a}{\tSngl{y.\mathsf{bad}}}}$,
+inducing $z.a \AliasStep_{\Gamma'} y.\mathsf{bad}$ and hence $y.\mathsf{bad} \AliasEq_{\Gamma'} z.a$.
+The base coercion $z \cdot \cUnfold \cdot \cPrj{a}$ is statically typed at
+$z.a \Rightarrow \tSngl{y.\mathsf{bad}}$; if \textsc{C-PathEq} were permitted statically, retyping
+it to subject $y.\mathsf{bad}$ would let \textsc{D-Path} accept
+$\{a = y.\mathsf{bad} \coapp (z \cdot \cUnfold \cdot \cPrj{a})\}$, storing the stuck alias
+$y.\mathsf{bad}$ and violating \PathSafe.
+\end{quote}
+By contrast, \textsc{C-TyEq} only rewrites target types ($S \TyEq_{\Gamma} T$) and is safe
+statically.
+Because \textsc{C-PathEq} is needed only to preserve typing across \textsc{R-SnglDone} at runtime,
+keeping it in $\mathsf{run}$ rejects no declarative \pDOT programs (all 33 rules of \pDOT elaborate
+into $\vdash^{\mathsf{stat}}$; Appendix~\ref{app:elab:pdot}).
+
+\paragraph{Coerced lambda fields and unified store reduction.}
+In \Cref{fig:tmty,fig:opsem}, \pDOT adds five typing rules (\textsc{T-TyEq}, \textsc{T-AppLam},
+\textsc{D-Lam}, \textsc{D-New}, \textsc{D-Path}) and four coerced-lookup/application rules
+(\textsc{E-AppLookup}, \textsc{E-LamCo}, \textsc{E-LamAll}, \textsc{E-LamBeta}), replacing the
+$\dag$-marked core rules.
+Nested objects $\{a = \vNew{z}{T}{ds_{\mathrm{raw}}}\,\langle ds_{\mathrm{op}} \rangle\}$
+(\textsc{D-New}, with \pDOT's $\mathsf{tight}(\tMu{z}{T})$ condition) carry opened definitions
+$\langle ds_{\mathrm{op}} \rangle$ erased by $\erase{\cdot}$.
+Coerced lambda fields $\{a = (\vLam{z}{S}{t}) \coapp c\}$ (\textsc{D-Lam}) carry an ungrounded
+coercion $c$ directly in the store; when an application looks up a path via \textsc{E-AppLookup},
+the runtime node $(\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q)$
+(\textsc{T-AppLam}) normalizes $c_{\mathrm{lam}}$ directly in $\Gamma$ (using $\NF(\cId)$) down to
+$\cId$ before firing \textsc{E-LamBeta}, recording $p$ only so erasure stays $p\,q$.
+
+\begin{example}[Calling a Coerced Lambda Field]\label{ex:cpdot-applam}
+Suppose $\sigma(x) = \vNew{z}{\tFld{a}{\tAll{z}{U_1}{V_1}}}{\{a = v_0 \coapp c_{\mathrm{lam}}\}}$
+where $v_0 = \vLam{z}{S_0}{t_0}$ and
+$c_{\mathrm{lam}} = \cPair{\cId}{\cTop} \cdot \cAndL \cdot \cAll{d_1}{d_2}$.
+With $b_0 = x \cdot \cUnfold \cdot \cPrj{a}$,
+$c_p = (x \cdot \cUnfold \cdot \cFld{a}{\cAll{g_1}{g_2}}) \cdot \cPrj{a}$,
+$c_q' = c_q \mathbin{;} g_1$, $c_q'' = c_q' \mathbin{;} d_1$,
+$h_2 = g_2[q \coapp c_q / z]$, and $h_1 = d_2[q \coapp c_q' / z]$:
+\[
+\begin{aligned}
+  \langle \sigma,\, (x.a \coapp c_p)\,(q \coapp c_q) \rangle
+  &\tstep^{\mathsf{sil}}_{\textsc{E-AppCo}}\;
+    \langle \sigma,\, (x.a \coapp (b_0 \cdot \cAll{g_1}{g_2}))\,(q \coapp c_q) \rangle \\
+  &\tstep^{\mathsf{sil}}_{\textsc{E-AppAll}}\;
+    \langle \sigma,\, ((x.a \coapp b_0)\,(q \coapp c_q')) \coapp h_2 \rangle \\
+  &\tstep^{\mathsf{sil}}_{\textsc{E-AppLookup}}\;
+    \langle \sigma,\, ((v_0 \coapp c_{\mathrm{lam}})_{x.a}\,(q \coapp c_q')) \coapp h_2 \rangle \\
+  &\tstep^{\mathsf{sil}}_{\textsc{E-LamCo}}\;
+    \langle \sigma,\, ((v_0 \coapp (\cId \cdot \cAll{d_1}{d_2}))_{x.a}\,(q \coapp c_q')) \coapp h_2 \rangle \\
+  &\tstep^{\mathsf{sil}}_{\textsc{E-LamAll}}\;
+    \langle \sigma,\, (((v_0 \coapp \cId)_{x.a}\,(q \coapp c_q'')) \coapp h_1) \coapp h_2 \rangle \\
+  &\tstep^{\mathsf{real}}_{\textsc{E-LamBeta}}\;
+    \langle \sigma,\, (t_0[q \coapp c_q'' / z] \coapp h_1) \coapp h_2 \rangle.
+\end{aligned}
+\]
+All five silent steps preserve erasure to $\langle \erase{\sigma}, (x.a)\,q \rangle$; the real step
+erases to $\langle \erase{\sigma}, (x.a)\,q \rangle \tstep \langle \erase{\sigma}, \erase{t_0}[q/z] \rangle$.
+\end{example}
+
+\paragraph{Metatheory of full \CoPDotSimp.}
+Static typing lifts monotonically to runtime typing ($\vdash^{\mathsf{stat}} \;\Rightarrow\; \vdash^{\mathsf{run}}$),
+and every grounded derivation $\Gamma;\Phi \vdash_p^{\mathrm{rt}} c : p \Rightarrow T$ satisfies
+$\mathsf{root}(c) \AliasEq_{\Gamma} p$.
+
+\begin{lemma}[\pDOT Canonical Forms]\label{lem:cpdot-canon}
+Assume $\Gamma\;\mathsf{wf}$.
+\begin{enumerate}
+\item \emph{(Grounded)} If $\NF(n)$ and $\Gamma; \emptyset \vdash_p^{\mathsf{run}} n : p \Rightarrow T$, then:
+  if $T = \tSngl{q}$ then $p \AliasEq_{\Gamma} q$;
+  if $T = q.A$ then $n = n_0 \cdot \cIn{A}{d}$ with $\NF(n_0)$;
+  if $T = \tAll{z}{S}{U}$ then $n = n_0 \cdot \cAll{d_1}{d_2}$ or $\Base(n)$ with $p \AliasStar_{\Gamma} p_0$ and $\mathsf{nodeTy}_\Gamma(p_0) = \tAll{z}{S_0}{U_0} \TyEq_{\Gamma} \tAll{z}{S}{U}$;
+  if $T = \tFld{a}{U}$ then $n$ is $n_0 \cdot \cFld{a}{d}$, $\cFldI{p'}{a}{Q}$ ($p \AliasEq_{\Gamma} p'$), or $\Base(n)$ with $p \AliasStar_{\Gamma} p_0$ and $\mathsf{nodeTy}_\Gamma(p_0) = \tMu{z}{R}$ declaring~$a$;
+  and if $T = \tMu{z}{U}$ then $n$ is $n_0 \cdot \cFold$, $n_0 \cdot \cMu{d}$, or $\Base(n)$.
+\item \emph{(Ungrounded lambda)} If $\NF(n)$ and
+  $\Gamma; \emptyset \vdash_\bullet^{\mathsf{run}} n : \tAll{z}{S_0}{T_0} \Rightarrow \tAll{z}{U}{V}$,
+  then either $n = \cId$ with $\tAll{z}{S_0}{T_0} \TyEq_{\Gamma} \tAll{z}{U}{V}$, or
+  $n = n_0 \cdot \cAll{d_1}{d_2}$ with $\NF(n_0)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}[Proof idea]
+Part~(1) extends \Cref{lem:codot-canon,lem:uni-canon} using determinism and alias invariance of
+$\mathsf{nodeTy}_\Gamma$ and $\Delta_\Gamma$.
+For part~(2), under $o = \bullet$ no path-subject rule (\textsc{C-Unfold}, \textsc{C-Fold},
+\textsc{C-Prj}, \textsc{C-FldI}, \textsc{C-Sngl}, \textsc{C-SelS}, \textsc{C-PathEq}) can appear on
+the spine, and $\cId$ at type $\tAll{z}{S_0}{T_0}$ matches no structural eliminator.
+\end{proof}
+
+\begin{theorem}[\pDOT Coercion Normalization]\label{thm:cpdot-norm}
+The full 31-rule reduction $c \cstep c'$ (\Cref{fig:costep}) is deterministic, type-preserving in
+$\vdash^{\mathsf{run}}$, progressive on both grounded path coercions and ungrounded lambda
+coercions under $\Gamma\;\mathsf{wf}$, and unconditionally terminating.
+Hence every closed well-typed path or lambda coercion reduces to a unique normal form.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Preservation and progress follow from \Cref{lem:cpdot-canon}: \textsc{R-SnglDone} and
+\textsc{R-ConvDone} normalize $k : p \Rightarrow \tSngl{q}$ first so part~(1) supplies
+$p \AliasEq_{\Gamma} q$ for \textsc{C-PathEq}/\textsc{C-TyEq}; \textsc{R-InOut} equates
+$\Delta_\Gamma(p_1, A) = \Delta_\Gamma(p_2, A)$ by alias invariance; and \textsc{R-MuUnfold} uses
+$\mathsf{root}(c_0) \AliasEq_{\Gamma} p$ and $z \notin \mathrm{roots}(d)$ to align $d[p'/z]$ via
+\textsc{C-TyEq}.
+Unconditional termination follows from the constructive ordinal measure
+$(\mathsf{epoly}, \mathsf{poly}, \mathsf{size})$ on $\omega^\omega \times \omega^\omega \times \mathbb{N}$
+(Appendix~\ref{app:norm:poly}).
+\end{proof}
+
+\paragraph{Path safety and unmodified \pDOT type safety.}
+Because bare paths $p$ are normal forms of $\tstep$ in \pDOT, type safety must also establish
+\emph{path safety}:
+\[
+  \PathSafe(\bar{\sigma}, p) \;\triangleq\;
+  \forall r.\; \bar{\sigma} \vdash p \lsteps r \;\implies\;
+  (\exists \bar{v}.\; r = \bar{v}) \;\vee\; (\exists r'.\; \bar{\sigma} \vdash r \lstep r').
+\]
+The proof bridges static path typing to dynamic store lookup in two steps (stated formally in
+Appendix~\ref{app:traces:pathsafe}): first, a \emph{store-typing bridge} (\Cref{lem:cpdot-bridge})
+shows that under $\sigma \vdash \Gamma$, bare nodes look up to stored values of the matching shape
+and bare lookup steps either yield a value or follow $\AliasStep_{\Gamma}$; second, \emph{static
+path liveness} (\Cref{lem:cpdot-live}) inducts on $\vdash^{\mathsf{stat}}$ (where \textsc{C-PathEq}
+is excluded) to verify that every prefix of $p$ declares the projected field and that liveness is
+preserved along $\AliasStep_{\Gamma}$.
+
+\begin{corollary}[Path Safety]\label{cor:cpdot-pathsafe}
+If $\sigma \vdash \Gamma$ and $\Gamma; \emptyset \vdash_p^{\mathsf{stat}} c : p \Rightarrow T$,
+then $\PathSafe(\erase{\sigma}, p)$.
+\end{corollary}
+
+\begin{proof}[Proof idea]
+Immediate from static path liveness (\Cref{lem:cpdot-live}) and the store-typing bridge
+(\Cref{lem:cpdot-bridge}) in Appendix~\ref{app:traces:pathsafe}.
+\end{proof}
+
+\begin{theorem}[Unmodified \pDOT Type Safety]\label{thm:cpdot-safety}
+For any closed static program $\emptyset \vdash^{\mathsf{stat}} t : T$ and any unmodified bare
+\pDOT execution $\langle \emptyset, \erase{t} \rangle \tsteps \langle \bar{\sigma}, e \rangle$,
+either $\langle \bar{\sigma}, e \rangle \tstep \langle \bar{\sigma}', e' \rangle$ steps, or $e$ is
+a bare value $\bar{v}$, or $e$ is a path $p$ satisfying $\PathSafe(\bar{\sigma}, p)$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Coerced reduction (\Cref{fig:opsem}, with \pDOT rules replacing $\dag$-marked core rules) is
+deterministic, preserves the runtime configuration invariant $\mathsf{ConfTy}$
+(Appendix~\ref{app:traces:pathsafe}), progresses to a coerced value, a \PathSafe{} coerced path
+(\Cref{cor:cpdot-pathsafe}), or a step, simulates bare \pDOT on real steps while preserving
+$\sigma$ and $\erase{t}$ on silent steps, and terminates under $\tstep^{\mathsf{sil}}$ by induction
+on $\Gamma \vdash^{\mathsf{run}} t : T$ using \Cref{thm:cpdot-norm}.
+Simulating $\langle \emptyset, \erase{t} \rangle \tsteps \langle \bar{\sigma}, e \rangle$
+step-by-step yields bare \pDOT safety.
+\end{proof}
+
+\begin{corollary}[Extended-Reduction Progress]\label{cor:cpdot-ext}
+For any closed static program $\emptyset \vdash^{\mathsf{stat}} t : T$ and any execution
+$\langle \emptyset, \erase{t} \rangle \tsteps \langle \bar{\sigma}, e \rangle$, either $e$ is a
+bare value $\bar{v}$ or there exist $\bar{\sigma}', e'$ such that
+$\langle \bar{\sigma}, e \rangle \twoheadrightarrow \langle \bar{\sigma}', e' \rangle$.
+\end{corollary}
+
+\begin{proof}[Proof idea]
+Immediate from \Cref{thm:cpdot-safety}: a stepping configuration fires \textsc{Ext-Red}, and a
+\PathSafe{} path $p$ fires \textsc{Ext-Lookup}.
+\end{proof}

@@ -1,0 +1,117 @@
+\section{Path-Safety Metatheory and Additional Reduction Traces}\label{app:traces}
+
+This appendix records the auxiliary path-safety lemmas referenced from \S\ref{sec:ext:cpdot}
+together with two secondary reduction traces referenced from \S\ref{sec:ext:fix} and
+\S\ref{sec:ext:cpdot}.
+
+\subsection{Auxiliary \PathSafe{} Metatheory and Configuration Invariant}\label{app:traces:pathsafe}
+
+Under a well-formed bare context $\Gamma\;\mathsf{wf}$ in \CoPDotSimp (\S\ref{sec:ext:cpdot}), we
+define two static predicates on paths:
+\begin{itemize}
+\item $\FieldOk(\Gamma, p, a)$ holds if whenever $p \AliasStar_{\Gamma} p_0$ reaches a bare node
+  $\mathsf{nodeTy}_\Gamma(p_0) = U$, then $U = \tMu{z}{R}$ and $R[p_0/z]$ declares field~$a$.
+\item $\Live_\Gamma(p)$ is defined inductively by $\Live_\Gamma(x) \iff x \in \mathrm{dom}(\Gamma)$
+  and $\Live_\Gamma(p.a) \iff \Live_\Gamma(p) \wedge \FieldOk(\Gamma, p, a)$.
+\end{itemize}
+A runtime configuration satisfies $\mathsf{ConfTy}(\langle \sigma, t \rangle, \Gamma, T)$ when:
+(1)~$\sigma \vdash \Gamma$;
+(2)~$\Gamma \vdash^{\mathsf{run}} t : T$; and
+(3)~every runtime lambda node $(\vLam{z}{S_0}{t_0} \coapp c_{\mathrm{lam}})_p\,(q \coapp c_q)$ in
+$t$ is justified by $\exists c_0.\; \sigma \vdash p \lsteps_{\mathrm{c}} (\vLam{z}{S_0}{t_0}) \coapp c_0$,
+and no $\formalkw{let}$-body in $t$ contains a runtime lambda node.
+
+\begin{lemma}[Store-Typing Bridge]\label{lem:cpdot-bridge}
+Assume $\sigma \vdash \Gamma$.
+\begin{enumerate}
+\item If $\mathsf{nodeTy}_\Gamma(p_0) = U$, then $\sigma \vdash p_0 \lstep_{\mathrm{c}} r_{\mathrm{c}}$
+  to a stored value of shape $U$ (a coerced lambda $(\vLam{z}{S_0}{t_0}) \coapp c_{\mathrm{lam}}$
+  when $U = \tAll{z}{S}{V}$, or an opened object when $U = \tMu{z}{R}$).
+\item If $p \AliasStep_{\Gamma} q$, then $\sigma \vdash p \lstep_{\mathrm{c}} q$ and
+  $\erase{\sigma} \vdash p \lstep q$.
+\item Every coerced lookup step erases to a bare lookup step, and every bare lookup step
+  $\erase{\sigma} \vdash p \lstep r$ either reaches a bare value $\bar{v}$ or follows
+  $p \AliasStep_{\Gamma} q$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}[Proof idea]
+By structural induction on the path $p$ and inversion on $\sigma \vdash \Gamma$ (\textsc{V-New},
+\textsc{D-Lam}, \textsc{D-New}, \textsc{D-Path}).
+\end{proof}
+
+\begin{lemma}[Static Path Liveness]\label{lem:cpdot-live}
+Assume $\sigma \vdash \Gamma$.
+\begin{enumerate}
+\item If $\Gamma; \emptyset \vdash_p^{\mathsf{stat}} c : p \Rightarrow T$, then $\Live_\Gamma(p)$.
+\item If $\Live_\Gamma(p)$ and $p \AliasStep_{\Gamma} q$, then $\Live_\Gamma(q)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}[Proof idea]
+Part~(1) inducts on the \emph{static} derivation $\vdash^{\mathsf{stat}}$ (simultaneously tracking
+that every reachable $\cFldI{p'}{a}{Q}$ head satisfies $\FieldOk(\Gamma, p', a)$, an invariant
+preserved by $c \cstep c'$): because \textsc{C-PathEq} is excluded from $\vdash^{\mathsf{stat}}$,
+the induction never jumps to an unverified alias; \textsc{C-FldI} splits $\Live_\Gamma(p.a)$ into
+$\Live_\Gamma(p)$ and $\FieldOk(\Gamma, p, a)$, \textsc{C-Prj} normalizes $c_0$ via
+\Cref{lem:cpdot-canon}(1), and \textsc{C-SelS} transfers $\FieldOk$ along $p \AliasEq_{\Gamma} q$.
+Part~(2) applies part~(1) to the static coercion stored in \textsc{D-Path}.
+Combining both parts with \Cref{lem:cpdot-bridge} yields \Cref{cor:cpdot-pathsafe}: along any bare
+lookup chain $\erase{\sigma} \vdash p \lsteps r$, every intermediate path remains live and hence
+either names a bare node or takes an alias step.
+\end{proof}
+
+\subsection{Additional Worked Reduction Traces}\label{app:traces:examples}
+
+\begin{example}[Unguarded Self-Alias $\{A = z.A\}$ Round-Trip (\S\ref{sec:ext:fix})]\label{ex:self-alias}
+Let $x :_{\bare} \tMu{z}{\tTyp{A}{z.A}{z.A}}$ be exported at $\tMu{z}{\tTyp{A}{\tTop}{\tTop}}$ via
+$c_{\mathrm{pub}} = \cUnfold \cdot \cTyp{A}{c_{\mathrm{in}}}{\cTop} \cdot \cFold$, where
+$c_{\mathrm{in}} = \cFix{\cDn{x.A}{(x \cdot \cUnfold)}{\cVar{0}}} : \tTop \Rightarrow x.A$.
+Setting $k_0 = x \cdot \cUnfold$ and $k_{\mathrm{pub}} = (x \mathbin{;} c_{\mathrm{pub}}) \cdot \cUnfold$,
+the round-trip $w \cdot \cTop \cdot \cDn{x.A}{k_{\mathrm{pub}}}{\cId} \cdot \cUp{x.A}{k_{\mathrm{pub}}}$
+terminates deterministically in 9~steps without ever unfolding $c_{\mathrm{in}}$ more than once:
+\[
+\begin{aligned}
+  &w \cdot \cTop \cdot \cDn{x.A}{k_{\mathrm{pub}}}{\cId} \cdot \cUp{x.A}{k_{\mathrm{pub}}} \\
+  &\cstep_{\textsc{R-DnK}+\textsc{R-FoldUnfold}}\;
+    w \cdot \cTop \cdot \cDn{x.A}{(k_0 \cdot \cTyp{A}{c_{\mathrm{in}}}{\cTop})}{\cId} \cdot \cUp{x.A}{k_{\mathrm{pub}}} \\
+  &\cstep_{\textsc{R-DnTyp}}\;
+    w \cdot \cTop \cdot \cDn{x.A}{k_0}{c_{\mathrm{in}}} \cdot \cUp{x.A}{k_{\mathrm{pub}}} \\
+  &\cstep_{\textsc{R-DnBase}}\;
+    w \cdot \cTop \cdot \cIn{x.A}{c_{\mathrm{in}}} \cdot \cUp{x.A}{k_{\mathrm{pub}}} \\
+  &\cstep_{\textsc{R-UpK}+\textsc{R-FoldUnfold}}\;
+    w \cdot \cTop \cdot \cIn{x.A}{c_{\mathrm{in}}} \cdot \cUp{x.A}{(k_0 \cdot \cTyp{A}{c_{\mathrm{in}}}{\cTop})} \\
+  &\cstep_{\textsc{R-UpTyp}}\;
+    \bigl(w \cdot \cTop \cdot \cIn{x.A}{c_{\mathrm{in}}} \cdot \cUp{x.A}{k_0}\bigr) \cdot \cTop \\
+  &\cstep_{\textsc{R-UpBase}}\;
+    \bigl(w \cdot \cTop \cdot \cIn{x.A}{c_{\mathrm{in}}} \cdot \cOut{x.A}\bigr) \cdot \cTop \\
+  &\cstep_{\textsc{R-InOut}}\;
+    \bigl(w \cdot \cTop \cdot c_{\mathrm{in}}\bigr) \cdot \cTop \\
+  &\cstep_{\textsc{R-Fix}}\;
+    \bigl(w \cdot \cTop \cdot \cDn{x.A}{k_0}{c_{\mathrm{in}}}\bigr) \cdot \cTop \\
+  &\cstep_{\textsc{R-DnBase}}\;
+    \bigl(w \cdot \cTop \cdot \cIn{x.A}{c_{\mathrm{in}}}\bigr) \cdot \cTop.
+\end{aligned}
+\]
+Mutually recursive alias chains ($\{A_1 = z.A_2\} \tAnd \{A_2 = z.A_1\}$) likewise normalize
+deterministically in 5~steps.
+\end{example}
+
+\begin{example}[Static Alias Resolution and Nested-Alias \textnormal{$\formalkw{sngl}/\formalkw{prj}$} Trace (\S\ref{sec:ext:cpdot})]\label{ex:cpdot-alias}
+Let $\Gamma = [\,x :_{\bare} \tMu{z}{(\tFld{\formalid{core}}{\tMu{w}{\tTyp{A}{T}{T} \tAnd \tFld{a}{\tAll{z}{U}{V}}}} \tAnd \tFld{\formalid{alias}}{\tSngl{z.\formalid{core}}})}\,]$.
+Then $\mathsf{nodeTy}_\Gamma(x.\formalid{core}.a) = \tAll{z}{U}{V}$, while
+$\mathsf{nodeTy}_\Gamma(x.\formalid{alias})$ is undefined; instead
+$x.\formalid{alias} \AliasStep_{\Gamma} x.\formalid{core}$,
+$x.\formalid{alias}.a \AliasStep_{\Gamma} x.\formalid{core}.a$, and
+$\Delta_\Gamma(x.\formalid{alias}, A) = T$.
+With $k = x \cdot \cUnfold \cdot \cAndR \cdot \cPrj{\formalid{alias}} : x.\formalid{alias} \Rightarrow \tSngl{x.\formalid{core}}$
+and $b = x \cdot \cUnfold \cdot \cAndL \cdot \cPrj{\formalid{core}} \cdot \cUnfold \cdot \cAndR$,
+delegating and projecting field $a$ under an upcast $d$ normalizes in two steps:
+\[
+  \cSngl{k}{\,b \cdot \cFld{a}{d}} \cdot \cPrj{a}
+  \;\cstep_{\textsc{R-SnglDone}}\;
+  (b \cdot \cFld{a}{d}) \cdot \cPrj{a}
+  \;\cstep_{\textsc{R-FldPrj}}\;
+  (b \cdot \cPrj{a}) \mathbin{;} d.
+\]
+\end{example}

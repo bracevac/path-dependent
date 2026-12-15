@@ -1,0 +1,235 @@
+\section{Productivity Guards and Constructive Termination Measures}\label{app:norm}
+
+This appendix provides the self-contained definitions of the syntactic productivity guards and the
+unconditional termination measures for both calculi: the $\mathbb{N}^3$ measure
+$(\mathsf{Elim}, \mathsf{Unf}, \mathsf{Size})$ for \CoDotSimp (\S\ref{app:norm:codot}) and the
+polynomial-ordinal measure $(\mathsf{epoly}, \mathsf{poly}, \mathsf{size})$ on
+$\omega^\omega \times \omega^\omega \times \mathbb{N}$ for \CoPDotSimp (\S\ref{app:norm:poly}).
+
+\subsection{Pure Receivers and Productivity Guards}\label{app:norm:prod}
+
+Let $\beta : \mathrm{Var} \to \{\mathsf{true}, \mathsf{false}\}$ denote a context bareness map,
+instantiated statically with the bareness component of $\Gamma$ ($\beta(x) = \mathsf{true}$ iff
+$x :_{\bare} T \in \Gamma$).
+Write $\beta^{\coerced}$ for extending $\beta$ with a fresh coerced variable mapped to
+$\mathsf{false}$, and write $\mathbf{1}$ for the constant-$\mathsf{true}$ map (used to erase
+bareness checks in the untyped termination measures).
+
+\paragraph{Pure receivers $\PureK(\beta, c)$ in \CoPDotSimp.}
+A \CoPDotSimp coercion $c$ satisfies $\PureK(\beta, c)$ iff:
+\begin{itemize}
+\item it contains no $\cDistBoth{\cdot}{\cdot}$, $\cDistL$, $\cTyp{A}{\cdot}{\cdot}$, $\cVar{i}$,
+  or $\cFix{\cdot}$;
+\item every variable head $x$ satisfies $\beta(x) = \mathsf{true}$; and
+\item all sub-coercions recursively satisfy $\PureK$, lifting $\beta$ to $\beta^{\coerced}$ inside
+  the codomain of $\cAll{\cdot}{\cdot}$ and inside $\cMu{\cdot}$ (on a field-introduction head
+  $\cFldI{p}{a}{Q}$, only the witness $Q$ is checked, not the path index $p$).
+\end{itemize}
+
+\paragraph{Three-tier productivity $\ProdSpine(\beta, c)$, $\ProdPair(\beta, c)$, $\ProdValid(\beta, c)$ in \CoPDotSimp.}
+Defined mutually by structural recursion on $c$ and $e$:
+\begin{itemize}
+\item \emph{Coercion heads:} $\NF(\cId)$ in \CoPDotSimp lets ungrounded lambda coercions normalize
+  directly in $\Gamma$; $\ProdSpine$ and $\ProdPair$ still accept \emph{only} $\cId$ (rejecting
+  grounded heads $x$, $\cBoth{\cdot}{\cdot}$, $\cDistBoth{\cdot}{\cdot}$, $\cFldI{p}{a}{\cdot}$,
+  and $\cSngl{\cdot}{\cdot}$); $\ProdValid$ accepts all heads recursively.
+\item On snoc-elements $e$ in $\ProdSpine(\beta, c \cdot e)$ and $\ProdPair(\beta, c \cdot e)$:
+  \begin{itemize}
+  \item \emph{Always allowed}: $\cTop$, $\cBot$, $\cUnfold$, $\cUnfoldFree$, $\cFold$, $\cInl$, $\cInr$.
+  \item \emph{Coercion variable $\cVar{i}$}: \textbf{rejected} in $\ProdSpine$, \textbf{allowed} in $\ProdPair$ and $\ProdValid$.
+  \item \emph{Spine-forbidden elements}: all eliminators ($\cAndL$, $\cAndR$, $\cCase{\cdot}{\cdot}$,
+    $\cDistL$, $\cPrj{a}$, $\cSelS{a}{\cdot}$, $\cUp{A}{\cdot}$, $\cOut{A}$) together with
+    $\cTyp{A}{\cdot}{\cdot}$ (which exposes its payloads onto the spine under
+    \textsc{R-UpTyp}/\textsc{R-DnTyp}) are \textbf{rejected} in both $\ProdSpine$ and $\ProdPair$
+    (allowed in $\ProdValid$).
+  \item \emph{Productive introductions}: $\cPair{d_1}{d_2}$ requires $\ProdPair(\beta, d_1)$ and
+    $\ProdPair(\beta, d_2)$; $\cFld{a}{d}$ and $\cIn{A}{d}$ require $\ProdPair(\beta, d)$;
+    $\cDn{A}{k}{d}$ requires $\PureK(\beta, k)$ and $\ProdPair(\beta, d)$; $\cConv{k}$ requires
+    $\PureK(\beta, k)$.
+  \item \emph{Binders}: $\cAll{d_1}{d_2}$ requires $\ProdValid(\beta, d_1)$ and
+    $\ProdValid(\beta^{\coerced}, d_2)$; $\cMu{d}$ requires $\ProdSpine(\beta^{\coerced}, d)$ (in
+    $\ProdSpine$) or $\ProdPair(\beta^{\coerced}, d)$ (in $\ProdPair$); $\cFix{c_0}$ requires
+    $\ProdSpine(\beta, c_0)$ in all three tiers.
+  \end{itemize}
+\end{itemize}
+For the untyped termination measures below, we define the bareness-erased predicates
+\[
+  \PureK_0(c) \triangleq \PureK(\mathbf{1}, c), \qquad
+  \mathsf{SpineSafe}(c) \triangleq \ProdSpine(\mathbf{1}, c), \qquad
+  \mathsf{UnderPair}(c) \triangleq \ProdPair(\mathbf{1}, c).
+\]
+
+\paragraph{Differences in \CoDotSimp.}
+The \CoDotSimp productivity predicates differ from \CoPDotSimp in three respects beyond omitting
+the union and \pDOT constructors:
+\begin{enumerate}
+\item \emph{Field payloads.} Because \CoDotSimp has no path projection $\cPrj{a}$, the payload $d$
+  of $\cFld{a}{d}$ is guarded by $\ProdValid(\beta, d)$ rather than $\ProdPair(\beta, d)$ in both
+  $\ProdSpine$ and $\ProdPair$.
+\item \emph{Receiver variables.} Type-selection elements carry an explicit receiver variable $y$:
+  $\PureK(\beta, \cdot)$ checks $\beta(y) = \mathsf{true}$ on $\formalkw{up}\,y.A\,k$,
+  $\formalkw{dn}\,y.A\,k\,d$, $\formalkw{in}\,y.A\,d$, and $\formalkw{out}\,y.A$, while
+  $\ProdSpine(\beta, \cdot)$ and $\ProdPair(\beta, \cdot)$ check $\beta(y) = \mathsf{true}$ on
+  $\formalkw{dn}\,y.A\,k\,d$ and $\formalkw{in}\,y.A\,d$.
+\item \emph{Bareness-erased guards.} The untyped counterparts $\PureK_0$, $\mathsf{SpineSafe}$, and
+  $\mathsf{UnderPair}$ are defined directly without bareness checks, matching the erasure of $\beta$
+  to $\mathbf{1}$.
+\end{enumerate}
+
+\subsection{\CoDotSimp Termination Measure on \texorpdfstring{$\mathbb{N}^3$}{N\^{}3}}\label{app:norm:codot}
+
+Unconditional termination of the 12-rule \CoDotSimp reduction relation $c \cstep c'$ is proved by
+well-founded induction on the lexicographic triple
+$(\mathsf{Elim}(c),\, \mathsf{Unf}(c),\, \mathsf{Size}(c)) \in \mathbb{N}^3$, defined structurally
+as follows (with every omitted element case equal to $0$ for $\mathsf{Elim}$ and $\mathsf{Unf}$,
+and equal to $1$ for $\mathsf{Size}$):
+\begin{align*}
+\mathsf{Elim}(\cId) &= \mathsf{Elim}(x) = 0,
+  \qquad \mathsf{Elim}(c \cdot e) = \mathsf{Elim}(c) + \mathsf{Elim}(e), \\
+\mathsf{Elim}(\cAndL) &= \mathsf{Elim}(\cAndR) = \mathsf{Elim}(\formalkw{out}\,y.A) = 1,
+  \qquad \mathsf{Elim}(\formalkw{in}\,y.A\,d) = \mathsf{Elim}(d), \\
+\mathsf{Elim}(\cPair{d_1}{d_2}) &= \mathsf{Elim}(d_1) + \mathsf{Elim}(d_2),
+  \qquad \mathsf{Elim}(\cTyp{A}{d_1}{d_2}) = 1 + \mathsf{Elim}(d_1) + \mathsf{Elim}(d_2), \\
+\mathsf{Elim}(\formalkw{up}\,y.A\,k) &= 1 + \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{Elim}(k)\bigr), \\
+\mathsf{Elim}(\formalkw{dn}\,y.A\,k\,d) &= \mathsf{Elim}(d) + \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{Elim}(k)\bigr), \\[4pt]
+\mathsf{Unf}(\cId) &= \mathsf{Unf}(x) = 0,
+  \qquad \mathsf{Unf}(c \cdot e) = \mathsf{Unf}(c) + \mathsf{Unf}(e), \\
+\mathsf{Unf}(\cFix{d}) &= 1 + \mathsf{Unf}(d),
+  \qquad \mathsf{Unf}(\formalkw{up}\,y.A\,k) = \mathsf{Unf}(\formalkw{dn}\,y.A\,k\,d) = \mathsf{Unf}(k), \\[4pt]
+\mathsf{Size}(\cId) &= 0, \qquad \mathsf{Size}(x) = 1,
+  \qquad \mathsf{Size}(c \cdot e) = \mathsf{Size}(c) + \mathsf{Size}(e), \\
+\mathsf{Size}(\formalkw{up}\,y.A\,k) &= 2 + \mathsf{Size}(k),
+  \qquad \mathsf{Size}(\formalkw{dn}\,y.A\,k\,d) = 2 + \mathsf{Size}(k) + \mathsf{Size}(d), \\
+\mathsf{Size}(\cPair{d_1}{d_2}) &= \mathsf{Size}(\cTyp{A}{d_1}{d_2}) = \mathsf{Size}(\cAll{d_1}{d_2}) = 1 + \mathsf{Size}(d_1) + \mathsf{Size}(d_2), \\
+\mathsf{Size}(\cFld{a}{d}) &= \mathsf{Size}(\formalkw{in}\,y.A\,d) = 1 + \mathsf{Size}(d).
+\end{align*}
+In particular, $\mathsf{Elim}$ assigns $0$ to $\cFld{a}{\cdot}$, $\cAll{\cdot}{\cdot}$, and
+$\cFix{\cdot}$ payloads, and $\mathsf{Size}(\cFix{d}) = 1$.
+Every eliminator step strictly decreases $\mathsf{Elim}$.
+On \textsc{R-Fix}, $\mathsf{SpineSafe}(d)$ implies $\mathsf{Elim}(d[\cFix{d}/\cVar{0}]) = 0 = \mathsf{Elim}(\cFix{d})$
+and $\mathsf{Unf}(d[\cFix{d}/\cVar{0}]) = \mathsf{Unf}(d) < 1 + \mathsf{Unf}(d) = \mathsf{Unf}(\cFix{d})$,
+because every recursive occurrence of $\cVar{0}$ in $d$ sits inside an introduction payload that
+$\mathsf{Unf}$ does not traverse.
+The remaining pure-receiver and fold/unfold rules preserve $\mathsf{Elim}$ and $\mathsf{Unf}$ while
+strictly decreasing $\mathsf{Size}$.
+
+\subsection{\CoPDotSimp Polynomial Ordinals \texorpdfstring{$<\omega^\omega$}{< omega\^{}omega} and Termination Measure}\label{app:norm:poly}
+
+An ordinal $\alpha < \omega^\omega$ is represented constructively as a list of natural numbers
+$\alpha = [a_0, a_1, \dots, a_m]$ denoting $\sum_{i=0}^{m} a_i \cdot \omega^i$ (least-significant
+coefficient first, with $\alpha[i] = 0$ for $i > m$).
+Coefficientwise addition computes the commutative natural (Hessenberg) sum $\alpha \oplus \gamma$,
+and prepending $k$ zeros computes left multiplication by $\omega^k$:
+\[
+  \mathsf{shift}(k, \alpha) = \omega^k \cdot \alpha
+  \qquad\Bigl(\text{mapping }\textstyle\sum_i a_i \omega^i \;\longmapsto\; \sum_i a_i \omega^{i+k}\Bigr).
+\]
+The strict order $\alpha <_{\mathrm{poly}} \gamma$ holds iff there exists $k$ such that
+$\alpha[k] < \gamma[k]$ and $\alpha[j] = \gamma[j]$ for all $j > k$.
+Well-foundedness of $<_{\mathrm{poly}}$ is proved constructively by induction on the degree bound
+$n$ of polynomials of degree $< n$ (each step reducing to lexicographic
+$\mathbb{N} \times \mathsf{Poly}_{<n-1}$).
+
+\paragraph{The lexicographic triple $(\mathsf{epoly}(c),\, \mathsf{poly}(c),\, \mathsf{size}(c))$.}
+Write $0 = []$, $1 = [1]$, $2 = [2]$, $\omega = [0, 1]$, and $\omega^2 \cdot \alpha = \mathsf{shift}(2, \alpha)$.
+We first define two auxiliary shift counts $\mathsf{elimShift}(c), \mathsf{typShift}(c) \in \mathbb{N}$
+(all omitted head or element cases evaluate to $0$):
+\begin{align*}
+\mathsf{elimShift}(c \cdot e) &= \mathsf{elimShift}(c) + \mathsf{elimShift}(e),
+  \qquad \mathsf{elimShift}(\cDistL) = 1, \\
+\mathsf{elimShift}(\cPair{d_1}{d_2}) &= \mathsf{elimShift}(\cCase{d_1}{d_2})
+  = \max\bigl(\mathsf{elimShift}(d_1),\, \mathsf{elimShift}(d_2)\bigr), \\
+\mathsf{elimShift}(\cFld{a}{d}) &= \mathsf{elimShift}(\cMu{d})
+  = \bigl(\text{if }\mathsf{UnderPair}(d)\text{ then }0\text{ else }\mathsf{elimShift}(d)\bigr), \\
+\mathsf{elimShift}(\cTyp{A}{d_1}{d_2}) &= \mathsf{elimShift}(d_2) + \mathsf{typShift}(d_1),
+  \qquad \mathsf{elimShift}(\cIn{A}{d}) = \mathsf{elimShift}(d), \\
+\mathsf{elimShift}(\cUp{A}{k}) &= \delta(k),
+  \qquad \mathsf{elimShift}(\cDn{A}{k}{d}) = \mathsf{elimShift}(d) + \delta(k), \\[4pt]
+\mathsf{typShift}(\cBoth{c_1}{c_2}) &= \mathsf{typShift}(\cDistBoth{c_1}{c_2})
+  = \max\bigl(\mathsf{typShift}(c_1),\, \mathsf{typShift}(c_2)\bigr), \\
+\mathsf{typShift}(\cFldI{p}{a}{Q}) &= \mathsf{typShift}(Q),
+  \qquad \mathsf{typShift}(\cSngl{k}{c}) = \mathsf{typShift}(c), \\
+\mathsf{typShift}(c \cdot e) &= \mathsf{typShift}(c) + \mathsf{typShift}(e), \\
+\mathsf{typShift}(\cPair{d_1}{d_2}) &= \mathsf{typShift}(\cCase{d_1}{d_2})
+  = \max\bigl(\mathsf{typShift}(d_1),\, \mathsf{typShift}(d_2)\bigr), \\
+\mathsf{typShift}(\cFld{a}{d}) &= \mathsf{typShift}(\cMu{d})
+  = \bigl(\text{if }\mathsf{UnderPair}(d)\text{ then }0\text{ else }\mathsf{typShift}(d)\bigr), \\
+\mathsf{typShift}(\cTyp{A}{d_1}{d_2}) &= \mathsf{elimShift}(d_1) + \mathsf{elimShift}(d_2) + \mathsf{typShift}(d_1) + \mathsf{typShift}(d_2), \\
+\mathsf{typShift}(\cIn{A}{d}) &= \mathsf{typShift}(d),
+  \qquad \mathsf{typShift}(\cUp{A}{k}) = \delta(k), \\
+\mathsf{typShift}(\cDn{A}{k}{d}) &= \mathsf{typShift}(d) + \delta(k),
+\end{align*}
+where $\delta(k) \triangleq \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{typShift}(k)\bigr)$.
+
+Using $\mathsf{elimShift}$ and $\mathsf{typShift}$, we define the primary ordinal
+$\mathsf{epoly}(c) < \omega^\omega$ (all omitted head or element cases evaluate to $0$):
+\begin{align*}
+\mathsf{epoly}(\cBoth{c_1}{c_2}) &= \mathsf{epoly}(c_1) \oplus \mathsf{epoly}(c_2),
+  \qquad \mathsf{epoly}(\cFldI{p}{a}{Q}) = \mathsf{epoly}(Q), \\
+\mathsf{epoly}(\cDistBoth{c_1}{c_2}) &= 1 \oplus \mathsf{epoly}(c_1) \oplus \mathsf{epoly}(c_2), \\
+\mathsf{epoly}(\cSngl{k}{c}) &= \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{epoly}(k)\bigr) \oplus \mathsf{epoly}(c), \\
+\mathsf{epoly}(c \cdot e) &= \bigl(\omega^{\mathsf{elimShift}(e)} \cdot \mathsf{epoly}(c)\bigr) \oplus \bigl(\omega^{\mathsf{typShift}(c)} \cdot \mathsf{epoly}(e)\bigr), \\
+\mathsf{epoly}(\cAndL) &= \mathsf{epoly}(\cAndR) = \mathsf{epoly}(\cOut{A}) = 1,
+  \qquad \mathsf{epoly}(\cDistL) = 2, \\
+\mathsf{epoly}(\cPair{d_1}{d_2}) &= \mathsf{epoly}(d_1) \oplus \mathsf{epoly}(d_2),
+  \qquad \mathsf{epoly}(\cCase{d_1}{d_2}) = 1 \oplus \mathsf{epoly}(d_1) \oplus \mathsf{epoly}(d_2), \\
+\mathsf{epoly}(\cFld{a}{d}) &= \mathsf{epoly}(\cMu{d})
+  = \bigl(\text{if }\mathsf{UnderPair}(d)\text{ then }0\text{ else }1 \oplus \mathsf{epoly}(d)\bigr), \\
+\mathsf{epoly}(\cTyp{A}{d_1}{d_2}) &= \omega^{\mathsf{elimShift}(d_2) + \mathsf{typShift}(d_1)} \oplus \mathsf{epoly}(d_1) \oplus \mathsf{epoly}(d_2) \oplus 1, \\
+\mathsf{epoly}(\cIn{A}{d}) &= \mathsf{epoly}(d),
+  \qquad \mathsf{epoly}(\cConv{k}) = \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{epoly}(k)\bigr), \\
+\mathsf{epoly}(\cUp{A}{k}) &= 1 \oplus \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{epoly}(k)\bigr), \\
+\mathsf{epoly}(\cDn{A}{k}{d}) &= \bigl(\omega^{\delta(k)} \cdot \mathsf{epoly}(d)\bigr) \\
+  &\quad {} \oplus \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\omega^{\mathsf{typShift}(d)} \cdot \mathsf{epoly}(k)\bigr).
+\end{align*}
+The secondary ordinal $\mathsf{poly}(c) < \omega^\omega$ tracks fixed-point unfoldings and guarded
+field/recursive projections (all omitted head or element cases evaluate to $0$):
+\begin{align*}
+\mathsf{poly}(\cBoth{c_1}{c_2}) &= \mathsf{poly}(\cDistBoth{c_1}{c_2}) = \mathsf{poly}(c_1) \oplus \mathsf{poly}(c_2), \\
+\mathsf{poly}(\cFldI{p}{a}{Q}) &= \mathsf{poly}(Q),
+  \qquad \mathsf{poly}(\cFix{d}) = \omega \oplus \mathsf{poly}(d), \\
+\mathsf{poly}(\cSngl{k}{c}) &= \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{poly}(k)\bigr) \oplus \mathsf{poly}(c), \\
+\mathsf{poly}(c \cdot \cPrj{a}) &= \omega^2 \cdot \mathsf{poly}(c),
+  \qquad \mathsf{poly}(c \cdot e) = \mathsf{poly}(c) \oplus \mathsf{poly}(e) \quad (e \neq \cPrj{a}), \\
+\mathsf{poly}(\cFld{a}{d}) &= \bigl(\text{if }\mathsf{UnderPair}(d)\text{ then }1\text{ else }0\bigr), \\
+\mathsf{poly}(\cMu{d}) &= \bigl(\text{if }\mathsf{UnderPair}(d)\text{ then }\mathsf{poly}(d)\text{ else }0\bigr), \\
+\mathsf{poly}(\cUp{A}{k}) &= \mathsf{poly}(\cDn{A}{k}{d}) = \mathsf{poly}(\cConv{k})
+  = \bigl(\text{if }\PureK_0(k)\text{ then }0\text{ else }\mathsf{poly}(k)\bigr).
+\end{align*}
+Finally, the syntactic weight $\mathsf{size}(c) \in \mathbb{N}$ breaks ties on pure-receiver and
+unfolding rules (all omitted element cases evaluate to $1$):
+\begin{align*}
+\mathsf{size}(\cId) &= 0, \qquad \mathsf{size}(x) = 1, \qquad \mathsf{size}(c \cdot e) = \mathsf{size}(c) + \mathsf{size}(e), \\
+\mathsf{size}(\cBoth{c_1}{c_2}) &= \mathsf{size}(\cDistBoth{c_1}{c_2}) = \mathsf{size}(\cSngl{c_1}{c_2}) = 1 + \mathsf{size}(c_1) + \mathsf{size}(c_2), \\
+\mathsf{size}(\cFldI{p}{a}{Q}) &= 1 + \mathsf{size}(Q), \qquad \mathsf{size}(\cUnfoldFree) = 2, \\
+\mathsf{size}(\cFld{a}{d}) &= \mathsf{size}(\cMu{d}) = \mathsf{size}(\cUp{A}{d}) = 2 + \mathsf{size}(d), \\
+\mathsf{size}(\cDn{A}{k}{d}) &= 2 + \mathsf{size}(k) + \mathsf{size}(d), \\
+\mathsf{size}(\cIn{A}{d}) &= \mathsf{size}(\cConv{d}) = \mathsf{size}(\cFix{d}) = 1 + \mathsf{size}(d), \\
+\mathsf{size}(\cPair{d_1}{d_2}) &= \mathsf{size}(\cCase{d_1}{d_2}) = 1 + \mathsf{size}(d_1) + \mathsf{size}(d_2), \\
+\mathsf{size}(\cTyp{A}{d_1}{d_2}) &= \mathsf{size}(\cAll{d_1}{d_2}) = 1 + \mathsf{size}(d_1) + \mathsf{size}(d_2).
+\end{align*}
+
+\paragraph{Key decrease mechanisms.}
+Every rule of $c \cstep c'$ in \CoPDotSimp strictly decreases the lexicographic triple
+$(\mathsf{epoly}(c),\, \allowbreak \mathsf{poly}(c),\, \allowbreak \mathsf{size}(c))$
+without any typing hypothesis.
+Two cases illustrate why polynomial ordinals below $\omega^\omega$ suffice:
+\begin{itemize}
+\item \emph{Distributivity duplication} (\textsc{R-PairDistL}).
+  Stepping $(c \cdot \cPair{d_1}{d_2}) \cdot \cDistL \cstep \cDistBoth{c \mathbin{;} d_1}{c \mathbin{;} d_2}$
+  duplicates $c$.
+  Setting $\alpha = \omega^{\max(\mathsf{elimShift}(d_1),\, \mathsf{elimShift}(d_2))} \cdot \mathsf{epoly}(c)$
+  and $\gamma = \omega^{\mathsf{typShift}(c)} \cdot (\mathsf{epoly}(d_1) \oplus \mathsf{epoly}(d_2))$,
+  the left-hand side contributes $\omega \cdot (\alpha \oplus \gamma) \oplus \omega^{\mathsf{typShift}(c \cdot \cPair{d_1}{d_2})} \cdot 2$,
+  whereas the right-hand side is bounded above by $(\alpha \oplus \alpha) \oplus \gamma \oplus 1$.
+  Since $(\alpha \oplus \alpha) \oplus \gamma \oplus 1 <_{\mathrm{poly}} \omega \cdot (\alpha \oplus \gamma) \oplus 2$
+  for all $\alpha, \gamma < \omega^\omega$, $\mathsf{epoly}$ strictly drops.
+\item \emph{Field projection} (\textsc{R-FldPrj}) \emph{and free unfolding} (\textsc{R-BaseUnfoldF}).
+  Stepping $(c \cdot \cFld{a}{d}) \cdot \cPrj{a} \cstep (c \cdot \cPrj{a}) \mathbin{;} d$ handles
+  impure and guarded payloads separately: when $\neg\mathsf{UnderPair}(d)$, peeling $\cFld{a}{d}$
+  drops $\mathsf{epoly}$ by $1$; when $\mathsf{UnderPair}(d)$ holds, $\mathsf{epoly}(d) = 0$ and
+  $\mathsf{poly}(d) <_{\mathrm{poly}} \omega^2$, so $\mathsf{poly}$ drops strictly from
+  $\omega^2 \cdot \mathsf{poly}(c) \oplus \omega^2$ to $\omega^2 \cdot \mathsf{poly}(c) \oplus \mathsf{poly}(d)$.
+  Finally, $\mathsf{size}(\cUnfoldFree) = 2 > 1 = \mathsf{size}(\cUnfold)$ ensures that
+  \textsc{R-BaseUnfoldF} strictly drops $\mathsf{size}$.
+\end{itemize}

@@ -1,0 +1,90 @@
+\section{Declarative Source-Language Elaborations}\label{app:elab}
+
+To keep the core coercion calculi front and center in the main text, we summarize here the two
+erasure-preserving source-language elaborations (\DotMNF into \CoDotSimp and \pDOT into
+\CoPDotSimp) together with the declarative coinductive subtyping judgment \SubFix.
+
+\subsection{Elaborating Declarative \DotMNF into \CoDotSimp}\label{app:elab:dotmnf}
+
+Full declarative WadlerFest \DOT in monadic normal form (\DotMNF, with implicit subsumption,
+transitivity, and recursive introduction/elimination) elaborates into \CoDotSimp terms and
+coercions by mutual structural recursion on source derivations:
+\begin{itemize}
+\item Every declarative subtyping derivation $\Gamma \vdash S \sub T$ elaborates to a subject-free
+  coercion $\Gamma; \emptyset \vdash_\bullet c : S \Rightarrow T$, with transitivity compiled by
+  meta-level composition $c_1 \mathbin{;} c_2$.
+\item Every declarative term derivation $\Gamma \vdash_{\mathrm{src}} e : T$ elaborates to a
+  \CoDotSimp term $t$ with $\Gamma \vdash t : T$ and identical bare \DOT erasure
+  $\erase{t} = \erase{e}_{\mathrm{src}}$.
+\end{itemize}
+Combining elaboration with \Cref{thm:codot-safety} yields direct type soundness for every
+closed well-typed declarative \DotMNF program under unmodified bare \DOT reduction.
+
+\subsection{Elaborating All 33 Rules of Unmodified \pDOT into \CoPDotSimp}\label{app:elab:pdot}
+
+We elaborate the complete, unmodified declarative type system of Rapoport and Lhot\'ak's
+\pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} (all 33 typing, definition, and subtyping
+rules—including singleton transitivity \textsc{Sngl-Trans}, path-equality replacement
+\textsc{Sngl-pq}/\textsc{Sngl-qp}, recursive introduction/elimination, singleton selection, and
+tight field subtyping) into \CoPDotSimp.
+Two design choices keep this elaboration concise:
+\begin{itemize}
+\item \textbf{Context relation without self-binding special cases.}
+  Declarative \pDOT types an object $\vNew{z}{T}{ds}$ under an unfolded self-binding $z : T$,
+  whereas \CoPDotSimp's \textsc{V-New} binds the folded type $z :_{\bare} \tMu{z}{T}$ so that
+  store allocation needs no special self-context constructor.
+  We bridge this difference with a context relation $\Gamma_{\mathrm{src}} \sim \Gamma$ mapping
+  each variable $x$ to a static coercion
+  $\Gamma; \emptyset \vdash_x^{\mathsf{stat}} \psi(x) : x \Rightarrow \Gamma_{\mathrm{src}}(x)$:
+  ordinary bindings map $x \mapsto x$, while an object's self-variable $z$ maps
+  $z \mapsto z \cdot \cUnfold$.
+\item \textbf{Direct singleton transitivity and path replacement.}
+  Declarative \pDOT's singleton-transitivity rule (\textsc{Sngl-Trans}) elaborates directly to the
+  $\cSngl{k}{c}$ coercion head, while path-equality replacement (\textsc{Sngl-pq} and
+  \textsc{Sngl-qp}) elaborates to a single $\cConv{k}$ element in \CoPDotSimp, avoiding any
+  structural traversal over replacement contexts during elaboration.
+\end{itemize}
+
+\begin{theorem}[End-to-End Soundness of Declarative \pDOT]\label{thm:elab-pdot}
+For every closed declarative \pDOT derivation $\emptyset \vdash_{\mathrm{pDOT}} e : T$, there exists
+a statically well-typed \CoPDotSimp term $\emptyset \vdash^{\mathsf{stat}} t : T$ (with $T$
+embedded directly into \CoPDotSimp types) such that $\erase{t} = e$.
+Consequently, by \Cref{thm:cpdot-safety,cor:cpdot-ext}, every configuration reachable from
+$\langle \emptyset, e \rangle$ under unmodified \pDOT reduction either steps, is a value, or is a
+\PathSafe{} path (and under extended reduction either is a value or takes an extended step).
+\end{theorem}
+
+\subsection{Later-Free 3-Mode Coinductive Subtyping (\SubFix)}\label{app:elab:subfix}
+
+To write coinductive subtyping proofs declaratively without manually constructing coercion terms or
+checking $\ProdSpine$ by hand, both calculi admit a later-free, 3-mode declarative subtyping
+judgment
+\[
+  \Gamma; \Phi \vdash_o^{m} S \sub_{\mathrm{fix}} T
+  \qquad\text{where } m \in \{\mathsf{free},\; \mathsf{spine},\; \mathsf{pair}\}.
+\]
+The mode $m$ tracks productivity purely syntactically, with no $\blacktriangleright$ (later) modality
+in types:
+\begin{itemize}
+\item $\mathsf{free}$ permits all subtyping rules, including eliminators ($\cAndL$, $\cAndR$,
+  $\cUp{A}{\cdot}$, and, in \CoPDotSimp, $\cCase{\cdot}{\cdot}$ and $\cDistL$) as well as arbitrary
+  uses of recursive hypotheses $\cVar{i}$.
+\item $\mathsf{spine}$ is entered by the fixed-point rule when introducing a recursive hypothesis
+  $\cVar{0} :_{o'} S \Rightarrow T$; it forbids eliminators and bare uses of $\cVar{i}$, and
+  transitions to $\mathsf{pair}$ under productive introductions: $\cPair{\cdot}{\cdot}$ and
+  $\cDn{A}{k}{\cdot}$ (with pure bare $k$) in both calculi, and additionally $\cFld{a}{\cdot}$ in
+  \CoPDotSimp.
+  In \CoDotSimp, the payload of $\cFld{a}{\cdot}$ returns to $\mathsf{free}$ mode (matching
+  \CoDotSimp's weaker $\ProdValid$ guard on field payloads, since \CoDotSimp has no path projection
+  $\cPrj{a}$).
+  In \CoPDotSimp, $\mathsf{spine}$ also permits $\cInl$, $\cInr$, $\cUnfoldFree$, $\cMu{\cdot}$
+  (preserving mode $m$), and $\cConv{k}$ with pure bare $k$.
+\item $\mathsf{pair}$ forbids eliminators on the spine (like $\mathsf{spine}$) but \emph{permits}
+  recursive hypotheses $\cVar{i}$ (guarded inside the introduction payload).
+\end{itemize}
+Every \SubFix derivation compiles constructively into a well-typed static coercion
+$\Gamma; \Phi \vdash_o^{\mathsf{stat}} c : S \Rightarrow T$ (or $\Gamma; \Phi \vdash_o c : S \Rightarrow T$
+in \CoDotSimp).
+In $\mathsf{spine}$ and $\mathsf{pair}$ modes, the compiled coercion satisfies $\ProdSpine$ and
+$\ProdPair$, respectively; in $\mathsf{free}$ mode, \CoDotSimp's elaboration directly establishes
+$\ProdValid$, while in \CoPDotSimp $\ProdValid$ holds automatically for every well-typed coercion.

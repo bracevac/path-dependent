@@ -1,0 +1,103 @@
+\section{Introduction}\label{sec:intro}
+
+Dependent Object Types (\DOT)~\cite{DBLP:conf/birthday/AminGORS16,DBLP:conf/oopsla/RompfA16} and
+its full-path generalization \pDOT~\cite{DBLP:journals/pacmpl/RapoportL19} form the theoretical
+foundation of Scala~3.
+Objects carry both term fields $\{a = t\}$ and type members $\{A = T\}$, and types refer to type
+members through path-dependent selections $p.A$.
+Because abstract type members declare lower and upper bounds $\tTyp{A}{S}{U}$---including
+inconsistent ``bad bounds'' such as $\tTyp{A}{\tTop}{\tBot}$ under uninstantiated function
+parameters or in unreachable branches---subtyping $S_1 \sub S_2$ can collapse the type lattice in
+an inconsistent context.
+Proving type soundness therefore hinges on eliminating transitivity through bad bounds once every
+binding in scope is backed by a concrete runtime value.
+
+Prior soundness proofs for \DOT and \pDOT resolve bad bounds in two main ways:
+\begin{itemize}
+\item \emph{Layered syntactic typing}~\cite{DBLP:journals/pacmpl/RapoportKHL17,DBLP:journals/pacmpl/RapoportL19}
+  stratifies term typing into general ($\vdash$), tight ($\vdash_\#$), invertible ($\vdash_{\#\#}$),
+  and precise ($\vdash_!$) judgments alongside general and tight subtyping ($\sub$, $\sub_\#$),
+  proving translation lemmas ($\vdash \to \vdash_\# \to \vdash_{\#\#}$) under an inert runtime
+  context.
+  Each layer is tuned to the exact set of type formers; adding union distributivity or recursive
+  subtyping generally requires reworking the inversion layers.
+\item \emph{Semantic / step-indexed logical relations}~\cite{DBLP:journals/pacmpl/GiarrussoSTBK20}
+  interpret types as step-indexed predicates in Iris~\cite{DBLP:journals/jfp/JungKJBBD18}, cleanly
+  supporting unions and later-guarded recursive subtyping at the cost of a higher-order separation
+  logic and a guarded semantics.
+\end{itemize}
+
+\paragraph{Core idea: explicit subtyping proofs and coercion cut-elimination.}
+We present a syntactic alternative inspired by System~$F_C$~\cite{DBLP:conf/tldi/SulzmannCJD07}
+and coercion interpretations of subtyping~\cite{DBLP:journals/iandc/Breazu-TannenCGS91,DBLP:conf/icfp/Crary00}:
+\emph{coercions are explicit subtyping proofs, and coercion reduction is local cut-elimination on
+subtyping proofs.}
+Every subtyping derivation becomes a first-class syntactic coercion~$c$ attached to a term,
+represented uniformly as a snoc-list of atomic subtyping steps.
+Instead of stratifying typing into layered general, tight, invertible, and precise judgments, we
+normalize coercions via a deterministic, store-free reduction relation $c \cstep c'$ and execute
+coerced terms under a System-$F_C$-style small-step semantics.
+Coercion normalization, cast composition, and wrapper pushing happen through \emph{silent} steps
+that leave erased terms unchanged and terminate constructively; computational steps
+($\beta$-reduction, field lookup, and binding elimination) are \emph{real} and simulate unmodified
+bare \DOT and \pDOT one-to-one.
+Coercions are purely static proof witnesses and erase completely with zero runtime overhead.
+
+\paragraph{The four-step soundness recipe.}
+Both the pure core calculus and all three modular extensions follow one uniform four-step proof
+structure:
+\begin{enumerate}
+\item \textbf{Runtime consistency ($\Gamma\;\mathsf{wf}$) and canonical forms.}
+  At runtime, every variable in scope is bound to a concrete value whose type members have
+  \emph{exact} bounds $\tTyp{A}{U}{U}$.
+  This plays the role of System~$F_C$'s axiom consistency: under $\Gamma\;\mathsf{wf}$,
+  \emph{normal coercions}~$n$ (in core \CoDotSimp, introduction forms stacked atop base projections
+  out of a bare variable, extended with $\cBoth{\cdot}{\cdot}$, $\cFldI{p}{a}{Q}$, and ungrounded
+  $\cId$ in \S\ref{sec:ext}) satisfy direct canonical forms.
+  No normal coercion has type $\tBot$ (bad bounds vanish), and every normal coercion of type $p.A$,
+  $\tTyp{A}{S}{U}$, $\tAll{z}{S}{U}$, or $\tFld{a}{U}$ reveals either an outer introduction wrapper
+  or a concrete bare object/function.
+\item \textbf{Determinism, preservation, and progress of $c \cstep c'$.}
+  Canonical forms yield direct preservation and progress for the deterministic reduction
+  $c \cstep c'$: every closed, well-typed grounded coercion either is normal or takes a unique
+  type-preserving step.
+\item \textbf{Unconditional termination and normalization ($c \csteps n$).}
+  A constructive syntactic measure proves unconditional termination of $c \cstep c'$ without typing
+  assumptions ($\mathbb{N}^3$ for core \CoDotSimp with $\cFix{\cdot}$; polynomial ordinals below
+  $\omega^\omega$ once union distributivity $\cDistL$ is added).
+  Combining termination with Step~2 normalizes every well-typed coercion to a unique normal form.
+\item \textbf{Coerced execution, silent termination, and bare erasure simulation.}
+  Coerced operational semantics normalizes receiver coercions and pushes function or field wrappers
+  onto arguments and results via \emph{silent} steps until a base coercion exposes the underlying
+  value for one \emph{real} step.
+  Silent termination rules out infinite stuttering, and erasure simulation maps every real step
+  one-to-one to unmodified bare \DOT or \pDOT, yielding type safety (and \PathSafe{} in \pDOT) for
+  unmodified bare programs.
+\end{enumerate}
+
+\paragraph{One layered presentation in six reference figures.}
+Rather than scattering syntax, typing, and reduction across a dozen separate figures, we present
+the core calculus and its three extensions across six compact reference figures
+(\Cref{fig:syntax,fig:coty,fig:costep,fig:tmty,fig:opsem,fig:opsem-bare}):
+\begin{center}
+  \layerlegend
+\end{center}
+On a first reading, ignore all colored syntax deltas and left-bar tinted panels and read only the
+monochrome unshaded rules: they form the complete, self-contained pure core calculus \CoDotSimp
+(\S\ref{sec:codot}), with no unions, no recursive coercions, and no multi-step paths.
+Each extension in \S\ref{sec:ext} layers a localized set of accented rules onto the same six
+figures (with a small set of $\dag$-marked core-\DOT term-projection rules replaced by \pDOT path
+projection to preserve determinism).
+
+\paragraph{Organization.}
+\Cref{sec:codot} develops pure core \CoDotSimp, illustrates how coercion reduction operationalizes
+standard \DOT metatheory through two side-by-side contrasts, and establishes bare \DOT safety.
+\Cref{sec:ext} layers three modular extensions onto the same figures: binary unions with
+distributivity (\S\ref{sec:ext:unions}), guarded coinductive subtyping $\cFix{\cdot}$
+(\S\ref{sec:ext:fix}), and full \pDOT paths, singletons, and \PathSafe{} (\S\ref{sec:ext:cpdot}).
+\Cref{sec:mech} summarizes the constructive Lean~4 mechanization (including a theorem-to-Lean map)
+and compares with related work, and \Cref{sec:conc} discusses limitations and concludes.
+Appendix~\ref{app:elab} covers declarative source elaborations (\DotMNF, all 33 rules of unmodified
+\pDOT, and later-free 3-mode coinductive subtyping \SubFix), Appendix~\ref{app:norm} gives the
+complete productivity guards and constructive termination measures, and Appendix~\ref{app:traces}
+collects the auxiliary \PathSafe{} metatheory and additional worked reduction traces.

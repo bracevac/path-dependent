@@ -1,0 +1,11 @@
+import Coercions.Direct.Types
+import Coercions.Direct.Archive.CoPDotFix.Core
+import Coercions.Direct.Archive.CoPDotFix.Subst
+import Coercions.Direct.Archive.CoPDotFix.Eval
+import Coercions.Direct.Archive.CoPDotFix.Term
+import Coercions.Direct.Archive.CoPDotFix.Elab
+import Coercions.Direct.Archive.CoPDotFix.Safety
+import Coercions.Direct.Archive.CoPDotFix.Examples
+import Coercions.Direct.Archive.CoPDotFix.SourceFix
+import Coercions.Direct.Archive.CoPDotFix.FlatList
+import Coercions.Direct.Archive.CoPDotFix.Runner
